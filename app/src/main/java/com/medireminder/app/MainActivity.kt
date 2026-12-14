@@ -309,8 +309,7 @@ class MainActivity : ComponentActivity() {
         menuButton("🩺", "Rekod Kesihatan", "Gula, tekanan darah, nadi dan bacaan lain") { showRecords() }
         label("SOKONGAN & BACKUP")
         menuButton("☁️", "Backup / Pulihkan", "Simpan atau pulihkan salinan rekod") { backupInfo() }
-        menuButton("🤖", "Gemini AI", "Pembantu AI kesihatan") { aiInfo() }
-        menuButton("📋", "Draf Senarai Ubat AI", "Bantu susun maklumat untuk disemak") { aiMedicationDraft() }
+        menuButton("📝", "Draf Senarai Ubat", "Susun teks ubat secara automatik untuk disemak") { aiMedicationDraft() }
     }
 
     private fun showPatients() {
