@@ -27,15 +27,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
-import javax.crypto.spec.GCMParameterSpec
-import javax.crypto.SecretKey
-import javax.crypto.KeyGenerator
-import javax.crypto.Cipher
-import java.security.KeyStore
-import android.util.Base64
 
 class MainActivity : ComponentActivity() {
 
@@ -44,31 +35,7 @@ class MainActivity : ComponentActivity() {
     private var selectedPatientId: Long = 0
     private val CREATE_BACKUP = 8101
     private val RESTORE_BACKUP = 8102
-    private val DEFAULT_API_BASE_URL = "https://medi-reminder-ai-connect.onrender.com"
-    private fun apiBaseUrl(): String = getSharedPreferences("medi_reminder", MODE_PRIVATE)
-        .getString("api_base_url", DEFAULT_API_BASE_URL) ?: DEFAULT_API_BASE_URL
-    private val GEMINI_API_URL: String get() = apiBaseUrl().trimEnd('/') + "/api/assistant/chat"
-    private val GEMINI_PARSE_MEDICATIONS_URL: String get() = apiBaseUrl().trimEnd('/') + "/api/assistant/parse-medications"
-    private var chatApiToken: String = ""
-    private fun selectedAiProvider(): String = getSharedPreferences("medi_reminder", MODE_PRIVATE)
-        .getString("ai_provider", "gemini") ?: "gemini"
-    private fun aiProviderLabel(): String = if (selectedAiProvider() == "openai") "ChatGPT" else "Gemini"
-
-    private fun showAiProviderDialog() {
-        val options = arrayOf("Gemini", "ChatGPT (OpenAI)")
-        val current = if (selectedAiProvider() == "openai") 1 else 0
-        AlertDialog.Builder(this)
-            .setTitle("Pilih Pembantu AI")
-            .setSingleChoiceItems(options, current) { dialog, which ->
-                val provider = if (which == 1) "openai" else "gemini"
-                getSharedPreferences("medi_reminder", MODE_PRIVATE).edit().putString("ai_provider", provider).apply()
-                dialog.dismiss()
-                Toast.makeText(this, "Pilihan disimpan: ${options[which]}. Backend perlu menyokong penyedia ini.", Toast.LENGTH_LONG).show()
-                aiInfo()
-            }
-            .setNegativeButton("Batal", null)
-            .show()
-    }
+    
 
     private val green = Color.rgb(13, 112, 95)
     private val darkGreen = Color.rgb(8, 72, 64)
@@ -92,7 +59,6 @@ class MainActivity : ComponentActivity() {
         ).build()
 
         selectedPatientId = getSharedPreferences("medi_reminder", MODE_PRIVATE).getLong("selected_patient_id", 0L)
-        chatApiToken = loadEncryptedApiToken()
         if (android.os.Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 701)
         }
@@ -103,113 +69,6 @@ class MainActivity : ComponentActivity() {
         showHome()
     }
 
-
-    private fun tokenPreferences() = getSharedPreferences("medi_reminder_secure", MODE_PRIVATE)
-    private val tokenKeyAlias = "medi_reminder_render_api_token_v1"
-
-    private fun getOrCreateTokenKey(): SecretKey {
-        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        val existing = keyStore.getKey(tokenKeyAlias, null) as? SecretKey
-        if (existing != null) return existing
-        val generator = KeyGenerator.getInstance("AES", "AndroidKeyStore")
-        val spec = android.security.keystore.KeyGenParameterSpec.Builder(
-            tokenKeyAlias,
-            android.security.keystore.KeyProperties.PURPOSE_ENCRYPT or android.security.keystore.KeyProperties.PURPOSE_DECRYPT
-        ).setBlockModes(android.security.keystore.KeyProperties.BLOCK_MODE_GCM)
-            .setEncryptionPaddings(android.security.keystore.KeyProperties.ENCRYPTION_PADDING_NONE)
-            .setRandomizedEncryptionRequired(true)
-            .build()
-        generator.init(spec)
-        return generator.generateKey()
-    }
-
-    private fun saveEncryptedApiToken(token: String) {
-        if (token.isBlank()) return
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateTokenKey())
-        val encrypted = cipher.doFinal(token.toByteArray(Charsets.UTF_8))
-        val packed = cipher.iv + encrypted
-        tokenPreferences().edit().putString("render_api_token", Base64.encodeToString(packed, Base64.NO_WRAP)).apply()
-    }
-
-    private fun loadEncryptedApiToken(): String {
-        return try {
-            val packedText = tokenPreferences().getString("render_api_token", null) ?: return ""
-            val packed = Base64.decode(packedText, Base64.NO_WRAP)
-            if (packed.size <= 12) return ""
-            val iv = packed.copyOfRange(0, 12)
-            val encrypted = packed.copyOfRange(12, packed.size)
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.DECRYPT_MODE, getOrCreateTokenKey(), GCMParameterSpec(128, iv))
-            String(cipher.doFinal(encrypted), Charsets.UTF_8)
-        } catch (_: Exception) {
-            tokenPreferences().edit().remove("render_api_token").apply()
-            ""
-        }
-    }
-
-    private fun showApiAddressDialog() {
-        val input = EditText(this).apply {
-            hint = "https://nama-server.onrender.com"
-            setSingleLine(true)
-            setText(apiBaseUrl())
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
-        }
-        AlertDialog.Builder(this)
-            .setTitle("Tetapan Sambungan API")
-            .setMessage("Masukkan alamat asas server sahaja. Jangan masukkan laluan /api/... atau token di sini.")
-            .setView(input)
-            .setNegativeButton("Batal", null)
-            .setNeutralButton("Uji server") { _, _ -> testApiServer(input.text.toString().trim()) }
-            .setPositiveButton("Simpan") { _, _ ->
-                val value = input.text.toString().trim().trimEnd('/')
-                if (!value.startsWith("https://")) {
-                    Toast.makeText(this, "Alamat mesti bermula dengan https://", Toast.LENGTH_LONG).show()
-                } else {
-                    getSharedPreferences("medi_reminder", MODE_PRIVATE).edit().putString("api_base_url", value).apply()
-                    Toast.makeText(this, "Alamat API disimpan pada telefon ini.", Toast.LENGTH_LONG).show()
-                    aiInfo()
-                }
-            }.show()
-    }
-
-    private fun testApiServer(address: String) {
-        val value = address.trim().trimEnd('/')
-        if (!value.startsWith("https://")) {
-            Toast.makeText(this, "Masukkan alamat https:// yang sah.", Toast.LENGTH_LONG).show()
-            return
-        }
-        Toast.makeText(this, "Sedang menguji alamat server…", Toast.LENGTH_SHORT).show()
-        lifecycleScope.launch {
-            val result = withContext(Dispatchers.IO) {
-                try {
-                    val connection = (URL(value).openConnection() as HttpURLConnection).apply {
-                        requestMethod = "GET"
-                        connectTimeout = 15000
-                        readTimeout = 15000
-                        instanceFollowRedirects = true
-                    }
-                    try {
-                        val code = connection.responseCode
-                        if (code in 200..499) "Server boleh dicapai (HTTP $code). Laluan API dan token belum disahkan."
-                        else "Server memberi respons HTTP $code."
-                    } finally { connection.disconnect() }
-                } catch (e: Exception) {
-                    "Tidak dapat mencapai server: ${e.localizedMessage ?: "Ralat rangkaian"}"
-                }
-            }
-            AlertDialog.Builder(this@MainActivity)
-                .setTitle("Keputusan ujian server")
-                .setMessage(result)
-                .setPositiveButton("OK", null)
-                .show()
-        }
-    }
-
-    private fun clearEncryptedApiToken() {
-        tokenPreferences().edit().remove("render_api_token").apply()
-        chatApiToken = ""
-    }
 
     private fun base(titleText: String) {
         val root = LinearLayout(this).apply {
@@ -238,7 +97,7 @@ class MainActivity : ComponentActivity() {
             elevation = 5f
         }
         header.addView(TextView(this).apply {
-            text = "MEDI-REMINDER AI"
+            text = "SMART MEDICAL REMINDER"
             textSize = 23f
             letterSpacing = 0.015f
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
@@ -428,7 +287,7 @@ class MainActivity : ComponentActivity() {
             elevation = 1.5f
         }
         welcome.addView(TextView(this).apply {
-            text = "💚  Selamat datang ke MEDI-REMINDER"
+            text = "💚  Selamat datang ke SMART MEDICAL REMINDER"
             textSize = 17f
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
             setTextColor(darkGreen)
@@ -786,357 +645,100 @@ class MainActivity : ComponentActivity() {
     // AI only prepares a draft. The user must confirm each item before it is saved.
     private fun aiMedicationDraft() {
         if (!requirePatient()) return
-        base("AI · Draf Senarai Ubat")
-        card("Tampal teks senarai ubat daripada label atau arahan klinik. Gemini hanya menyediakan draf; semak setiap nama, dos dan waktu dengan label/preskripsi sebelum menyimpan.")
-        val tokenField = field("API_TOKEN Render (rahsia)")
-        tokenField.setText(chatApiToken)
-        tokenField.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        base("Draf Senarai Ubat")
+        card("Tampal teks ubat. Sistem akan menyusun maklumat yang dinyatakan dengan jelas sahaja. Semak dan betulkan setiap ruangan berdasarkan label atau preskripsi sebelum menyimpan. Sistem tidak meneka dos, kekerapan atau waktu.")
         val sourceField = field("Tampal senarai ubat di sini")
-        sourceField.minLines = 5
-        button("Analisis sebagai draf") {
-            val token = tokenField.text.toString().trim().ifBlank { chatApiToken }
-            val sourceText = sourceField.text.toString().trim()
-            if (token.isBlank()) {
-                tokenField.error = "Masukkan API_TOKEN Render"
+        sourceField.minLines = 6
+        button("Susun sebagai draf") {
+            val source = sourceField.text.toString().trim()
+            if (source.isBlank()) {
+                sourceField.error = "Tampal teks senarai ubat dahulu"
                 return@button
             }
-            if (sourceText.isBlank()) {
-                sourceField.error = "Masukkan teks senarai ubat"
+            val lines = source.lines().map { it.trim() }.filter { it.isNotBlank() }
+            data class Draft(val name: String, val dose: String, val time: String, val note: String)
+            val drafts = mutableListOf<Draft>()
+            var currentName = ""
+            var dose = ""
+            var time = ""
+            var note = ""
+            fun flushDraft() {
+                if (currentName.isNotBlank()) drafts.add(Draft(currentName, dose, time, note))
+                currentName = ""; dose = ""; time = ""; note = ""
+            }
+            for (line in lines) {
+                val lower = line.lowercase()
+                fun valueAfter(vararg keys: String): String? {
+                    val key = keys.firstOrNull { lower.startsWith(it) } ?: return null
+                    return line.substring(key.length).trim().trimStart(':', '-', ' ')
+                }
+                val nameValue = valueAfter("nama ubat", "nama", "ubat")
+                val doseValue = valueAfter("dos", "dose")
+                val frequencyValue = valueAfter("kekerapan", "frekuensi", "frequency")
+                val timeValue = valueAfter("waktu", "masa", "time")
+                val noteValue = valueAfter("arahan", "catatan", "nota", "instructions")
+                when {
+                    nameValue != null -> {
+                        flushDraft()
+                        currentName = nameValue
+                    }
+                    doseValue != null -> dose = doseValue
+                    frequencyValue != null -> dose = listOf(dose, "Kekerapan: $frequencyValue").filter { it.isNotBlank() }.joinToString(" · ")
+                    timeValue != null -> time = timeValue
+                    noteValue != null -> note = noteValue
+                    currentName.isBlank() -> {
+                        // Conservative fallback: a plain line may be a medicine name, but no dose is inferred.
+                        currentName = line.removePrefix("-").removePrefix("•").trim()
+                    }
+                    else -> note = listOf(note, line).filter { it.isNotBlank() }.joinToString(" ")
+                }
+            }
+            flushDraft()
+            if (drafts.isEmpty()) {
+                card("Tiada nama ubat dapat dikenal pasti. Cuba gunakan format Nama:, Dos:, Kekerapan:, Waktu: dan Arahan:.")
                 return@button
             }
-            chatApiToken = token
-            saveEncryptedApiToken(token)
-            Toast.makeText(this@MainActivity, "Sedang menyediakan draf…", Toast.LENGTH_SHORT).show()
-            lifecycleScope.launch {
-                val responseText = withContext(Dispatchers.IO) {
-                    try {
-                        val connection = (URL(GEMINI_PARSE_MEDICATIONS_URL).openConnection() as HttpURLConnection).apply {
-                            requestMethod = "POST"
-                            connectTimeout = 30000
-                            readTimeout = 120000
-                            doOutput = true
-                            setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                            setRequestProperty("Authorization", "Bearer $token")
+            label("SEMAK DAN SAHKAN SETIAP DRAF")
+            drafts.forEachIndexed { index, draft ->
+                card("Draf ${index + 1} · Semak semua ruangan")
+                val nameEdit = field("Nama ubat").apply { setText(draft.name) }
+                val doseEdit = field("Dos / kekerapan seperti dinyatakan").apply { setText(draft.dose) }
+                val timeEdit = field("Waktu peringatan (jika dinyatakan)").apply { setText(draft.time) }
+                val noteEdit = field("Arahan / catatan").apply { setText(draft.note) }
+                button("Sahkan & simpan draf ${index + 1}") {
+                    val medName = nameEdit.text.toString().trim()
+                    if (medName.isBlank()) {
+                        nameEdit.error = "Nama ubat diperlukan"
+                        return@button
+                    }
+                    val confirmedMedicine = Medicine(
+                        patientId = selectedPatientId,
+                        name = medName,
+                        dose = doseEdit.text.toString().trim(),
+                        time = timeEdit.text.toString().trim(),
+                        instructions = noteEdit.text.toString().trim()
+                    )
+                    lifecycleScope.launch {
+                        val newId = db.dao().addMedicine(confirmedMedicine)
+                        if (confirmedMedicine.time.isNotBlank()) {
+                            ReminderScheduler.scheduleMedicine(this@MainActivity, confirmedMedicine.copy(id = newId))
                         }
-                        try {
-                            val payload = JSONObject().put("message", sourceText).toString()
-                            connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
-                            val code = connection.responseCode
-                            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-                            val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                            if (code !in 200..299) {
-                                val error = runCatching { JSONObject(text).optString("error", text) }.getOrDefault(text)
-                                JSONObject().put("error", "Ralat pelayan ($code): $error").toString()
-                            } else text
-                        } finally {
-                            connection.disconnect()
+                        runOnUiThread {
+                            Toast.makeText(this@MainActivity, "Draf disahkan dan disimpan. Sila semak rekod.", Toast.LENGTH_LONG).show()
                         }
-                    } catch (e: Exception) {
-                        JSONObject().put("error", "Tidak dapat menghubungi API: ${e.localizedMessage ?: "Ralat rangkaian"}").toString()
                     }
                 }
-                try {
-                    val json = JSONObject(responseText)
-                    if (json.has("error")) {
-                        card(json.optString("error"))
-                    } else {
-                        val drafts = json.optJSONArray("medications")
-                        if (drafts == null || drafts.length() == 0) {
-                            card("Tiada draf ubat dikenal pasti. Cuba teks yang lebih jelas.")
-                        } else {
-                            label("Semak dan sahkan setiap draf")
-                            for (i in 0 until drafts.length()) {
-                                val item = drafts.optJSONObject(i) ?: continue
-                                val medName = item.optString("name").trim()
-                                val medDose = item.optString("dose").trim()
-                                val medTime = item.optString("time").trim()
-                                val medNote = item.optString("note").trim()
-                                if (medName.isBlank()) continue
-                                card("Nama: $medName\nDos/kekerapan: $medDose\nWaktu: ${medTime.ifBlank { "Tidak dinyatakan" }}\nCatatan: $medNote")
-                                button("Sahkan & simpan: $medName") {
-                                    lifecycleScope.launch {
-                                        val medicine = Medicine(
-                                            patientId = selectedPatientId,
-                                            name = medName,
-                                            dose = medDose,
-                                            time = medTime,
-                                            instructions = medNote
-                                        )
-                                        val newId = db.dao().addMedicine(medicine)
-                                        ReminderScheduler.scheduleMedicine(this@MainActivity, medicine.copy(id = newId))
-                                        Toast.makeText(this@MainActivity, "Draf disahkan dan disimpan", Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                            }
-                            card("Penting: draf AI tidak disimpan secara automatik. Jangan sahkan jika maklumat tidak sepadan dengan label atau arahan profesional kesihatan.")
-                        }
-                    }
-                } catch (_: Exception) {
-                    card("Respons API tidak dapat dibaca. Sila cuba lagi.")
-                }
             }
+            card("Peringatan hanya dijadualkan jika ruangan waktu diisi. Pastikan waktu dan semua butiran tepat mengikut arahan profesional kesihatan.")
         }
-        button("Kembali") { showHome() }
-    }
-
-    private fun showGeminiTokenDialog() {
-        val edit = EditText(this).apply {
-            hint = "API_TOKEN Render"
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setText(chatApiToken)
-        }
-        AlertDialog.Builder(this).setTitle("Sambungan Gemini")
-            .setMessage("Token disimpan secara terenkripsi pada telefon ini.")
-            .setView(edit)
-            .setNegativeButton("Tutup", null)
-            .setNeutralButton("Padam token") { _, _ ->
-                clearEncryptedApiToken()
-                aiInfo()
-            }
-            .setPositiveButton("Simpan") { _, _ ->
-                val value = edit.text.toString().trim()
-                if (value.isNotBlank()) {
-                    chatApiToken = value
-                    saveEncryptedApiToken(value)
-                }
-                aiInfo()
-            }.show()
-    }
-
-    private fun addChatBubble(container: LinearLayout, message: String, fromUser: Boolean) {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = if (fromUser) Gravity.END else Gravity.START
-            setPadding(dp(2), dp(4), dp(2), dp(4))
-        }
-        val bubble = TextView(this).apply {
-            text = message
-            textSize = 15f
-            setTextColor(if (fromUser) Color.WHITE else ink)
-            setPadding(dp(14), dp(11), dp(14), dp(11))
-            maxWidth = (resources.displayMetrics.widthPixels * 0.78f).toInt()
-            setLineSpacing(dp(3).toFloat(), 1.02f)
-            background = GradientDrawable().apply {
-                setColor(if (fromUser) Color.rgb(9, 112, 88) else Color.WHITE)
-                cornerRadius = dp(18).toFloat()
-                if (!fromUser) setStroke(dp(1), Color.rgb(211, 231, 220))
-            }
-        }
-        row.addView(bubble, LinearLayout.LayoutParams(-2, -2))
-        container.addView(row, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
-    }
-
-    private fun aiInfo() {
-        base("Pembantu AI")
-        val intro = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(14), dp(16), dp(14))
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.rgb(222, 244, 234), Color.WHITE)).apply {
-                cornerRadius = dp(18).toFloat()
-                setStroke(dp(1), Color.rgb(199, 227, 213))
-            }
-        }
-        intro.addView(TextView(this).apply {
-            text = "🤖  Pembantu Kesihatan AI"
-            textSize = 17f
-            typeface = Typeface.create("sans-serif", Typeface.BOLD)
-            setTextColor(darkGreen)
-        })
-        intro.addView(TextView(this).apply {
-            text = "Tanya soalan umum tentang kesihatan, ubat dan persediaan temu janji. Untuk keputusan rawatan, rujuk doktor atau ahli farmasi."
-            textSize = 13f
-            setTextColor(muted)
-            setPadding(0, dp(5), 0, 0)
-        })
-        body.addView(intro, LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
-
-        val providerSettings = TextView(this).apply {
-            text = "🤖 Penyedia AI: ${aiProviderLabel()}  ·  Tukar"
-            textSize = 13f
-            setTextColor(darkGreen)
-            gravity = Gravity.END
-            setPadding(dp(4), dp(3), dp(4), dp(5))
-            setOnClickListener { showAiProviderDialog() }
-        }
-        body.addView(providerSettings, LayoutParams(-1, -2))
-        val apiSettings = TextView(this).apply {
-            text = "⚙ Tetapan API Address  ·  Uji server"
-            textSize = 13f
-            setTextColor(darkGreen)
-            gravity = Gravity.END
-            setPadding(dp(4), dp(3), dp(4), dp(9))
-            setOnClickListener { showApiAddressDialog() }
-        }
-        body.addView(apiSettings, LayoutParams(-1, -2))
-
-        if (chatApiToken.isBlank()) {
-            val tokenSetup = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(14), dp(12), dp(14), dp(12))
-                background = GradientDrawable().apply {
-                    setColor(Color.WHITE)
-                    cornerRadius = dp(16).toFloat()
-                    setStroke(dp(1), Color.rgb(204, 229, 218))
-                }
-            }
-            tokenSetup.addView(TextView(this).apply {
-                text = "Sediakan sambungan MEDI-REMINDER"
-                textSize = 15f
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(darkGreen)
-            })
-            tokenSetup.addView(TextView(this).apply {
-                text = "Masukkan API_TOKEN Render sekali sahaja. Token akan disimpan secara terenkripsi pada telefon ini."
-                textSize = 12f
-                setTextColor(muted)
-                setPadding(0, dp(4), 0, dp(8))
-            })
-            val setupButton = TextView(this).apply {
-                text = "Tetapkan token"
-                textSize = 14f
-                gravity = Gravity.CENTER
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(Color.WHITE)
-                setPadding(dp(14), dp(11), dp(14), dp(11))
-                background = rounded(green, dp(12).toFloat())
-                setOnClickListener { showGeminiTokenDialog() }
-            }
-            tokenSetup.addView(setupButton, LayoutParams(-1, -2))
-            body.addView(tokenSetup, LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
-        } else {
-            val manageToken = TextView(this).apply {
-                text = "✓ Sambungan disimpan     ·     Urus token"
-                textSize = 12f
-                setTextColor(darkGreen)
-                gravity = Gravity.END
-                setPadding(dp(4), dp(2), dp(4), dp(8))
-                setOnClickListener { showGeminiTokenDialog() }
-            }
-            body.addView(manageToken, LayoutParams(-1, -2))
-        }
-
-        val transcriptCard = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(12), dp(12), dp(12))
-            background = GradientDrawable().apply {
-                setColor(Color.rgb(232, 243, 237))
-                cornerRadius = dp(18).toFloat()
-                setStroke(dp(1), Color.rgb(211, 229, 218))
-            }
-        }
-        val transcriptScroll = ScrollView(this).apply {
-            isFillViewport = false
-            isVerticalScrollBarEnabled = true
-        }
-        val transcript = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-        transcriptScroll.addView(transcript, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
-        transcriptCard.addView(transcriptScroll, LayoutParams(-1, dp(300)))
-        addChatBubble(transcript, "Assalamualaikum! Saya pembantu AI MEDI-REMINDER. Apa yang ingin anda tanyakan?", false)
-        body.addView(transcriptCard, LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
-
-        val composer = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.BOTTOM
-            setPadding(dp(8), dp(7), dp(7), dp(7))
-            background = GradientDrawable().apply {
-                setColor(Color.WHITE)
-                cornerRadius = dp(18).toFloat()
-                setStroke(dp(1), Color.rgb(195, 222, 208))
-            }
-            elevation = dp(2).toFloat()
-        }
-        val messageField = EditText(this).apply {
-            hint = "Tulis mesej anda..."
-            textSize = 15f
-            minLines = 1
-            maxLines = 4
-            gravity = Gravity.CENTER_VERTICAL
-            background = null
-            setPadding(dp(9), dp(7), dp(7), dp(7))
-            setTextColor(ink)
-        }
-        composer.addView(messageField, LinearLayout.LayoutParams(0, -2, 1f))
-        val sendButton = TextView(this).apply {
-            text = "➤"
-            textSize = 22f
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            background = GradientDrawable().apply {
-                setColor(Color.rgb(8, 112, 88))
-                cornerRadius = dp(15).toFloat()
-            }
-            contentDescription = "Hantar mesej kepada ${aiProviderLabel()}"
-            setOnClickListener {
-                val message = messageField.text.toString().trim()
-                if (message.isBlank()) {
-                    messageField.error = "Tulis soalan dahulu"
-                    return@setOnClickListener
-                }
-                val token = chatApiToken
-                if (token.isBlank()) {
-                    Toast.makeText(this@MainActivity, "Tetapkan token sambungan dahulu.", Toast.LENGTH_LONG).show()
-                    return@setOnClickListener
-                }
-                addChatBubble(transcript, message, true)
-                messageField.setText("")
-                val waiting = TextView(this@MainActivity).apply {
-                    text = "${aiProviderLabel()} sedang menyediakan jawapan…"
-                    textSize = 13f
-                    setTextColor(muted)
-                    setPadding(dp(12), dp(9), dp(12), dp(9))
-                }
-                transcript.addView(waiting)
-                transcriptScroll.post { transcriptScroll.fullScroll(View.FOCUS_DOWN) }
-                isEnabled = false
-                alpha = 0.55f
-                lifecycleScope.launch {
-                    val result = withContext(Dispatchers.IO) {
-                        try {
-                            val connection = (URL(GEMINI_API_URL).openConnection() as HttpURLConnection).apply {
-                                requestMethod = "POST"
-                                connectTimeout = 30000
-                                readTimeout = 120000
-                                doOutput = true
-                                setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                                setRequestProperty("Authorization", "Bearer $token")
-                            }
-                            try {
-                                val payload = JSONObject().put("message", message).put("provider", selectedAiProvider()).toString()
-                                connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
-                                val code = connection.responseCode
-                                val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-                                val responseText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                                if (code !in 200..299) {
-                                    "Ralat pelayan ($code): " + runCatching {
-                                        JSONObject(responseText).optString("error", responseText)
-                                    }.getOrDefault(responseText).take(500)
-                                } else {
-                                    val json = JSONObject(responseText)
-                                    if (json.optBoolean("success", false)) json.optString("answer", "Gemini tidak memberikan jawapan.")
-                                    else json.optString("error", "Respons API tidak lengkap.")
-                                }
-                            } finally {
-                                connection.disconnect()
-                            }
-                        } catch (e: Exception) {
-                            "Tidak dapat menghubungi pelayan: ${e.localizedMessage ?: "Ralat rangkaian"}"
-                        }
-                    }
-                    transcript.removeView(waiting)
-                    addChatBubble(transcript, result, false)
-                    isEnabled = true
-                    alpha = 1f
-                    transcriptScroll.post { transcriptScroll.fullScroll(View.FOCUS_DOWN) }
-                }
-            }
-        }
-        composer.addView(sendButton, LinearLayout.LayoutParams(dp(48), dp(48)).apply { leftMargin = dp(4) })
-        body.addView(composer, LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
         button("Kembali ke Utama") { showHome() }
     }
+
+    
+
+    
+
+    
 
     private fun editPatientDialog(item: Patient) {
         val fields = listOf("Nama pesakit" to item.name, "Nombor telefon" to item.phone, "Klinik" to item.clinic, "Catatan" to item.notes)
