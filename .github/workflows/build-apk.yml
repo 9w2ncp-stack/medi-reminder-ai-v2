@@ -93,3 +93,5 @@ jobs:
 # Rebuild after latest migration corrections
 
 # Validate schema persistence workflow and archive UI labels
+
+# Run migration regression tests
