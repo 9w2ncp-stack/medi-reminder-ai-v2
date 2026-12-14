@@ -6,6 +6,10 @@ on:
   push:
     branches: [ "main", "feature/full-v2-upgrade", "feature/room-v2-migration" ]
 
+permissions:
+  contents: write
+  actions: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -25,6 +29,15 @@ jobs:
         with:
           gradle-version: "8.9"
 
+      - name: Download Room v1 schema baseline
+        uses: actions/download-artifact@v4
+        with:
+          name: room-schema-baseline-v1
+          path: /tmp/room-schema-v1
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: 49292054185
+
       - name: Build APK
         run: gradle :app:assembleDebug
 
@@ -38,6 +51,19 @@ jobs:
             exit 1
           fi
           "$APKSIGNER" verify --verbose --print-certs "$APK"
+
+      - name: Preserve Room v1 and v2 schemas in repository
+        run: |
+          mkdir -p app/schemas/com.medireminder.app.data.AppDatabase
+          cp /tmp/room-schema-v1/com.medireminder.app.data.AppDatabase/1.json app/schemas/com.medireminder.app.data.AppDatabase/1.json
+          test -s app/schemas/com.medireminder.app.data.AppDatabase/2.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/schemas/com.medireminder.app.data.AppDatabase/1.json app/schemas/com.medireminder.app.data.AppDatabase/2.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Store Room database schemas v1 and v2"
+            git push origin HEAD:feature/room-v2-migration
+          fi
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
