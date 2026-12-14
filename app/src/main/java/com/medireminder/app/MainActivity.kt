@@ -116,20 +116,81 @@ class MainActivity : ComponentActivity() {
 
     private fun button(text: String, action: () -> Unit) {
         val b = TextView(this).apply {
-            this.text = text
-            textSize = 15f
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            setTextColor(green)
+            this.text = "✓   $text"
+            textSize = 16f
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setTextColor(Color.WHITE)
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(18, 16, 18, 16)
-            background = rounded(Color.WHITE, 16f)
-            elevation = 1.5f
+            setPadding(20, 18, 20, 18)
+            minHeight = 62
+            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(darkGreen, green)).apply {
+                cornerRadius = 18f
+                setStroke(1, Color.rgb(7, 91, 77))
+            }
+            elevation = 3f
             isClickable = true
             isFocusable = true
             setOnClickListener { action() }
         }
         body.addView(b, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = 10
+            bottomMargin = 12
+        })
+    }
+
+    private fun menuButton(icon: String, title: String, subtitle: String, action: () -> Unit) {
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(16, 15, 14, 15)
+            background = GradientDrawable().apply {
+                setColor(Color.WHITE)
+                cornerRadius = 20f
+                setStroke(2, Color.rgb(203, 229, 219))
+            }
+            elevation = 2.5f
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { action() }
+        }
+        val iconView = TextView(this).apply {
+            text = icon
+            textSize = 27f
+            gravity = Gravity.CENTER
+            setTextColor(darkGreen)
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(226, 245, 237))
+                cornerRadius = 17f
+            }
+        }
+        container.addView(iconView, LinearLayout.LayoutParams(58, 58).apply {
+            rightMargin = 14
+        })
+        val textColumn = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        textColumn.addView(TextView(this).apply {
+            text = title
+            textSize = 17f
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            setTextColor(darkGreen)
+        })
+        textColumn.addView(TextView(this).apply {
+            text = subtitle
+            textSize = 12f
+            setTextColor(muted)
+            setPadding(0, 4, 0, 0)
+        })
+        container.addView(textColumn, LinearLayout.LayoutParams(0, -2, 1f))
+        container.addView(TextView(this).apply {
+            text = "›"
+            textSize = 30f
+            setTextColor(green)
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(28, -1))
+        body.addView(container, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = 13
         })
     }
 
@@ -164,19 +225,41 @@ class MainActivity : ComponentActivity() {
 
     private fun showHome() {
         base("Pembantu Kesihatan Peribadi")
-
-        card(
-            "Selamat datang!\n" +
-            "Urus profil pesakit, ubat, temu janji dan rekod kesihatan secara offline."
-        )
-
-        button("Profil Pesakit") { showPatients() }
-        button("Senarai Ubat") { showMedicines() }
-        button("Temu Janji") { showAppointments() }
-        button("Rekod Kesihatan") { showRecords() }
-        button("Backup / Pulihkan") { backupInfo() }
-        button("Gemini AI") { aiInfo() }
-        button("AI: Draf Senarai Ubat") { aiMedicationDraft() }
+        val welcome = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(20, 19, 20, 19)
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(225, 245, 236), Color.WHITE)).apply {
+                cornerRadius = 20f
+                setStroke(1, Color.rgb(197, 226, 213))
+            }
+            elevation = 1.5f
+        }
+        welcome.addView(TextView(this).apply {
+            text = "💚  Selamat datang ke MEDI-REMINDER"
+            textSize = 17f
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            setTextColor(darkGreen)
+        })
+        welcome.addView(TextView(this).apply {
+            text = "Urus ubat, jadual rawatan, temu janji dan rekod kesihatan keluarga dalam satu aplikasi."
+            textSize = 14f
+            setTextColor(ink)
+            setLineSpacing(4f, 1f)
+            setPadding(0, 7, 0, 0)
+        })
+        body.addView(welcome, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = 18
+        })
+        label("PENGURUSAN KESIHATAN")
+        menuButton("👤", "Profil Pesakit", "Maklumat dan profil ahli keluarga") { showPatients() }
+        menuButton("💊", "Senarai Ubat", "Ubat, dos pada label dan peringatan") { showMedicines() }
+        menuButton("📅", "Temu Janji", "Jadual klinik dan peringatan lawatan") { showAppointments() }
+        menuButton("🩺", "Rekod Kesihatan", "Gula, tekanan darah, nadi dan bacaan lain") { showRecords() }
+        label("SOKONGAN & BACKUP")
+        menuButton("☁️", "Backup / Pulihkan", "Simpan atau pulihkan salinan rekod") { backupInfo() }
+        menuButton("🤖", "Gemini AI", "Pembantu AI kesihatan") { aiInfo() }
+        menuButton("📋", "Draf Senarai Ubat AI", "Bantu susun maklumat untuk disemak") { aiMedicationDraft() }
     }
 
     private fun showPatients() {
