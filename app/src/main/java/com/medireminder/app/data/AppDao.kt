@@ -27,6 +27,16 @@ interface AppDao {
     @Insert suspend fun insertMedicines(items: List<Medicine>)
     @Insert suspend fun insertAppointments(items: List<Appointment>)
     @Insert suspend fun insertRecords(items: List<HealthRecord>)
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun mergePatients(items: List<Patient>): List<Long>
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun mergeMedicines(items: List<Medicine>): List<Long>
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun mergeAppointments(items: List<Appointment>): List<Long>
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun mergeRecords(items: List<HealthRecord>): List<Long>
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun mergeSchedules(items: List<MedicationSchedule>): List<Long>
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun mergeStockBatches(items: List<MedicineStockBatch>): List<Long>
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun mergeIntakeLogs(items: List<MedicationIntakeLog>): List<Long>
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun mergeStockMovements(items: List<StockMovement>): List<Long>
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun mergeCaregiverPermissions(items: List<CaregiverPermission>): List<Long>
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun mergeAuditLogs(items: List<AuditLog>): List<Long>
 
     @Update suspend fun updatePatient(item: Patient)
     @Update suspend fun updateMedicine(item: Medicine)
@@ -54,6 +64,12 @@ interface AppDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun saveCaregiverPermission(item: CaregiverPermission)
     @Insert suspend fun addAuditLog(item: AuditLog)
 
+    @Query("DELETE FROM audit_logs") suspend fun clearAuditLogs()
+    @Query("DELETE FROM caregiver_permissions") suspend fun clearCaregiverPermissions()
+    @Query("DELETE FROM stock_movements") suspend fun clearStockMovements()
+    @Query("DELETE FROM medication_intake_logs") suspend fun clearIntakeLogs()
+    @Query("DELETE FROM medicine_stock_batches") suspend fun clearStockBatches()
+    @Query("DELETE FROM medication_schedules") suspend fun clearSchedules()
     @Query("DELETE FROM health_records") suspend fun clearRecords()
     @Query("DELETE FROM appointments") suspend fun clearAppointments()
     @Query("DELETE FROM medicines") suspend fun clearMedicines()
