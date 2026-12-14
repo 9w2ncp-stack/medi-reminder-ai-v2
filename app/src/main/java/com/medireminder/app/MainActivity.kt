@@ -131,37 +131,51 @@ class MainActivity : ComponentActivity() {
         setContentView(root)
     }
 
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
     private fun label(text: String) {
-        body.addView(TextView(this).apply {
-            this.text = text
-            textSize = 17f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(ink)
-            setPadding(2, 18, 2, 10)
-        })
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(2), dp(13), dp(2), dp(9))
+        }
+        val title = TextView(this).apply {
+            this.text = text.uppercase()
+            textSize = 13f
+            letterSpacing = 0.06f
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            setTextColor(darkGreen)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(220, 241, 231))
+                cornerRadius = dp(10).toFloat()
+            }
+        }
+        wrap.addView(title)
+        body.addView(wrap, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
     }
 
     private fun button(text: String, action: () -> Unit) {
         val b = TextView(this).apply {
-            this.text = "✓   $text"
+            this.text = text
             textSize = 16f
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(20, 18, 20, 18)
-            minHeight = 62
+            gravity = Gravity.CENTER
+            setPadding(dp(18), dp(15), dp(18), dp(15))
+            minHeight = dp(56)
             background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(darkGreen, green)).apply {
-                cornerRadius = 18f
-                setStroke(1, Color.rgb(7, 91, 77))
+                intArrayOf(Color.rgb(7, 83, 70), Color.rgb(18, 137, 105))).apply {
+                cornerRadius = dp(16).toFloat()
+                setStroke(dp(1), Color.rgb(8, 103, 83))
             }
-            elevation = 3f
+            elevation = dp(2).toFloat()
             isClickable = true
             isFocusable = true
             setOnClickListener { action() }
         }
         body.addView(b, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = 12
+            bottomMargin = dp(10)
         })
     }
 
@@ -169,30 +183,29 @@ class MainActivity : ComponentActivity() {
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(14, 15, 12, 15)
-            minimumHeight = 88
+            setPadding(dp(13), dp(13), dp(11), dp(13))
+            minimumHeight = dp(82)
             background = GradientDrawable().apply {
                 setColor(Color.WHITE)
-                cornerRadius = 20f
-                setStroke(2, Color.rgb(203, 229, 219))
+                cornerRadius = dp(18).toFloat()
+                setStroke(dp(1), Color.rgb(204, 229, 218))
             }
-            elevation = 2.5f
+            elevation = dp(2).toFloat()
             isClickable = true
             isFocusable = true
             setOnClickListener { action() }
         }
         val iconView = TextView(this).apply {
             text = icon
-            textSize = 27f
+            textSize = 25f
             gravity = Gravity.CENTER
-            setTextColor(darkGreen)
             background = GradientDrawable().apply {
                 setColor(Color.rgb(226, 245, 237))
-                cornerRadius = 17f
+                cornerRadius = dp(15).toFloat()
             }
         }
-        container.addView(iconView, LinearLayout.LayoutParams(58, 58).apply {
-            rightMargin = 14
+        container.addView(iconView, LinearLayout.LayoutParams(dp(52), dp(52)).apply {
+            rightMargin = dp(12)
         })
         val textColumn = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -200,39 +213,49 @@ class MainActivity : ComponentActivity() {
         }
         textColumn.addView(TextView(this).apply {
             text = title
-            textSize = 18f
+            textSize = 17f
+            maxLines = 2
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
             setTextColor(darkGreen)
         })
         textColumn.addView(TextView(this).apply {
             text = subtitle
-            textSize = 13f
+            textSize = 12f
+            maxLines = 2
             setTextColor(muted)
-            setPadding(0, 4, 0, 0)
+            setPadding(0, dp(3), 0, 0)
         })
         container.addView(textColumn, LinearLayout.LayoutParams(0, -2, 1f))
         container.addView(TextView(this).apply {
             text = "›"
-            textSize = 30f
+            textSize = 28f
             setTextColor(green)
             gravity = Gravity.CENTER
-        }, LinearLayout.LayoutParams(28, -1))
+        }, LinearLayout.LayoutParams(dp(24), -1))
         body.addView(container, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = 14
+            bottomMargin = dp(11)
         })
     }
 
     private fun field(hint: String): EditText {
         val edit = EditText(this).apply {
             this.hint = hint
-            textSize = 15f
+            textSize = 16f
             setTextColor(ink)
             setHintTextColor(muted)
-            setPadding(14, 10, 14, 10)
-            background = rounded(Color.WHITE, 13f)
+            minHeight = dp(54)
+            setPadding(dp(15), dp(11), dp(15), dp(11))
+            background = GradientDrawable().apply {
+                setColor(Color.WHITE)
+                cornerRadius = dp(14).toFloat()
+                setStroke(dp(1), Color.rgb(203, 224, 214))
+            }
+            if (android.os.Build.VERSION.SDK_INT >= 21) {
+                elevation = dp(1).toFloat()
+            }
         }
         body.addView(edit, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = 10
+            bottomMargin = dp(10)
         })
         return edit
     }
@@ -242,12 +265,16 @@ class MainActivity : ComponentActivity() {
             this.text = text
             textSize = 15f
             setTextColor(ink)
-            setLineSpacing(5f, 1f)
-            setPadding(18, 17, 18, 17)
-            background = rounded(Color.WHITE, 18f)
-            elevation = 1f
+            setLineSpacing(dp(4).toFloat(), 1.04f)
+            setPadding(dp(16), dp(15), dp(16), dp(15))
+            background = GradientDrawable().apply {
+                setColor(Color.WHITE)
+                cornerRadius = dp(16).toFloat()
+                setStroke(dp(1), Color.rgb(218, 233, 225))
+            }
+            elevation = dp(1).toFloat()
         }, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = 12
+            bottomMargin = dp(11)
         })
     }
 
