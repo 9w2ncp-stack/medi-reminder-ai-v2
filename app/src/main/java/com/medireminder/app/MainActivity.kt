@@ -93,7 +93,7 @@ class MainActivity : ComponentActivity() {
         }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(22, 22, 22, 20)
+            setPadding(dp(20), dp(18), dp(20), dp(17))
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 intArrayOf(Color.rgb(5, 65, 58), Color.rgb(13, 132, 105))).apply {
                 cornerRadii = floatArrayOf(0f,0f,0f,0f,30f,30f,30f,30f)
@@ -111,7 +111,7 @@ class MainActivity : ComponentActivity() {
             text = "V2.0  ·  $titleText"
             textSize = 14f
             setTextColor(Color.rgb(220, 250, 239))
-            setPadding(0, 6, 0, 0)
+            setPadding(0, dp(5), 0, 0)
         })
         val scroll = ScrollView(this).apply {
             isFillViewport = true
@@ -121,7 +121,7 @@ class MainActivity : ComponentActivity() {
         }
         body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(14, 18, 14, 32)
+            setPadding(dp(14), dp(16), dp(14), dp(28))
             background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                 intArrayOf(Color.rgb(239, 248, 243), Color.rgb(249, 251, 249)))
         }
@@ -282,7 +282,7 @@ class MainActivity : ComponentActivity() {
         base("Pembantu Kesihatan Peribadi")
         val welcome = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(20, 19, 20, 19)
+            setPadding(dp(18), dp(17), dp(18), dp(17))
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 intArrayOf(Color.rgb(225, 245, 236), Color.WHITE)).apply {
                 cornerRadius = 20f
@@ -304,7 +304,7 @@ class MainActivity : ComponentActivity() {
             setPadding(0, 7, 0, 0)
         })
         body.addView(welcome, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = 18
+            bottomMargin = dp(16)
         })
         label("PENGURUSAN KESIHATAN")
         menuButton("👤", "Profil Pesakit", "Maklumat dan profil ahli keluarga") { showPatients() }
