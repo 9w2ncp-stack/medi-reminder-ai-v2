@@ -609,7 +609,7 @@ class MainActivity : ComponentActivity() {
             categoryRows.addView(row, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
         }
         body.addView(categoryRows)
-        val otherCategory = field("Nyatakan kategori lain")
+        otherCategory = field("Nyatakan kategori lain")
         otherCategory.visibility = View.GONE
         refreshCategoryButtons()
 
