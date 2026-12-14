@@ -31,7 +31,9 @@ interface AppDao {
     @Update suspend fun updatePatient(item: Patient)
     @Update suspend fun updateMedicine(item: Medicine)
     @Update suspend fun updateAppointment(item: Appointment)
+    @Delete suspend fun deleteAppointment(item: Appointment)
     @Update suspend fun updateRecord(item: HealthRecord)
+    @Delete suspend fun deleteRecord(item: HealthRecord)
 
     @Query("UPDATE patients SET archived = 1 WHERE id = :patientId")
     suspend fun archivePatient(patientId: Long)
