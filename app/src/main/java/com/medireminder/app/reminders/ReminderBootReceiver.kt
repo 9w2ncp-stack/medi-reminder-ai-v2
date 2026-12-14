@@ -23,7 +23,7 @@ class ReminderBootReceiver : BroadcastReceiver() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "medi-reminder-v2.db"
-                ).build()
+                ).addMigrations(MIGRATION_1_2).build()
                 db.dao().allMedicines().forEach {
                     ReminderScheduler.scheduleMedicine(context.applicationContext, it)
                 }
