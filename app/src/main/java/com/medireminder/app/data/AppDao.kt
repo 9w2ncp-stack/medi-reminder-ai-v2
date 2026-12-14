@@ -43,7 +43,7 @@ interface AppDao {
     @Query("DELETE FROM patients") suspend fun clearPatients()
 }
 
-@Database(entities = [Patient::class, Medicine::class, Appointment::class, HealthRecord::class], version = 1, exportSchema = false)
+@Database(entities = [Patient::class, Medicine::class, Appointment::class, HealthRecord::class], version = 1, exportSchema = true)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun dao(): AppDao
 }
