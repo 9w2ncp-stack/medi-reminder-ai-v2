@@ -65,16 +65,16 @@ object BackupRestore {
             records.add(HealthRecord(o.getLong("id"), o.getLong("patientId"), o.getString("category"), o.getString("value"), o.optString("unit"), o.optString("recordedAt"), o.optString("notes")))
         }
         val dao = db.dao()
+        // Clear and restore all tables atomically: a failed import cannot leave partial data.
         db.withTransaction {
-            // Synchronous table clearing is intentionally performed through SQL below.
             dao.clearRecords()
             dao.clearAppointments()
             dao.clearMedicines()
             dao.clearPatients()
+            if (patients.isNotEmpty()) dao.insertPatients(patients)
+            if (medicines.isNotEmpty()) dao.insertMedicines(medicines)
+            if (appointments.isNotEmpty()) dao.insertAppointments(appointments)
+            if (records.isNotEmpty()) dao.insertRecords(records)
         }
-        if (patients.isNotEmpty()) dao.insertPatients(patients)
-        if (medicines.isNotEmpty()) dao.insertMedicines(medicines)
-        if (appointments.isNotEmpty()) dao.insertAppointments(appointments)
-        if (records.isNotEmpty()) dao.insertRecords(records)
     }
 }
