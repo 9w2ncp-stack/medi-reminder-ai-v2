@@ -2,6 +2,11 @@
 package com.medireminder.app
 
 import android.os.Bundle
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import com.medireminder.app.reminders.ReminderScheduler
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -41,6 +46,14 @@ class MainActivity : ComponentActivity() {
             "medi-reminder-v2.db"
         ).build()
 
+        selectedPatientId = getSharedPreferences("medi_reminder", MODE_PRIVATE).getLong("selected_patient_id", 0L)
+        if (android.os.Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 701)
+        }
+        lifecycleScope.launch {
+            db.dao().allMedicines().forEach { ReminderScheduler.scheduleMedicine(this@MainActivity, it) }
+            db.dao().allAppointments().forEach { ReminderScheduler.scheduleAppointment(this@MainActivity, it) }
+        }
         showHome()
     }
 
@@ -201,6 +214,7 @@ class MainActivity : ComponentActivity() {
                         patient.clinic.ifBlank { "Tiada klinik" }
                     ) {
                         selectedPatientId = patient.id
+                        getSharedPreferences("medi_reminder", MODE_PRIVATE).edit().putLong("selected_patient_id", patient.id).apply()
                         showPatientMenu(patient)
                     }
                 }
@@ -222,6 +236,7 @@ class MainActivity : ComponentActivity() {
 
         button("Pilih pesakit ini") {
             selectedPatientId = patient.id
+            getSharedPreferences("medi_reminder", MODE_PRIVATE).edit().putLong("selected_patient_id", patient.id).apply()
             showHome()
         }
 
@@ -266,15 +281,15 @@ class MainActivity : ComponentActivity() {
             }
 
             lifecycleScope.launch {
-                db.dao().addMedicine(
-                    Medicine(
+                val newMedicine = Medicine(
                         patientId = selectedPatientId,
                         name = name.text.toString(),
                         dose = dose.text.toString(),
                         time = time.text.toString(),
                         instructions = instructions.text.toString()
                     )
-                )
+                val newId = db.dao().addMedicine(newMedicine)
+                ReminderScheduler.scheduleMedicine(this@MainActivity, newMedicine.copy(id = newId))
 
                 runOnUiThread {
                     Toast.makeText(
@@ -306,6 +321,7 @@ class MainActivity : ComponentActivity() {
                     button("Padam: ${medicine.name}") {
                         lifecycleScope.launch {
                             db.dao().deleteMedicine(medicine)
+                            ReminderScheduler.cancelMedicine(this@MainActivity, medicine.id)
                             runOnUiThread { showMedicines() }
                         }
                     }
@@ -334,8 +350,7 @@ class MainActivity : ComponentActivity() {
             }
 
             lifecycleScope.launch {
-                db.dao().addAppointment(
-                    Appointment(
+                val newAppointment = Appointment(
                         patientId = selectedPatientId,
                         title = title.text.toString(),
                         date = date.text.toString(),
@@ -343,7 +358,8 @@ class MainActivity : ComponentActivity() {
                         location = location.text.toString(),
                         notes = notes.text.toString()
                     )
-                )
+                val newId = db.dao().addAppointment(newAppointment)
+                ReminderScheduler.scheduleAppointment(this@MainActivity, newAppointment.copy(id = newId))
 
                 runOnUiThread { showAppointments() }
             }
