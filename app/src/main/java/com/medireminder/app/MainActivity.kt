@@ -37,20 +37,25 @@ class MainActivity : ComponentActivity() {
     private val RESTORE_BACKUP = 8102
     
 
-    private val green = Color.rgb(13, 112, 95)
-    private val darkGreen = Color.rgb(8, 72, 64)
-    private val ink = Color.rgb(31, 48, 45)
-    private val muted = Color.rgb(104, 122, 117)
-    private val canvas = Color.rgb(243, 247, 245)
-    private val accent = Color.rgb(225, 244, 237)
+    private val green = Color.rgb(15, 118, 130)
+    private val darkGreen = Color.rgb(20, 58, 75)
+    private val ink = Color.rgb(31, 54, 66)
+    private val muted = Color.rgb(105, 126, 139)
+    private val canvas = Color.rgb(244, 248, 251)
+    private val accent = Color.rgb(224, 242, 243)
 
     private fun rounded(color: Int, radius: Float = 18f): GradientDrawable =
-        GradientDrawable().apply { setColor(color); cornerRadius = radius; setStroke(1, Color.rgb(226, 235, 231)) }
+        GradientDrawable().apply { setColor(color); cornerRadius = radius; setStroke(1, Color.rgb(213, 229, 233)) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Keep app content below Android status bar; prevent title overlapping system clock/icons.
         WindowCompat.setDecorFitsSystemWindows(window, true)
+        window.statusBarColor = Color.rgb(18, 54, 72)
+        window.navigationBarColor = Color.rgb(20, 43, 55)
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            window.decorView.systemUiVisibility = 0
+        }
 
         db = Room.databaseBuilder(
             applicationContext,
@@ -74,7 +79,7 @@ class MainActivity : ComponentActivity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.rgb(222, 243, 234), Color.rgb(245, 250, 247), Color.rgb(232, 245, 239)))
+                intArrayOf(Color.rgb(228, 242, 246), Color.rgb(247, 250, 252), Color.rgb(231, 243, 246)))
             // Explicitly reserve Android status-bar space on devices using edge-to-edge layout.
             setOnApplyWindowInsetsListener { view, insets ->
                 val topInset = if (android.os.Build.VERSION.SDK_INT >= 30) {
@@ -91,7 +96,7 @@ class MainActivity : ComponentActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(18), dp(20), dp(17))
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.rgb(5, 65, 58), Color.rgb(13, 132, 105))).apply {
+                intArrayOf(Color.rgb(18, 54, 72), Color.rgb(18, 139, 145))).apply {
                 cornerRadii = floatArrayOf(0f,0f,0f,0f,30f,30f,30f,30f)
             }
             elevation = 5f
@@ -106,7 +111,7 @@ class MainActivity : ComponentActivity() {
         header.addView(TextView(this).apply {
             text = "V2.0  ·  $titleText"
             textSize = 14f
-            setTextColor(Color.rgb(220, 250, 239))
+            setTextColor(Color.rgb(220, 246, 247))
             setPadding(0, dp(5), 0, 0)
         })
         val scroll = ScrollView(this).apply {
@@ -119,7 +124,7 @@ class MainActivity : ComponentActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(16), dp(14), dp(28))
             background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Color.rgb(239, 248, 243), Color.rgb(249, 251, 249)))
+                intArrayOf(Color.rgb(240, 247, 250), Color.rgb(250, 252, 253)))
         }
         scroll.addView(body, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
         root.addView(header)
@@ -143,7 +148,7 @@ class MainActivity : ComponentActivity() {
             setTextColor(darkGreen)
             setPadding(dp(12), dp(8), dp(12), dp(8))
             background = GradientDrawable().apply {
-                setColor(Color.rgb(220, 241, 231))
+                setColor(Color.rgb(220, 239, 242))
                 cornerRadius = dp(10).toFloat()
             }
         }
@@ -161,9 +166,9 @@ class MainActivity : ComponentActivity() {
             setPadding(dp(18), dp(15), dp(18), dp(15))
             minHeight = dp(56)
             background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(Color.rgb(7, 83, 70), Color.rgb(18, 137, 105))).apply {
+                intArrayOf(Color.rgb(17, 82, 101), Color.rgb(18, 139, 145))).apply {
                 cornerRadius = dp(16).toFloat()
-                setStroke(dp(1), Color.rgb(8, 103, 83))
+                setStroke(dp(1), Color.rgb(15, 118, 130))
             }
             elevation = dp(2).toFloat()
             isClickable = true
@@ -184,7 +189,7 @@ class MainActivity : ComponentActivity() {
             background = GradientDrawable().apply {
                 setColor(Color.WHITE)
                 cornerRadius = dp(18).toFloat()
-                setStroke(dp(1), Color.rgb(204, 229, 218))
+                setStroke(dp(1), Color.rgb(207, 226, 233))
             }
             elevation = dp(2).toFloat()
             isClickable = true
@@ -196,7 +201,7 @@ class MainActivity : ComponentActivity() {
             textSize = 25f
             gravity = Gravity.CENTER
             background = GradientDrawable().apply {
-                setColor(Color.rgb(226, 245, 237))
+                setColor(Color.rgb(225, 241, 245))
                 cornerRadius = dp(15).toFloat()
             }
         }
@@ -244,7 +249,7 @@ class MainActivity : ComponentActivity() {
             background = GradientDrawable().apply {
                 setColor(Color.WHITE)
                 cornerRadius = dp(14).toFloat()
-                setStroke(dp(1), Color.rgb(203, 224, 214))
+                setStroke(dp(1), Color.rgb(207, 226, 233))
             }
             if (android.os.Build.VERSION.SDK_INT >= 21) {
                 elevation = dp(1).toFloat()
@@ -266,7 +271,7 @@ class MainActivity : ComponentActivity() {
             background = GradientDrawable().apply {
                 setColor(Color.WHITE)
                 cornerRadius = dp(16).toFloat()
-                setStroke(dp(1), Color.rgb(218, 233, 225))
+                setStroke(dp(1), Color.rgb(213, 229, 233))
             }
             elevation = dp(1).toFloat()
         }, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply {
@@ -280,9 +285,9 @@ class MainActivity : ComponentActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(17), dp(18), dp(17))
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.rgb(225, 245, 236), Color.WHITE)).apply {
+                intArrayOf(Color.rgb(228, 242, 246), Color.WHITE)).apply {
                 cornerRadius = 20f
-                setStroke(1, Color.rgb(197, 226, 213))
+                setStroke(1, Color.rgb(205, 226, 232))
             }
             elevation = 1.5f
         }
@@ -563,9 +568,9 @@ class MainActivity : ComponentActivity() {
                 val selected = name == selectedCategory
                 chip.setTextColor(if (selected) Color.WHITE else darkGreen)
                 chip.background = GradientDrawable().apply {
-                    setColor(if (selected) Color.rgb(7, 105, 84) else Color.WHITE)
+                    setColor(if (selected) Color.rgb(15, 118, 130) else Color.WHITE)
                     cornerRadius = dp(14).toFloat()
-                    setStroke(dp(1), if (selected) Color.rgb(7, 105, 84) else Color.rgb(199, 225, 211))
+                    setStroke(dp(1), if (selected) Color.rgb(15, 118, 130) else Color.rgb(207, 226, 233))
                 }
             }
         }
