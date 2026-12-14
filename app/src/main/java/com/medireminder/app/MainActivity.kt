@@ -543,18 +543,74 @@ class MainActivity : ComponentActivity() {
         if (!requirePatient()) return
 
         base("Rekod Kesihatan")
+        label("PILIH KATEGORI REKOD")
 
-        val category = field(
-            "Kategori: Gula darah / Tekanan darah / Nadi / Kolesterol / Asid urik"
+        var selectedCategory = ""
+        val categories = listOf(
+            "Gula darah", "Tekanan darah", "Nadi",
+            "Kolesterol", "Asid urik"
         )
+        val categoryRows = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        val categoryButtons = mutableMapOf<String, TextView>()
+
+        fun refreshCategoryButtons() {
+            categoryButtons.forEach { (name, chip) ->
+                val selected = name == selectedCategory
+                chip.setTextColor(if (selected) Color.WHITE else darkGreen)
+                chip.background = GradientDrawable().apply {
+                    setColor(if (selected) Color.rgb(7, 105, 84) else Color.WHITE)
+                    cornerRadius = dp(14).toFloat()
+                    setStroke(dp(1), if (selected) Color.rgb(7, 105, 84) else Color.rgb(199, 225, 211))
+                }
+            }
+        }
+
+        categories.chunked(2).forEach { rowItems ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, 0, 0, dp(8))
+            }
+            rowItems.forEach { categoryName ->
+                val chip = TextView(this).apply {
+                    text = categoryName
+                    textSize = 14f
+                    typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                    gravity = Gravity.CENTER
+                    setPadding(dp(10), dp(14), dp(10), dp(14))
+                    minHeight = dp(50)
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener {
+                        selectedCategory = categoryName
+                        refreshCategoryButtons()
+                    }
+                }
+                categoryButtons[categoryName] = chip
+                row.addView(chip, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
+                    rightMargin = dp(7)
+                })
+            }
+            if (rowItems.size == 1) {
+                row.addView(View(this), LinearLayout.LayoutParams(0, dp(50), 1f))
+            }
+            categoryRows.addView(row, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
+        }
+        body.addView(categoryRows)
+        refreshCategoryButtons()
+
         val value = field("Bacaan")
         val unit = field("Unit")
         val date = field("Tarikh dan masa")
         val notes = field("Catatan")
 
         button("Simpan rekod") {
-            if (category.text.isBlank() || value.text.isBlank()) {
-                category.error = "Isi kategori dan bacaan"
+            if (selectedCategory.isBlank() || value.text.isBlank()) {
+                if (selectedCategory.isBlank()) {
+                    Toast.makeText(this, "Pilih kategori rekod dahulu.", Toast.LENGTH_SHORT).show()
+                }
+                if (value.text.isBlank()) value.error = "Masukkan bacaan"
                 return@button
             }
 
@@ -562,26 +618,22 @@ class MainActivity : ComponentActivity() {
                 db.dao().addRecord(
                     HealthRecord(
                         patientId = selectedPatientId,
-                        category = category.text.toString(),
+                        category = selectedCategory,
                         value = value.text.toString(),
                         unit = unit.text.toString(),
                         recordedAt = date.text.toString(),
                         notes = notes.text.toString()
                     )
                 )
-
                 runOnUiThread { showRecords() }
             }
         }
 
         label("Sejarah rekod")
-
         lifecycleScope.launch {
             val list = db.dao().records(selectedPatientId).first()
-
             runOnUiThread {
                 if (list.isEmpty()) card("Belum ada rekod kesihatan.")
-
                 list.forEach { record ->
                     card(
                         "${record.category}: ${record.value} ${record.unit}\n" +
@@ -589,11 +641,20 @@ class MainActivity : ComponentActivity() {
                         record.notes
                     )
                     button("Edit rekod") { editRecordDialog(record) }
-                    button("Padam rekod") { AlertDialog.Builder(this@MainActivity).setTitle("Padam rekod?").setNegativeButton("Batal", null).setPositiveButton("Padam") { _, _ -> lifecycleScope.launch { db.dao().deleteRecord(record); runOnUiThread { showRecords() } } }.show() }
+                    button("Padam rekod") {
+                        AlertDialog.Builder(this@MainActivity)
+                            .setTitle("Padam rekod?")
+                            .setNegativeButton("Batal", null)
+                            .setPositiveButton("Padam") { _, _ ->
+                                lifecycleScope.launch {
+                                    db.dao().deleteRecord(record)
+                                    runOnUiThread { showRecords() }
+                                }
+                            }.show()
+                    }
                 }
             }
         }
-
         button("Kembali") { showHome() }
     }
 
