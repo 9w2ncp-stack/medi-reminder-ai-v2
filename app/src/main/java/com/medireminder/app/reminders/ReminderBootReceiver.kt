@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.room.Room
 import com.medireminder.app.data.AppDatabase
+import com.medireminder.app.data.MIGRATION_1_2
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
