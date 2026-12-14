@@ -51,6 +51,8 @@ jobs:
           emulator-boot-timeout: 1200
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
           disable-animations: true
+          env:
+            ANDROID_I_WANT_MY_TCG: "yes"
           script: gradle :app:connectedDebugAndroidTest
 
       - name: Verify APK signature
