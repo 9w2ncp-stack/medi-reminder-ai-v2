@@ -37,6 +37,7 @@ class MainActivity : ComponentActivity() {
     private val CREATE_BACKUP = 8101
     private val RESTORE_BACKUP = 8102
     private val GEMINI_API_URL = "https://medi-reminder-ai-connect.onrender.com/api/assistant/chat"
+    private val GEMINI_PARSE_MEDICATIONS_URL = "https://medi-reminder-ai-connect.onrender.com/api/assistant/parse-medications"
     private var chatApiToken: String = ""
 
     private val green = Color.rgb(13, 112, 95)
@@ -175,6 +176,7 @@ class MainActivity : ComponentActivity() {
         button("Rekod Kesihatan") { showRecords() }
         button("Backup / Pulihkan") { backupInfo() }
         button("Gemini AI") { aiInfo() }
+        button("AI: Draf Senarai Ubat") { aiMedicationDraft() }
     }
 
     private fun showPatients() {
@@ -496,6 +498,101 @@ class MainActivity : ComponentActivity() {
                 runOnUiThread { Toast.makeText(this@MainActivity, "Gagal: ${e.message}", Toast.LENGTH_LONG).show() }
             }
         }
+    }
+
+
+    // AI only prepares a draft. The user must confirm each item before it is saved.
+    private fun aiMedicationDraft() {
+        if (!requirePatient()) return
+        base("AI · Draf Senarai Ubat")
+        card("Tampal teks senarai ubat daripada label atau arahan klinik. Gemini hanya menyediakan draf; semak setiap nama, dos dan waktu dengan label/preskripsi sebelum menyimpan.")
+        val tokenField = field("API_TOKEN Render (rahsia)")
+        tokenField.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        val sourceField = field("Tampal senarai ubat di sini")
+        sourceField.minLines = 5
+        button("Analisis sebagai draf") {
+            val token = tokenField.text.toString().trim().ifBlank { chatApiToken }
+            val sourceText = sourceField.text.toString().trim()
+            if (token.isBlank()) {
+                tokenField.error = "Masukkan API_TOKEN Render"
+                return@button
+            }
+            if (sourceText.isBlank()) {
+                sourceField.error = "Masukkan teks senarai ubat"
+                return@button
+            }
+            chatApiToken = token
+            Toast.makeText(this@MainActivity, "Sedang menyediakan draf…", Toast.LENGTH_SHORT).show()
+            lifecycleScope.launch {
+                val responseText = withContext(Dispatchers.IO) {
+                    try {
+                        val connection = (URL(GEMINI_PARSE_MEDICATIONS_URL).openConnection() as HttpURLConnection).apply {
+                            requestMethod = "POST"
+                            connectTimeout = 15000
+                            readTimeout = 45000
+                            doOutput = true
+                            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                            setRequestProperty("Authorization", "Bearer $token")
+                        }
+                        try {
+                            val payload = JSONObject().put("message", sourceText).toString()
+                            connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                            val code = connection.responseCode
+                            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                            val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                            if (code !in 200..299) {
+                                val error = runCatching { JSONObject(text).optString("error", text) }.getOrDefault(text)
+                                JSONObject().put("error", "Ralat pelayan ($code): $error").toString()
+                            } else text
+                        } finally {
+                            connection.disconnect()
+                        }
+                    } catch (e: Exception) {
+                        JSONObject().put("error", "Tidak dapat menghubungi API: ${e.localizedMessage ?: "Ralat rangkaian"}").toString()
+                    }
+                }
+                try {
+                    val json = JSONObject(responseText)
+                    if (json.has("error")) {
+                        card(json.optString("error"))
+                    } else {
+                        val drafts = json.optJSONArray("medications")
+                        if (drafts == null || drafts.length() == 0) {
+                            card("Tiada draf ubat dikenal pasti. Cuba teks yang lebih jelas.")
+                        } else {
+                            label("Semak dan sahkan setiap draf")
+                            for (i in 0 until drafts.length()) {
+                                val item = drafts.optJSONObject(i) ?: continue
+                                val medName = item.optString("name").trim()
+                                val medDose = item.optString("dose").trim()
+                                val medTime = item.optString("time").trim()
+                                val medNote = item.optString("note").trim()
+                                if (medName.isBlank()) continue
+                                card("Nama: $medName\nDos/kekerapan: $medDose\nWaktu: ${medTime.ifBlank { "Tidak dinyatakan" }}\nCatatan: $medNote")
+                                button("Sahkan & simpan: $medName") {
+                                    lifecycleScope.launch {
+                                        val medicine = Medicine(
+                                            patientId = selectedPatientId,
+                                            name = medName,
+                                            dose = medDose,
+                                            time = medTime,
+                                            instructions = medNote
+                                        )
+                                        val newId = db.dao().addMedicine(medicine)
+                                        ReminderScheduler.scheduleMedicine(this@MainActivity, medicine.copy(id = newId))
+                                        Toast.makeText(this@MainActivity, "Draf disahkan dan disimpan", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            }
+                            card("Penting: draf AI tidak disimpan secara automatik. Jangan sahkan jika maklumat tidak sepadan dengan label atau arahan profesional kesihatan.")
+                        }
+                    }
+                } catch (_: Exception) {
+                    card("Respons API tidak dapat dibaca. Sila cuba lagi.")
+                }
+            }
+        }
+        button("Kembali") { showHome() }
     }
 
     private fun aiInfo() {
