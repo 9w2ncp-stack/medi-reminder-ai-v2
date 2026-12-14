@@ -561,15 +561,13 @@ class MainActivity : ComponentActivity() {
 
         var selectedCategory = ""
         val categories = listOf(
-            "Gula darah", "Tekanan darah", "Nadi",
+            "Gula darah", "Tekanan darah",
             "Kolesterol", "Asid urik", "Berat badan",
             "Tinggi", "Suhu badan", "Oksigen darah (SpO₂)",
             "Kadar pernafasan", "HbA1c", "Fungsi buah pinggang",
             "Fungsi hati", "Hemoglobin (Hb)", "Lain-lain"
         )
-        val categoryRows = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
+        val categoryRows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val categoryButtons = mutableMapOf<String, TextView>()
         lateinit var otherCategory: EditText
 
@@ -611,42 +609,73 @@ class MainActivity : ComponentActivity() {
                     rightMargin = dp(7)
                 })
             }
-            if (rowItems.size == 1) {
-                row.addView(View(this), LinearLayout.LayoutParams(0, dp(50), 1f))
-            }
+            if (rowItems.size == 1) row.addView(View(this), LinearLayout.LayoutParams(0, dp(50), 1f))
             categoryRows.addView(row, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
         }
         body.addView(categoryRows)
-        otherCategory = field("Nyatakan kategori lain")
-        otherCategory.visibility = View.GONE
+        otherCategory = field("Nyatakan kategori lain").apply { visibility = View.GONE }
         refreshCategoryButtons()
 
         val value = field("Bacaan")
         val unit = field("Unit")
+        val pulseValue = field("Nadi (bpm) — diisi bersama tekanan darah").apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+            visibility = View.GONE
+        }
         val date = field("Tarikh dan masa")
         val notes = field("Catatan")
+        val updatePulseVisibility = {
+            pulseValue.visibility = if (selectedCategory == "Tekanan darah") View.VISIBLE else View.GONE
+            if (selectedCategory == "Tekanan darah") value.hint = "Bacaan tekanan darah (contoh: 120/80)"
+            else value.hint = "Bacaan"
+        }
+        categoryButtons.values.forEach { chip ->
+            chip.setOnClickListener {
+                selectedCategory = chip.text.toString()
+                otherCategory.visibility = if (selectedCategory == "Lain-lain") View.VISIBLE else View.GONE
+                updatePulseVisibility()
+                refreshCategoryButtons()
+            }
+        }
 
         button("Simpan rekod") {
             val categoryToSave = if (selectedCategory == "Lain-lain") otherCategory.text.toString().trim() else selectedCategory
             if (categoryToSave.isBlank() || value.text.isBlank()) {
-                if (selectedCategory.isBlank()) {
-                    Toast.makeText(this, "Pilih kategori rekod dahulu.", Toast.LENGTH_SHORT).show()
-                }
+                if (selectedCategory.isBlank()) Toast.makeText(this, "Pilih kategori rekod dahulu.", Toast.LENGTH_SHORT).show()
                 if (value.text.isBlank()) value.error = "Masukkan bacaan"
+                return@button
+            }
+            if (categoryToSave == "Tekanan darah" && pulseValue.text.isBlank()) {
+                pulseValue.error = "Masukkan bacaan nadi bersama tekanan darah"
                 return@button
             }
 
             lifecycleScope.launch {
+                val recordedAt = date.text.toString().ifBlank {
+                    SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(java.util.Date())
+                }
                 db.dao().addRecord(
                     HealthRecord(
                         patientId = selectedPatientId,
                         category = categoryToSave,
-                        value = value.text.toString(),
-                        unit = unit.text.toString(),
-                        recordedAt = date.text.toString(),
-                        notes = notes.text.toString()
+                        value = value.text.toString().trim(),
+                        unit = unit.text.toString().trim(),
+                        recordedAt = recordedAt,
+                        notes = notes.text.toString().trim()
                     )
                 )
+                if (categoryToSave == "Tekanan darah") {
+                    db.dao().addRecord(
+                        HealthRecord(
+                            patientId = selectedPatientId,
+                            category = "Nadi",
+                            value = pulseValue.text.toString().trim(),
+                            unit = "bpm",
+                            recordedAt = recordedAt,
+                            notes = "Direkodkan bersama bacaan tekanan darah."
+                        )
+                    )
+                }
                 runOnUiThread { showRecords() }
             }
         }
@@ -659,8 +688,7 @@ class MainActivity : ComponentActivity() {
                 list.forEach { record ->
                     card(
                         "${record.category}: ${record.value} ${record.unit}\n" +
-                        "${record.recordedAt}\n" +
-                        record.notes
+                        "${record.recordedAt}\n" + record.notes
                     )
                     button("Edit rekod") { editRecordDialog(record) }
                     button("Padam rekod") {
@@ -682,91 +710,73 @@ class MainActivity : ComponentActivity() {
 
     private fun showHealthReport() {
         if (!requirePatient()) return
-        base("Laporan Kesihatan")
-        card("Ringkasan ini memaparkan rekod yang telah dimasukkan untuk pesakit yang dipilih. Pastikan unit, tarikh dan keputusan sama seperti bacaan alat atau laporan makmal.")
         lifecycleScope.launch {
             val patients = db.dao().patients().first()
             val patient = patients.firstOrNull { it.id == selectedPatientId }
             val records = db.dao().records(selectedPatientId).first()
+            val categories = records.map { it.category }.distinct().sorted()
             runOnUiThread {
-                label("PROFIL LAPORAN")
-                card("Pesakit: ${patient?.name ?: "Tidak diketahui"}\nKlinik: ${patient?.clinic?.ifBlank { "Tidak dinyatakan" } ?: "Tidak dinyatakan"}\nJumlah rekod: ${records.size}")
-                val sorted = records.sortedByDescending { it.recordedAt }
-                fun latest(vararg names: String): HealthRecord? =
-                    sorted.firstOrNull { r -> names.any { r.category.equals(it, ignoreCase = true) } }
-                label("RINGKASAN INDEKS & BACAAN")
-                val weight = latest("Berat badan")
-                val height = latest("Tinggi")
-                var bmiText = "Belum cukup data tinggi dan berat terkini."
-                val kg = weight?.value?.replace(',', '.')?.toDoubleOrNull()
-                val rawHeight = height?.value?.replace(',', '.')?.toDoubleOrNull()
-                val metres = when {
-                    rawHeight == null -> null
-                    height?.unit?.trim()?.lowercase() in listOf("cm", "sentimeter") -> rawHeight / 100.0
-                    height?.unit?.trim()?.lowercase() in listOf("m", "meter") -> rawHeight
-                    else -> null
+                if (records.isEmpty()) {
+                    base("Laporan Kesihatan")
+                    card("Belum ada rekod untuk pesakit ini.")
+                    button("Kembali") { showHome() }
+                    return@runOnUiThread
                 }
-                if (kg != null && metres != null && metres > 0.0) {
-                    bmiText = "BMI: ${"%.1f".format(java.util.Locale.US, kg / (metres * metres))}\nBerdasarkan berat ${weight?.value} ${weight?.unit} dan tinggi ${height?.value} ${height?.unit}."
-                }
-                card(bmiText + "\nBMI sahaja bukan diagnosis. Untuk kanak-kanak dan remaja, tafsiran BMI memerlukan umur dan jantina serta carta BMI-mengikut-umur.")
-                val summary = listOf(
-                    "Tekanan darah" to latest("Tekanan darah"),
-                    "Gula darah" to latest("Gula darah"),
-                    "HbA1c" to latest("HbA1c"),
-                    "Nadi" to latest("Nadi"),
-                    "Kolesterol" to latest("Kolesterol"),
-                    "Asid urik" to latest("Asid urik"),
-                    "Oksigen darah (SpO₂)" to latest("Oksigen darah (SpO₂)"),
-                    "Suhu badan" to latest("Suhu badan"),
-                    "Fungsi buah pinggang" to latest("Fungsi buah pinggang"),
-                    "Fungsi hati" to latest("Fungsi hati"),
-                    "Hemoglobin (Hb)" to latest("Hemoglobin (Hb)")
-                )
-                summary.forEach { (name, record) ->
-                    card("$name\n" + (record?.let { "${it.value} ${it.unit} · ${it.recordedAt}" } ?: "Belum direkodkan"))
-                }
-                label("SEJARAH REKOD TERKINI")
-                if (sorted.isEmpty()) card("Tiada rekod untuk dipaparkan.")
-                sorted.take(10).forEach { record ->
-                    card("${record.category}: ${record.value} ${record.unit}\n${record.recordedAt}" +
-                        if (record.notes.isBlank()) "" else "\n${record.notes}")
-                }
-                val reportText = buildString {
-                    appendLine("SMART MEDICAL REMINDER — LAPORAN KESIHATAN")
-                    appendLine("Pesakit: ${patient?.name ?: "Tidak diketahui"}")
-                    appendLine("Klinik: ${patient?.clinic ?: "Tidak dinyatakan"}")
-                    appendLine(bmiText)
-                    appendLine()
-                    summary.forEach { (name, record) ->
-                        appendLine("$name: " + (record?.let { "${it.value} ${it.unit} (${it.recordedAt})" } ?: "Belum direkodkan"))
+                val choices = listOf("Semua bacaan") + categories
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Pilih laporan yang hendak dilihat")
+                    .setItems(choices.toTypedArray()) { _, which ->
+                        val selected = choices[which]
+                        renderHealthReport(patient, records, if (selected == "Semua bacaan") null else selected)
                     }
-                    appendLine()
-                    appendLine("Sejarah rekod:")
-                    sorted.forEach { appendLine("${it.recordedAt} — ${it.category}: ${it.value} ${it.unit} ${it.notes}") }
-                    appendLine()
-                    appendLine("Nota: Ringkasan rekod sahaja; bukan diagnosis atau pengganti nasihat profesional kesihatan.")
-                }
-                button("Kongsi laporan") {
-                    val intent = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_SUBJECT, "Laporan Kesihatan — ${patient?.name ?: "Pesakit"}")
-                        putExtra(Intent.EXTRA_TEXT, reportText)
-                    }
-                    startActivity(Intent.createChooser(intent, "Kongsi laporan kesihatan"))
-                }
-                button("Simpan laporan sebagai PDF") {
-                    pendingReportText = reportText
-                    val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                        addCategory(Intent.CATEGORY_OPENABLE)
-                        type = "application/pdf"
-                        putExtra(Intent.EXTRA_TITLE, "Laporan-Kesihatan.pdf")
-                    }
-                    startActivityForResult(intent, CREATE_REPORT_PDF)
-                }
-                button("Kembali") { showHome() }
+                    .setNegativeButton("Batal") { _, _ -> showHome() }
+                    .show()
             }
         }
+    }
+
+    private fun renderHealthReport(patient: Patient?, records: List<HealthRecord>, selectedCategory: String?) {
+        base("Laporan Kesihatan")
+        val filtered = records.filter { selectedCategory == null || it.category.equals(selectedCategory, ignoreCase = true) }
+            .sortedByDescending { it.recordedAt }
+        val reportTitle = selectedCategory ?: "Semua bacaan"
+        card("Jenis laporan: $reportTitle\nPesakit: ${patient?.name ?: "Tidak diketahui"}\nKlinik: ${patient?.clinic?.ifBlank { "Tidak dinyatakan" } ?: "Tidak dinyatakan"}\nJumlah rekod: ${filtered.size}")
+        label("SEJARAH BACAAN")
+        filtered.forEach { record ->
+            card("${record.category}: ${record.value} ${record.unit}\n${record.recordedAt}" +
+                if (record.notes.isBlank()) "" else "\n${record.notes}")
+        }
+        val reportText = buildString {
+            appendLine("SMART MEDICAL REMINDER — LAPORAN KESIHATAN")
+            appendLine("Jenis laporan: $reportTitle")
+            appendLine("Pesakit: ${patient?.name ?: "Tidak diketahui"}")
+            appendLine("Klinik: ${patient?.clinic ?: "Tidak dinyatakan"}")
+            appendLine("Jumlah rekod: ${filtered.size}")
+            appendLine()
+            filtered.forEach { appendLine("${it.recordedAt} — ${it.category}: ${it.value} ${it.unit} ${it.notes}") }
+            appendLine()
+            appendLine("Nota: Ringkasan rekod sahaja; bukan diagnosis atau pengganti nasihat profesional kesihatan.")
+        }
+        button("Tukar pilihan laporan") { showHealthReport() }
+        button("Kongsi laporan ini") {
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, "Laporan $reportTitle — ${patient?.name ?: "Pesakit"}")
+                putExtra(Intent.EXTRA_TEXT, reportText)
+            }
+            startActivity(Intent.createChooser(intent, "Kongsi laporan kesihatan"))
+        }
+        button("Cetak / Simpan PDF bacaan ini") {
+            pendingReportText = reportText
+            val safeName = reportTitle.replace(Regex("[^A-Za-z0-9_-]"), "-")
+            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "application/pdf"
+                putExtra(Intent.EXTRA_TITLE, "Laporan-$safeName.pdf")
+            }
+            startActivityForResult(intent, CREATE_REPORT_PDF)
+        }
+        button("Kembali") { showHome() }
     }
 
     private fun addAppointmentToCalendar(item: Appointment) {
