@@ -15,6 +15,7 @@ interface AppDao {
     fun records(patientId: Long): Flow<List<HealthRecord>>
 
     @Query("SELECT * FROM patients") suspend fun allPatients(): List<Patient>
+    @Query("SELECT * FROM medication_schedules") suspend fun allSchedules(): List<MedicationSchedule>
     @Query("SELECT * FROM medicines") suspend fun allMedicines(): List<Medicine>
     @Query("SELECT * FROM appointments") suspend fun allAppointments(): List<Appointment>
     @Query("SELECT * FROM health_records") suspend fun allRecords(): List<HealthRecord>
