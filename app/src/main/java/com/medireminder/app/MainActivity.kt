@@ -548,7 +548,10 @@ class MainActivity : ComponentActivity() {
         var selectedCategory = ""
         val categories = listOf(
             "Gula darah", "Tekanan darah", "Nadi",
-            "Kolesterol", "Asid urik"
+            "Kolesterol", "Asid urik", "Berat badan",
+            "Tinggi", "Suhu badan", "Oksigen darah (SpO₂)",
+            "Kadar pernafasan", "HbA1c", "Fungsi buah pinggang",
+            "Fungsi hati", "Hemoglobin (Hb)", "Lain-lain"
         )
         val categoryRows = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -584,6 +587,7 @@ class MainActivity : ComponentActivity() {
                     isFocusable = true
                     setOnClickListener {
                         selectedCategory = categoryName
+                        otherCategory.visibility = if (categoryName == "Lain-lain") View.VISIBLE else View.GONE
                         refreshCategoryButtons()
                     }
                 }
@@ -598,6 +602,8 @@ class MainActivity : ComponentActivity() {
             categoryRows.addView(row, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
         }
         body.addView(categoryRows)
+        val otherCategory = field("Nyatakan kategori lain")
+        otherCategory.visibility = View.GONE
         refreshCategoryButtons()
 
         val value = field("Bacaan")
@@ -606,7 +612,8 @@ class MainActivity : ComponentActivity() {
         val notes = field("Catatan")
 
         button("Simpan rekod") {
-            if (selectedCategory.isBlank() || value.text.isBlank()) {
+            val categoryToSave = if (selectedCategory == "Lain-lain") otherCategory.text.toString().trim() else selectedCategory
+            if (categoryToSave.isBlank() || value.text.isBlank()) {
                 if (selectedCategory.isBlank()) {
                     Toast.makeText(this, "Pilih kategori rekod dahulu.", Toast.LENGTH_SHORT).show()
                 }
@@ -618,7 +625,7 @@ class MainActivity : ComponentActivity() {
                 db.dao().addRecord(
                     HealthRecord(
                         patientId = selectedPatientId,
-                        category = selectedCategory,
+                        category = categoryToSave,
                         value = value.text.toString(),
                         unit = unit.text.toString(),
                         recordedAt = date.text.toString(),
