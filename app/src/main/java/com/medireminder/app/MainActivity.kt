@@ -15,6 +15,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.View
+import android.view.WindowInsets
 import android.widget.LinearLayout.LayoutParams
 import android.view.Gravity
 import android.widget.*
@@ -78,6 +79,17 @@ class MainActivity : ComponentActivity() {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 intArrayOf(Color.rgb(222, 243, 234), Color.rgb(245, 250, 247), Color.rgb(232, 245, 239)))
+            // Explicitly reserve Android status-bar space on devices using edge-to-edge layout.
+            setOnApplyWindowInsetsListener { view, insets ->
+                val topInset = if (android.os.Build.VERSION.SDK_INT >= 30) {
+                    insets.getInsets(WindowInsets.Type.statusBars()).top
+                } else {
+                    @Suppress("DEPRECATION")
+                    insets.systemWindowInsetTop
+                }
+                view.setPadding(0, topInset, 0, 0)
+                insets
+            }
         }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -634,8 +646,8 @@ class MainActivity : ComponentActivity() {
                     try {
                         val connection = (URL(GEMINI_PARSE_MEDICATIONS_URL).openConnection() as HttpURLConnection).apply {
                             requestMethod = "POST"
-                            connectTimeout = 15000
-                            readTimeout = 45000
+                            connectTimeout = 30000
+                            readTimeout = 120000
                             doOutput = true
                             setRequestProperty("Content-Type", "application/json; charset=utf-8")
                             setRequestProperty("Authorization", "Bearer $token")
