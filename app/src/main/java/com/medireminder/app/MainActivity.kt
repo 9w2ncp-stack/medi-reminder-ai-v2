@@ -23,6 +23,11 @@ import androidx.room.Room
 import com.medireminder.app.data.*
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 
 class MainActivity : ComponentActivity() {
 
@@ -31,6 +36,8 @@ class MainActivity : ComponentActivity() {
     private var selectedPatientId: Long = 0
     private val CREATE_BACKUP = 8101
     private val RESTORE_BACKUP = 8102
+    private val GEMINI_API_URL = "https://medi-reminder-ai-connect.onrender.com/api/assistant/chat"
+    private var chatApiToken: String = ""
 
     private val green = Color.rgb(13, 112, 95)
     private val darkGreen = Color.rgb(8, 72, 64)
@@ -493,28 +500,67 @@ class MainActivity : ComponentActivity() {
 
     private fun aiInfo() {
         base("Gemini AI")
-        card("Sambungan Gemini memerlukan API key Google AI Studio. Untuk keselamatan, jangan kongsi kunci ini dengan orang lain atau masukkan ke dalam kod sumber awam.")
-        val keyField = field("Tampal Gemini API Key (disimpan pada telefon ini sahaja)")
-        keyField.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-        val saved = getSharedPreferences("medi_reminder_ai", MODE_PRIVATE).getString("gemini_key", "")
-        if (!saved.isNullOrBlank()) card("API key telah disimpan pada telefon ini.")
-        button("Simpan API Key") {
-            val key = keyField.text.toString().trim()
-            if (!key.startsWith("AIza") || key.length < 25) {
-                keyField.error = "Semak API key Google AI Studio"
-            } else {
-                getSharedPreferences("medi_reminder_ai", MODE_PRIVATE).edit().putString("gemini_key", key).apply()
-                Toast.makeText(this, "API key disimpan pada peranti.", Toast.LENGTH_LONG).show()
-                aiInfo()
+        card("Pembantu AI menggunakan pelayan Gemini sedia ada. API Key Google kekal di Render dan tidak dimasukkan ke dalam APK.")
+        val tokenField = field("API_TOKEN Render (rahsia)")
+        tokenField.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        val savedToken = chatApiToken
+        if (savedToken.isNotBlank()) card("Token telah dimasukkan untuk sesi ini.")
+        val messageField = field("Taip soalan anda kepada Gemini")
+        messageField.minLines = 2
+        button("Hantar kepada Gemini") {
+            val token = tokenField.text.toString().trim().ifBlank { chatApiToken }
+            val message = messageField.text.toString().trim()
+            if (token.isBlank()) {
+                tokenField.error = "Masukkan API_TOKEN daripada tetapan Render"
+                return@button
+            }
+            if (message.isBlank()) {
+                messageField.error = "Taip soalan dahulu"
+                return@button
+            }
+            chatApiToken = token
+            card("Anda: $message")
+            messageField.setText("")
+            button("Menghubungi Gemini…") {}
+            lifecycleScope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    try {
+                        val connection = (URL(GEMINI_API_URL).openConnection() as HttpURLConnection).apply {
+                            requestMethod = "POST"
+                            connectTimeout = 15000
+                            readTimeout = 45000
+                            doOutput = true
+                            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                            setRequestProperty("Authorization", "Bearer $token")
+                        }
+                        try {
+                            val payload = JSONObject().put("message", message).toString()
+                            connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                            val code = connection.responseCode
+                            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                            val responseText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                            if (code !in 200..299) {
+                                "Ralat pelayan ($code): " + runCatching {
+                                    JSONObject(responseText).optString("error", responseText)
+                                }.getOrDefault(responseText).take(500)
+                            } else {
+                                val json = JSONObject(responseText)
+                                if (json.optBoolean("success", false)) json.optString("answer", "Gemini tidak memberikan jawapan.")
+                                else json.optString("error", "Respons API tidak lengkap.")
+                            }
+                        } finally {
+                            connection.disconnect()
+                        }
+                    } catch (e: Exception) {
+                        "Tidak dapat menghubungi pelayan: ${e.localizedMessage ?: "Ralat rangkaian"}"
+                    }
+                }
+                card("Gemini: $result")
             }
         }
-        button("Uji sambungan Gemini") {
-            val key = getSharedPreferences("medi_reminder_ai", MODE_PRIVATE).getString("gemini_key", "").orEmpty()
-            if (key.isBlank()) {
-                Toast.makeText(this, "Simpan API key dahulu.", Toast.LENGTH_LONG).show()
-            } else {
-                Toast.makeText(this, "Mod ujian API belum dipasang. Sambungan Gemini belum aktif.", Toast.LENGTH_LONG).show()
-            }
+        button("Kosongkan token sesi") {
+            chatApiToken = ""
+            aiInfo()
         }
         button("Kembali") { showHome() }
     }
