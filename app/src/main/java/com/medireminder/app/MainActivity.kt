@@ -44,8 +44,11 @@ class MainActivity : ComponentActivity() {
     private var selectedPatientId: Long = 0
     private val CREATE_BACKUP = 8101
     private val RESTORE_BACKUP = 8102
-    private val GEMINI_API_URL = "https://medi-reminder-ai-connect.onrender.com/api/assistant/chat"
-    private val GEMINI_PARSE_MEDICATIONS_URL = "https://medi-reminder-ai-connect.onrender.com/api/assistant/parse-medications"
+    private val DEFAULT_API_BASE_URL = "https://medi-reminder-ai-connect.onrender.com"
+    private fun apiBaseUrl(): String = getSharedPreferences("medi_reminder", MODE_PRIVATE)
+        .getString("api_base_url", DEFAULT_API_BASE_URL) ?: DEFAULT_API_BASE_URL
+    private val GEMINI_API_URL: String get() = apiBaseUrl().trimEnd('/') + "/api/assistant/chat"
+    private val GEMINI_PARSE_MEDICATIONS_URL: String get() = apiBaseUrl().trimEnd('/') + "/api/assistant/parse-medications"
     private var chatApiToken: String = ""
 
     private val green = Color.rgb(13, 112, 95)
@@ -123,6 +126,64 @@ class MainActivity : ComponentActivity() {
         } catch (_: Exception) {
             tokenPreferences().edit().remove("render_api_token").apply()
             ""
+        }
+    }
+
+    private fun showApiAddressDialog() {
+        val input = EditText(this).apply {
+            hint = "https://nama-server.onrender.com"
+            setSingleLine(true)
+            setText(apiBaseUrl())
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Tetapan Sambungan API")
+            .setMessage("Masukkan alamat asas server sahaja. Jangan masukkan laluan /api/... atau token di sini.")
+            .setView(input)
+            .setNegativeButton("Batal", null)
+            .setNeutralButton("Uji server") { _, _ -> testApiServer(input.text.toString().trim()) }
+            .setPositiveButton("Simpan") { _, _ ->
+                val value = input.text.toString().trim().trimEnd('/')
+                if (!value.startsWith("https://")) {
+                    Toast.makeText(this, "Alamat mesti bermula dengan https://", Toast.LENGTH_LONG).show()
+                } else {
+                    getSharedPreferences("medi_reminder", MODE_PRIVATE).edit().putString("api_base_url", value).apply()
+                    Toast.makeText(this, "Alamat API disimpan pada telefon ini.", Toast.LENGTH_LONG).show()
+                    showGemini()
+                }
+            }.show()
+    }
+
+    private fun testApiServer(address: String) {
+        val value = address.trim().trimEnd('/')
+        if (!value.startsWith("https://")) {
+            Toast.makeText(this, "Masukkan alamat https:// yang sah.", Toast.LENGTH_LONG).show()
+            return
+        }
+        Toast.makeText(this, "Sedang menguji alamat server…", Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                try {
+                    val connection = (URL(value).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        connectTimeout = 15000
+                        readTimeout = 15000
+                        instanceFollowRedirects = true
+                    }
+                    try {
+                        val code = connection.responseCode
+                        if (code in 200..499) "Server boleh dicapai (HTTP $code). Laluan API dan token belum disahkan."
+                        else "Server memberi respons HTTP $code."
+                    } finally { connection.disconnect() }
+                } catch (e: Exception) {
+                    "Tidak dapat mencapai server: ${e.localizedMessage ?: "Ralat rangkaian"}"
+                }
+            }
+            AlertDialog.Builder(this@MainActivity)
+                .setTitle("Keputusan ujian server")
+                .setMessage(result)
+                .setPositiveButton("OK", null)
+                .show()
         }
     }
 
@@ -870,6 +931,16 @@ class MainActivity : ComponentActivity() {
             setPadding(0, dp(5), 0, 0)
         })
         body.addView(intro, LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+
+        val apiSettings = TextView(this).apply {
+            text = "⚙ Tetapan API Address  ·  Uji server"
+            textSize = 13f
+            setTextColor(darkGreen)
+            gravity = Gravity.END
+            setPadding(dp(4), dp(3), dp(4), dp(9))
+            setOnClickListener { showApiAddressDialog() }
+        }
+        body.addView(apiSettings, LayoutParams(-1, -2))
 
         if (chatApiToken.isBlank()) {
             val tokenSetup = LinearLayout(this).apply {
