@@ -769,4 +769,52 @@ class MainActivity : ComponentActivity() {
     }
 
 
+
+    private fun editFields(title: String, fields: List<Pair<String, String>>, save: (List<String>) -> Unit) {
+        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 8, 24, 0) }
+        val inputs = fields.map { (hint, value) ->
+            EditText(this).apply { this.hint = hint; setText(value); textSize = 16f; layout.addView(this, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 8 }) }
+        }
+        AlertDialog.Builder(this).setTitle(title).setView(layout)
+            .setNegativeButton("Batal", null)
+            .setPositiveButton("Simpan") { _, _ -> save(inputs.map { it.text.toString().trim() }) }.show()
+    }
+
+    private fun editMedicineDialog(item: Medicine) = editFields("Edit ubat", listOf(
+        "Nama ubat" to item.name, "Dos pada label/preskripsi" to item.dose,
+        "Waktu HH:MM" to item.time, "Arahan/catatan" to item.instructions
+    )) { v ->
+        if (v[0].isNotBlank()) lifecycleScope.launch {
+            val updated = item.copy(name=v[0], dose=v[1], time=v[2], instructions=v[3])
+            db.dao().updateMedicine(updated)
+            ReminderScheduler.cancelMedicine(this@MainActivity, item.id)
+            ReminderScheduler.scheduleMedicine(this@MainActivity, updated)
+            runOnUiThread { showMedicines() }
+        }
+    }
+
+    private fun editAppointmentDialog(item: Appointment) = editFields("Edit temu janji", listOf(
+        "Tujuan/klinik" to item.title, "Tarikh YYYY-MM-DD" to item.date,
+        "Masa HH:MM" to item.time, "Lokasi" to item.location, "Catatan" to item.notes
+    )) { v ->
+        if (v[0].isNotBlank() && v[1].isNotBlank()) lifecycleScope.launch {
+            val updated = item.copy(title=v[0], date=v[1], time=v[2], location=v[3], notes=v[4])
+            db.dao().updateAppointment(updated)
+            ReminderScheduler.cancelAppointment(this@MainActivity, item.id)
+            ReminderScheduler.scheduleAppointment(this@MainActivity, updated)
+            runOnUiThread { showAppointments() }
+        }
+    }
+
+    private fun editRecordDialog(item: HealthRecord) = editFields("Edit rekod kesihatan", listOf(
+        "Kategori" to item.category, "Bacaan" to item.value, "Unit" to item.unit,
+        "Tarikh dan masa" to item.recordedAt, "Catatan" to item.notes
+    )) { v ->
+        if (v[0].isNotBlank() && v[1].isNotBlank()) lifecycleScope.launch {
+            db.dao().updateRecord(item.copy(category=v[0], value=v[1], unit=v[2], recordedAt=v[3], notes=v[4]))
+            runOnUiThread { showRecords() }
+        }
+    }
+
+
 }
