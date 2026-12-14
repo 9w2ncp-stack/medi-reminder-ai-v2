@@ -4,7 +4,7 @@ name: Build MEDI-REMINDER AI V2.0 APK
 on:
   workflow_dispatch:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "feature/full-v2-upgrade" ]
 
 jobs:
   build:
