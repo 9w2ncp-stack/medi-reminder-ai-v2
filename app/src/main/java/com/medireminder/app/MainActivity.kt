@@ -12,6 +12,11 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import com.medireminder.app.reminders.ReminderScheduler
 import android.graphics.Color
+import android.graphics.pdf.PdfDocument
+import android.graphics.Paint
+import android.provider.CalendarContract
+import java.text.SimpleDateFormat
+import java.util.Locale
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.View
@@ -35,6 +40,8 @@ class MainActivity : ComponentActivity() {
     private var selectedPatientId: Long = 0
     private val CREATE_BACKUP = 8101
     private val RESTORE_BACKUP = 8102
+    private val CREATE_REPORT_PDF = 8103
+    private var pendingReportText: String = ""
     
 
     private val green = Color.rgb(15, 118, 130)
@@ -536,6 +543,7 @@ class MainActivity : ComponentActivity() {
                         "${appointment.location}\n" +
                         appointment.notes
                     )
+                    button("Tambah ke Kalendar Telefon") { addAppointmentToCalendar(appointment) }
                     button("Edit temu janji") { editAppointmentDialog(appointment) }
                     button("Padam temu janji") { AlertDialog.Builder(this@MainActivity).setTitle("Padam temu janji?").setNegativeButton("Batal", null).setPositiveButton("Padam") { _, _ -> lifecycleScope.launch { db.dao().deleteAppointment(appointment); ReminderScheduler.cancelAppointment(this@MainActivity, appointment.id); runOnUiThread { showAppointments() } } }.show() }
                 }
@@ -747,9 +755,81 @@ class MainActivity : ComponentActivity() {
                     }
                     startActivity(Intent.createChooser(intent, "Kongsi laporan kesihatan"))
                 }
+                button("Simpan laporan sebagai PDF") {
+                    pendingReportText = reportText
+                    val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "application/pdf"
+                        putExtra(Intent.EXTRA_TITLE, "Laporan-Kesihatan.pdf")
+                    }
+                    startActivityForResult(intent, CREATE_REPORT_PDF)
+                }
                 button("Kembali") { showHome() }
             }
         }
+    }
+
+    private fun addAppointmentToCalendar(item: Appointment) {
+        val start = try {
+            SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).apply { isLenient = false }
+                .parse("${item.date} ${item.time}")?.time
+        } catch (_: Exception) { null }
+        if (start == null) {
+            Toast.makeText(this, "Sila semak tarikh dan masa temu janji.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val intent = Intent(Intent.ACTION_INSERT).setData(CalendarContract.Events.CONTENT_URI).apply {
+            putExtra(CalendarContract.Events.TITLE, item.title)
+            putExtra(CalendarContract.Events.EVENT_LOCATION, item.location)
+            putExtra(CalendarContract.Events.DESCRIPTION, item.notes)
+            putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, start)
+            putExtra(CalendarContract.EXTRA_EVENT_END_TIME, start + 60 * 60 * 1000L)
+        }
+        try { startActivity(intent) }
+        catch (_: android.content.ActivityNotFoundException) {
+            Toast.makeText(this, "Aplikasi kalendar tidak ditemui pada telefon.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun saveReportPdf(uri: Uri, report: String) {
+        val document = PdfDocument()
+        val paint = Paint().apply { color = Color.BLACK; textSize = 11f; isAntiAlias = true }
+        val pageWidth = 595
+        val pageHeight = 842
+        val left = 40f
+        val maxWidth = pageWidth - 80f
+        val lineHeight = 17f
+        val lines = mutableListOf<String>()
+        report.lines().forEach { paragraph ->
+            if (paragraph.isBlank()) { lines.add(""); return@forEach }
+            var current = ""
+            paragraph.split(Regex("\\s+")).forEach { word ->
+                val candidate = if (current.isEmpty()) word else "$current $word"
+                if (paint.measureText(candidate) > maxWidth && current.isNotEmpty()) {
+                    lines.add(current)
+                    current = word
+                } else current = candidate
+            }
+            if (current.isNotEmpty()) lines.add(current)
+        }
+        var pageNumber = 1
+        var page = document.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create())
+        var y = 52f
+        lines.forEach { line ->
+            if (y > pageHeight - 48f) {
+                document.finishPage(page)
+                pageNumber++
+                page = document.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create())
+                y = 52f
+            }
+            page.canvas.drawText(line, left, y, paint)
+            y += lineHeight
+        }
+        document.finishPage(page)
+        try {
+            contentResolver.openOutputStream(uri)?.use { document.writeTo(it) }
+                ?: error("Tidak dapat membuka lokasi simpanan.")
+        } finally { document.close() }
     }
 
     private fun backupInfo() {
@@ -778,6 +858,15 @@ class MainActivity : ComponentActivity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (resultCode != RESULT_OK) return
         val uri: Uri = data?.data ?: return
+        if (requestCode == CREATE_REPORT_PDF) {
+            try {
+                saveReportPdf(uri, pendingReportText)
+                Toast.makeText(this, "Laporan PDF berjaya disimpan.", Toast.LENGTH_LONG).show()
+            } catch (e: Exception) {
+                Toast.makeText(this, "Gagal menyimpan PDF: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+            return
+        }
         lifecycleScope.launch {
             try {
                 if (requestCode == CREATE_BACKUP) {
