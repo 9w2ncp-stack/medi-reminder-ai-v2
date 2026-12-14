@@ -1,26 +1,17 @@
-# MEDI-REMINDER AI V2.0 — Starter
+# MEDI-REMINDER AI V2.0 — Native Android source
 
-Native Android starter project, package `com.medireminder.app`, versionName `2.0`.
+Package: `com.medireminder.app` | Version: `2.0`
 
-## Included in this first milestone
-- Native Kotlin Android application shell.
-- Room/SQLite dependency and initial Patient entity/DAO/database.
-- GitHub Actions workflow that builds a debug APK.
-- No connection to the old Render API and no migration of old data.
+Included:
+- Native Android Kotlin app shell and launcher icon (Medical Shield).
+- Room/SQLite entities and DAO for patients, medicines, appointments, health records.
+- Basic offline create/list/delete screens for these records.
+- GitHub Actions debug APK workflow.
 
-## Important
-This is a foundation build, not the completed health-management application.
-The current screen is a starter screen. Patient UI, medication/appointment modules,
-alarm scheduling, encrypted backup, and Gemini file upload are later milestones.
-Do not enter real health data into this starter build.
+Not yet implemented/tested:
+- Edit forms for all records, alarm scheduling and notification receiver.
+- Encrypted export/restore, multi-user/caregiver permissions.
+- Gemini server integration and image/PDF upload.
+- Full accessibility, data validation, backup testing and device testing.
 
-## GitHub phone workflow
-1. Create a new empty repository, e.g. `medi-reminder-ai-v2`.
-2. Upload the CONTENTS of this ZIP to the repository root (including `.github`).
-3. Open Actions and run `Build MEDI-REMINDER AI V2.0 APK`.
-4. Download the artifact `MEDI-REMINDER-AI-V2.0-debug`.
-
-The workflow uses Gradle 8.9 and Java 17. The package name remains
-`com.medireminder.app`; Android may treat this as an update to the old app,
-so uninstall the old APK first if you want a clean installation. Uninstalling
-removes the old app's local data.
+This is a functional development milestone, not a clinically validated or production-ready health app. Use dummy data during testing. Verify medicine details with the medicine label or qualified health professional.
