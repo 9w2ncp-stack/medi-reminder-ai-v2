@@ -521,7 +521,7 @@ class MainActivity : ComponentActivity() {
             chatApiToken = token
             card("Anda: $message")
             messageField.setText("")
-            button("Menghubungi Gemini…") {}
+            Toast.makeText(this@MainActivity, "Sedang menghubungi Gemini…", Toast.LENGTH_SHORT).show()
             lifecycleScope.launch {
                 val result = withContext(Dispatchers.IO) {
                     try {
