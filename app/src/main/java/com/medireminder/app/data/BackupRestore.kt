@@ -2,6 +2,7 @@ package com.medireminder.app.data
 
 import android.content.Context
 import android.net.Uri
+import androidx.room.withTransaction
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -64,7 +65,7 @@ object BackupRestore {
             records.add(HealthRecord(o.getLong("id"), o.getLong("patientId"), o.getString("category"), o.getString("value"), o.optString("unit"), o.optString("recordedAt"), o.optString("notes")))
         }
         val dao = db.dao()
-        db.runInTransaction {
+        db.withTransaction {
             // Synchronous table clearing is intentionally performed through SQL below.
             dao.clearRecords()
             dao.clearAppointments()
