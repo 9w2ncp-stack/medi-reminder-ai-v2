@@ -64,7 +64,7 @@ class MainActivity : ComponentActivity() {
                 getSharedPreferences("medi_reminder", MODE_PRIVATE).edit().putString("ai_provider", provider).apply()
                 dialog.dismiss()
                 Toast.makeText(this, "Pilihan disimpan: ${options[which]}. Backend perlu menyokong penyedia ini.", Toast.LENGTH_LONG).show()
-                showGemini()
+                aiInfo()
             }
             .setNegativeButton("Batal", null)
             .show()
@@ -168,7 +168,7 @@ class MainActivity : ComponentActivity() {
                 } else {
                     getSharedPreferences("medi_reminder", MODE_PRIVATE).edit().putString("api_base_url", value).apply()
                     Toast.makeText(this, "Alamat API disimpan pada telefon ini.", Toast.LENGTH_LONG).show()
-                    showGemini()
+                    aiInfo()
                 }
             }.show()
     }
