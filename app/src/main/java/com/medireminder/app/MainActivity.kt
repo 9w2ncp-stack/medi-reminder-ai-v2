@@ -799,72 +799,219 @@ class MainActivity : ComponentActivity() {
         button("Kembali") { showHome() }
     }
 
+    private fun addChatBubble(container: LinearLayout, message: String, fromUser: Boolean) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = if (fromUser) Gravity.END else Gravity.START
+            setPadding(dp(2), dp(4), dp(2), dp(4))
+        }
+        val bubble = TextView(this).apply {
+            text = message
+            textSize = 15f
+            setTextColor(if (fromUser) Color.WHITE else ink)
+            setPadding(dp(14), dp(11), dp(14), dp(11))
+            maxWidth = (resources.displayMetrics.widthPixels * 0.78f).toInt()
+            setLineSpacing(dp(3).toFloat(), 1.02f)
+            background = GradientDrawable().apply {
+                setColor(if (fromUser) Color.rgb(9, 112, 88) else Color.WHITE)
+                cornerRadius = dp(18).toFloat()
+                if (!fromUser) setStroke(dp(1), Color.rgb(211, 231, 220))
+            }
+        }
+        row.addView(bubble, LinearLayout.LayoutParams(-2, -2))
+        container.addView(row, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
+    }
+
     private fun aiInfo() {
         base("Gemini AI")
-        card("Pembantu AI menggunakan pelayan Gemini sedia ada. API Key Google kekal di Render dan tidak dimasukkan ke dalam APK.")
-        val tokenField = field("API_TOKEN Render (rahsia)")
-        tokenField.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-        if (chatApiToken.isNotBlank()) card("Token Render disimpan dengan selamat pada peranti ini dan akan digunakan secara automatik.")
-        val messageField = field("Taip soalan anda kepada Gemini")
-        messageField.minLines = 2
-        button("Hantar kepada Gemini") {
-            val token = tokenField.text.toString().trim().ifBlank { chatApiToken }
-            val message = messageField.text.toString().trim()
-            if (token.isBlank()) {
-                tokenField.error = "Masukkan API_TOKEN daripada tetapan Render"
-                return@button
+        val intro = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(222, 244, 234), Color.WHITE)).apply {
+                cornerRadius = dp(18).toFloat()
+                setStroke(dp(1), Color.rgb(199, 227, 213))
             }
-            if (message.isBlank()) {
-                messageField.error = "Taip soalan dahulu"
-                return@button
-            }
-            chatApiToken = token
-            saveEncryptedApiToken(token)
-            card("Anda: $message")
-            messageField.setText("")
-            Toast.makeText(this@MainActivity, "Sedang menghubungi Gemini…", Toast.LENGTH_SHORT).show()
-            lifecycleScope.launch {
-                val result = withContext(Dispatchers.IO) {
-                    try {
-                        val connection = (URL(GEMINI_API_URL).openConnection() as HttpURLConnection).apply {
-                            requestMethod = "POST"
-                            connectTimeout = 15000
-                            readTimeout = 45000
-                            doOutput = true
-                            setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                            setRequestProperty("Authorization", "Bearer $token")
-                        }
-                        try {
-                            val payload = JSONObject().put("message", message).toString()
-                            connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
-                            val code = connection.responseCode
-                            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-                            val responseText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                            if (code !in 200..299) {
-                                "Ralat pelayan ($code): " + runCatching {
-                                    JSONObject(responseText).optString("error", responseText)
-                                }.getOrDefault(responseText).take(500)
-                            } else {
-                                val json = JSONObject(responseText)
-                                if (json.optBoolean("success", false)) json.optString("answer", "Gemini tidak memberikan jawapan.")
-                                else json.optString("error", "Respons API tidak lengkap.")
-                            }
-                        } finally {
-                            connection.disconnect()
-                        }
-                    } catch (e: Exception) {
-                        "Tidak dapat menghubungi pelayan: ${e.localizedMessage ?: "Ralat rangkaian"}"
-                    }
+        }
+        intro.addView(TextView(this).apply {
+            text = "🤖  Pembantu Kesihatan AI"
+            textSize = 17f
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            setTextColor(darkGreen)
+        })
+        intro.addView(TextView(this).apply {
+            text = "Tanya soalan umum tentang kesihatan, ubat dan persediaan temu janji. Untuk keputusan rawatan, rujuk doktor atau ahli farmasi."
+            textSize = 13f
+            setTextColor(muted)
+            setPadding(0, dp(5), 0, 0)
+        })
+        body.addView(intro, LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+
+        val tokenStatus = TextView(this).apply {
+            text = if (chatApiToken.isNotBlank()) "● Token selamat disimpan pada telefon ini" else "○ Token API belum disediakan"
+            textSize = 12f
+            setTextColor(if (chatApiToken.isNotBlank()) darkGreen else muted)
+            setPadding(dp(4), dp(2), dp(4), dp(8))
+        }
+        body.addView(tokenStatus)
+        val tokenActions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val tokenButton = TextView(this).apply {
+            text = if (chatApiToken.isNotBlank()) "Urus token" else "Tetapkan token"
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(green)
+            setPadding(dp(12), dp(9), dp(12), dp(9))
+            background = rounded(Color.WHITE, dp(12).toFloat())
+            setOnClickListener {
+                val edit = EditText(this@MainActivity).apply {
+                    hint = "API_TOKEN Render"
+                    inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+                    setText(chatApiToken)
                 }
-                card("Gemini: $result")
+                AlertDialog.Builder(this@MainActivity).setTitle("Token sambungan Gemini")
+                    .setMessage("Token disimpan secara terenkripsi pada telefon ini.")
+                    .setView(edit)
+                    .setNegativeButton("Batal", null)
+                    .setNeutralButton("Padam") { _, _ ->
+                        clearEncryptedApiToken()
+                        aiInfo()
+                    }
+                    .setPositiveButton("Simpan") { _, _ ->
+                        val value = edit.text.toString().trim()
+                        if (value.isNotBlank()) {
+                            chatApiToken = value
+                            saveEncryptedApiToken(value)
+                        }
+                        aiInfo()
+                    }.show()
             }
         }
-        button("Padam token tersimpan dari telefon") {
-            clearEncryptedApiToken()
-            Toast.makeText(this@MainActivity, "Token tersimpan telah dipadam dari peranti.", Toast.LENGTH_SHORT).show()
-            aiInfo()
+        tokenActions.addView(tokenButton)
+        body.addView(tokenActions, LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+
+        val transcriptCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(232, 243, 237))
+                cornerRadius = dp(18).toFloat()
+                setStroke(dp(1), Color.rgb(211, 229, 218))
+            }
         }
-        button("Kembali") { showHome() }
+        val transcriptScroll = ScrollView(this).apply {
+            isFillViewport = false
+            isVerticalScrollBarEnabled = true
+        }
+        val transcript = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        transcriptScroll.addView(transcript, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
+        transcriptCard.addView(transcriptScroll, LayoutParams(-1, dp(300)))
+        addChatBubble(transcript, "Assalamualaikum! Saya pembantu AI MEDI-REMINDER. Apa yang ingin anda tanyakan?", false)
+        body.addView(transcriptCard, LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+
+        val composer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.BOTTOM
+            setPadding(dp(8), dp(7), dp(7), dp(7))
+            background = GradientDrawable().apply {
+                setColor(Color.WHITE)
+                cornerRadius = dp(18).toFloat()
+                setStroke(dp(1), Color.rgb(195, 222, 208))
+            }
+            elevation = dp(2).toFloat()
+        }
+        val messageField = EditText(this).apply {
+            hint = "Tulis mesej anda..."
+            textSize = 15f
+            minLines = 1
+            maxLines = 4
+            gravity = Gravity.CENTER_VERTICAL
+            background = null
+            setPadding(dp(9), dp(7), dp(7), dp(7))
+            setTextColor(ink)
+        }
+        composer.addView(messageField, LinearLayout.LayoutParams(0, -2, 1f))
+        val sendButton = TextView(this).apply {
+            text = "➤"
+            textSize = 22f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(8, 112, 88))
+                cornerRadius = dp(15).toFloat()
+            }
+            contentDescription = "Hantar mesej kepada Gemini"
+            setOnClickListener {
+                val message = messageField.text.toString().trim()
+                if (message.isBlank()) {
+                    messageField.error = "Tulis soalan dahulu"
+                    return@setOnClickListener
+                }
+                val token = chatApiToken
+                if (token.isBlank()) {
+                    Toast.makeText(this@MainActivity, "Tetapkan token sambungan dahulu.", Toast.LENGTH_LONG).show()
+                    return@setOnClickListener
+                }
+                addChatBubble(transcript, message, true)
+                messageField.setText("")
+                val waiting = TextView(this@MainActivity).apply {
+                    text = "Gemini sedang menaip…"
+                    textSize = 13f
+                    setTextColor(muted)
+                    setPadding(dp(12), dp(9), dp(12), dp(9))
+                }
+                transcript.addView(waiting)
+                transcriptScroll.post { transcriptScroll.fullScroll(View.FOCUS_DOWN) }
+                isEnabled = false
+                alpha = 0.55f
+                lifecycleScope.launch {
+                    val result = withContext(Dispatchers.IO) {
+                        try {
+                            val connection = (URL(GEMINI_API_URL).openConnection() as HttpURLConnection).apply {
+                                requestMethod = "POST"
+                                connectTimeout = 30000
+                                readTimeout = 120000
+                                doOutput = true
+                                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                                setRequestProperty("Authorization", "Bearer $token")
+                            }
+                            try {
+                                val payload = JSONObject().put("message", message).toString()
+                                connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                                val code = connection.responseCode
+                                val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                                val responseText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                                if (code !in 200..299) {
+                                    "Ralat pelayan ($code): " + runCatching {
+                                        JSONObject(responseText).optString("error", responseText)
+                                    }.getOrDefault(responseText).take(500)
+                                } else {
+                                    val json = JSONObject(responseText)
+                                    if (json.optBoolean("success", false)) json.optString("answer", "Gemini tidak memberikan jawapan.")
+                                    else json.optString("error", "Respons API tidak lengkap.")
+                                }
+                            } finally {
+                                connection.disconnect()
+                            }
+                        } catch (e: Exception) {
+                            "Tidak dapat menghubungi pelayan: ${e.localizedMessage ?: "Ralat rangkaian"}"
+                        }
+                    }
+                    transcript.removeView(waiting)
+                    addChatBubble(transcript, result, false)
+                    isEnabled = true
+                    alpha = 1f
+                    transcriptScroll.post { transcriptScroll.fullScroll(View.FOCUS_DOWN) }
+                }
+            }
+        }
+        composer.addView(sendButton, LinearLayout.LayoutParams(dp(48), dp(48)).apply { leftMargin = dp(4) })
+        body.addView(composer, LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+        button("Kembali ke Utama") { showHome() }
     }
 
     private fun editPatientDialog(item: Patient) {
