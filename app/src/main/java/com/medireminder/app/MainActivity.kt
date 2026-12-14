@@ -799,6 +799,30 @@ class MainActivity : ComponentActivity() {
         button("Kembali") { showHome() }
     }
 
+    private fun showGeminiTokenDialog() {
+        val edit = EditText(this).apply {
+            hint = "API_TOKEN Render"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setText(chatApiToken)
+        }
+        AlertDialog.Builder(this).setTitle("Sambungan Gemini")
+            .setMessage("Token disimpan secara terenkripsi pada telefon ini.")
+            .setView(edit)
+            .setNegativeButton("Tutup", null)
+            .setNeutralButton("Padam token") { _, _ ->
+                clearEncryptedApiToken()
+                aiInfo()
+            }
+            .setPositiveButton("Simpan") { _, _ ->
+                val value = edit.text.toString().trim()
+                if (value.isNotBlank()) {
+                    chatApiToken = value
+                    saveEncryptedApiToken(value)
+                }
+                aiInfo()
+            }.show()
+    }
+
     private fun addChatBubble(container: LinearLayout, message: String, fromUser: Boolean) {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -847,50 +871,51 @@ class MainActivity : ComponentActivity() {
         })
         body.addView(intro, LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
 
-        val tokenStatus = TextView(this).apply {
-            text = if (chatApiToken.isNotBlank()) "● Token selamat disimpan pada telefon ini" else "○ Token API belum disediakan"
-            textSize = 12f
-            setTextColor(if (chatApiToken.isNotBlank()) darkGreen else muted)
-            setPadding(dp(4), dp(2), dp(4), dp(8))
-        }
-        body.addView(tokenStatus)
-        val tokenActions = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val tokenButton = TextView(this).apply {
-            text = if (chatApiToken.isNotBlank()) "Urus token" else "Tetapkan token"
-            textSize = 13f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(green)
-            setPadding(dp(12), dp(9), dp(12), dp(9))
-            background = rounded(Color.WHITE, dp(12).toFloat())
-            setOnClickListener {
-                val edit = EditText(this@MainActivity).apply {
-                    hint = "API_TOKEN Render"
-                    inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-                    setText(chatApiToken)
+        if (chatApiToken.isBlank()) {
+            val tokenSetup = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+                background = GradientDrawable().apply {
+                    setColor(Color.WHITE)
+                    cornerRadius = dp(16).toFloat()
+                    setStroke(dp(1), Color.rgb(204, 229, 218))
                 }
-                AlertDialog.Builder(this@MainActivity).setTitle("Token sambungan Gemini")
-                    .setMessage("Token disimpan secara terenkripsi pada telefon ini.")
-                    .setView(edit)
-                    .setNegativeButton("Batal", null)
-                    .setNeutralButton("Padam") { _, _ ->
-                        clearEncryptedApiToken()
-                        aiInfo()
-                    }
-                    .setPositiveButton("Simpan") { _, _ ->
-                        val value = edit.text.toString().trim()
-                        if (value.isNotBlank()) {
-                            chatApiToken = value
-                            saveEncryptedApiToken(value)
-                        }
-                        aiInfo()
-                    }.show()
             }
+            tokenSetup.addView(TextView(this).apply {
+                text = "Sediakan sambungan Gemini"
+                textSize = 15f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(darkGreen)
+            })
+            tokenSetup.addView(TextView(this).apply {
+                text = "Masukkan API_TOKEN Render sekali sahaja. Token akan disimpan secara terenkripsi pada telefon ini."
+                textSize = 12f
+                setTextColor(muted)
+                setPadding(0, dp(4), 0, dp(8))
+            })
+            val setupButton = TextView(this).apply {
+                text = "Tetapkan token"
+                textSize = 14f
+                gravity = Gravity.CENTER
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.WHITE)
+                setPadding(dp(14), dp(11), dp(14), dp(11))
+                background = rounded(green, dp(12).toFloat())
+                setOnClickListener { showGeminiTokenDialog() }
+            }
+            tokenSetup.addView(setupButton, LayoutParams(-1, -2))
+            body.addView(tokenSetup, LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+        } else {
+            val manageToken = TextView(this).apply {
+                text = "✓ Sambungan disimpan     ·     Urus token"
+                textSize = 12f
+                setTextColor(darkGreen)
+                gravity = Gravity.END
+                setPadding(dp(4), dp(2), dp(4), dp(8))
+                setOnClickListener { showGeminiTokenDialog() }
+            }
+            body.addView(manageToken, LayoutParams(-1, -2))
         }
-        tokenActions.addView(tokenButton)
-        body.addView(tokenActions, LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
 
         val transcriptCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
