@@ -1,0 +1,39 @@
+package com.medireminder.app.reminders
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import androidx.room.Room
+import com.medireminder.app.data.AppDatabase
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+
+class ReminderBootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent?) {
+        val action = intent?.action ?: return
+        if (action != Intent.ACTION_BOOT_COMPLETED &&
+            action != Intent.ACTION_TIME_CHANGED &&
+            action != Intent.ACTION_TIMEZONE_CHANGED) return
+
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val db = Room.databaseBuilder(
+                    context.applicationContext,
+                    AppDatabase::class.java,
+                    "medi-reminder-v2.db"
+                ).build()
+                db.dao().allMedicines().forEach {
+                    ReminderScheduler.scheduleMedicine(context.applicationContext, it)
+                }
+                db.dao().allAppointments().forEach {
+                    ReminderScheduler.scheduleAppointment(context.applicationContext, it)
+                }
+                db.close()
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+}
