@@ -50,3 +50,5 @@ jobs:
         with:
           name: room-schema-baseline-v1
           path: app/schemas
+
+# Trigger Room v2 migration build
