@@ -402,7 +402,7 @@ class MainActivity : ComponentActivity() {
             showHome()
         }
 
-        button("Padam profil") {
+        button("Arkibkan profil") {
             lifecycleScope.launch {
                 db.dao().archivePatient(patient.id)
                 runOnUiThread { showPatients() }
@@ -481,7 +481,7 @@ class MainActivity : ComponentActivity() {
                     )
 
                     button("Edit ubat: ${medicine.name}") { editMedicineDialog(medicine) }
-                    button("Padam: ${medicine.name}") {
+                    button("Nyahaktif ubat: ${medicine.name}") {
                         lifecycleScope.launch {
                             db.dao().archiveMedicine(medicine.id)
                             ReminderScheduler.cancelMedicine(this@MainActivity, medicine.id)
