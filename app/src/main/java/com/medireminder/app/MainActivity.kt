@@ -563,6 +563,7 @@ class MainActivity : ComponentActivity() {
             orientation = LinearLayout.VERTICAL
         }
         val categoryButtons = mutableMapOf<String, TextView>()
+        lateinit var otherCategory: EditText
 
         fun refreshCategoryButtons() {
             categoryButtons.forEach { (name, chip) ->
