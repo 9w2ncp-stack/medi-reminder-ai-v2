@@ -746,4 +746,22 @@ class MainActivity : ComponentActivity() {
         }
         button("Kembali") { showHome() }
     }
+
+    private fun editPatientDialog(item: Patient) {
+        val fields = listOf("Nama pesakit" to item.name, "Nombor telefon" to item.phone, "Klinik" to item.clinic, "Catatan" to item.notes)
+        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 8, 24, 0) }
+        val inputs = fields.map { (hint, value) ->
+            EditText(this).apply { this.hint = hint; setText(value); textSize = 16f; layout.addView(this, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 8 }) }
+        }
+        AlertDialog.Builder(this).setTitle("Edit profil pesakit").setView(layout)
+            .setNegativeButton("Batal", null).setPositiveButton("Simpan") { _, _ ->
+                val v = inputs.map { it.text.toString().trim() }
+                if (v[0].isNotBlank()) lifecycleScope.launch {
+                    db.dao().updatePatient(item.copy(name=v[0], phone=v[1], clinic=v[2], notes=v[3]))
+                    runOnUiThread { showPatients() }
+                }
+            }.show()
+    }
+
+
 }
