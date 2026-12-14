@@ -3,6 +3,10 @@ package com.medireminder.app
 
 import android.os.Bundle
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.view.View
+import android.widget.LinearLayout.LayoutParams
 import android.view.Gravity
 import android.widget.*
 import androidx.activity.ComponentActivity
@@ -18,8 +22,15 @@ class MainActivity : ComponentActivity() {
     private lateinit var body: LinearLayout
     private var selectedPatientId: Long = 0
 
-    private val green = Color.rgb(8, 122, 104)
-    private val ink = Color.rgb(28, 54, 49)
+    private val green = Color.rgb(13, 112, 95)
+    private val darkGreen = Color.rgb(8, 72, 64)
+    private val ink = Color.rgb(31, 48, 45)
+    private val muted = Color.rgb(104, 122, 117)
+    private val canvas = Color.rgb(243, 247, 245)
+    private val accent = Color.rgb(225, 244, 237)
+
+    private fun rounded(color: Int, radius: Float = 18f): GradientDrawable =
+        GradientDrawable().apply { setColor(color); cornerRadius = radius; setStroke(1, Color.rgb(226, 235, 231)) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -36,61 +47,92 @@ class MainActivity : ComponentActivity() {
     private fun base(titleText: String) {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(245, 248, 247))
+            setBackgroundColor(canvas)
         }
-
-        val header = TextView(this).apply {
-            text = "♥  MEDI-REMINDER AI\n      V2.0 · $titleText"
-            textSize = 21f
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(22, 25, 22, 22)
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(darkGreen, green)).apply { cornerRadii = floatArrayOf(0f,0f,0f,0f,24f,24f,24f,24f) }
+        }
+        header.addView(TextView(this).apply {
+            text = "MEDI-REMINDER AI"
+            textSize = 22f
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
             setTextColor(Color.WHITE)
-            setPadding(20, 24, 16, 24)
-            setBackgroundColor(green)
-        }
-
+        })
+        header.addView(TextView(this).apply {
+            text = "V2.0  ·  $titleText"
+            textSize = 13f
+            setTextColor(Color.rgb(220, 245, 237))
+            setPadding(0, 5, 0, 0)
+        })
         val scroll = ScrollView(this)
         body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(16, 16, 16, 24)
+            setPadding(18, 18, 18, 30)
         }
-
         scroll.addView(body)
         root.addView(header)
-        root.addView(scroll)
+        root.addView(scroll, LayoutParams(-1, 0, 1f))
         setContentView(root)
     }
 
     private fun label(text: String) {
         body.addView(TextView(this).apply {
             this.text = text
-            textSize = 18f
+            textSize = 17f
+            typeface = Typeface.DEFAULT_BOLD
             setTextColor(ink)
-            setPadding(4, 14, 4, 8)
+            setPadding(2, 18, 2, 10)
         })
     }
 
     private fun button(text: String, action: () -> Unit) {
-        body.addView(Button(this).apply {
+        val b = TextView(this).apply {
             this.text = text
+            textSize = 15f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(green)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(18, 16, 18, 16)
+            background = rounded(Color.WHITE, 16f)
+            elevation = 1.5f
+            isClickable = true
+            isFocusable = true
             setOnClickListener { action() }
+        }
+        body.addView(b, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = 10
         })
     }
 
     private fun field(hint: String): EditText {
         val edit = EditText(this).apply {
             this.hint = hint
-            textSize = 16f
+            textSize = 15f
+            setTextColor(ink)
+            setHintTextColor(muted)
+            setPadding(14, 10, 14, 10)
+            background = rounded(Color.WHITE, 13f)
         }
-        body.addView(edit)
+        body.addView(edit, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = 10
+        })
         return edit
     }
 
     private fun card(text: String) {
         body.addView(TextView(this).apply {
             this.text = text
-            textSize = 16f
+            textSize = 15f
             setTextColor(ink)
-            setPadding(16, 16, 16, 16)
-            setBackgroundColor(Color.WHITE)
+            setLineSpacing(5f, 1f)
+            setPadding(18, 17, 18, 17)
+            background = rounded(Color.WHITE, 18f)
+            elevation = 1f
+        }, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = 12
         })
     }
 
