@@ -76,32 +76,44 @@ class MainActivity : ComponentActivity() {
     private fun base(titleText: String) {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(canvas)
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(222, 243, 234), Color.rgb(245, 250, 247), Color.rgb(232, 245, 239)))
         }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(22, 25, 22, 22)
+            setPadding(22, 22, 22, 20)
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                intArrayOf(darkGreen, green)).apply { cornerRadii = floatArrayOf(0f,0f,0f,0f,24f,24f,24f,24f) }
+                intArrayOf(Color.rgb(5, 65, 58), Color.rgb(13, 132, 105))).apply {
+                cornerRadii = floatArrayOf(0f,0f,0f,0f,30f,30f,30f,30f)
+            }
+            elevation = 5f
         }
         header.addView(TextView(this).apply {
             text = "MEDI-REMINDER AI"
-            textSize = 22f
+            textSize = 23f
+            letterSpacing = 0.015f
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
             setTextColor(Color.WHITE)
         })
         header.addView(TextView(this).apply {
             text = "V2.0  ·  $titleText"
-            textSize = 13f
-            setTextColor(Color.rgb(220, 245, 237))
-            setPadding(0, 5, 0, 0)
+            textSize = 14f
+            setTextColor(Color.rgb(220, 250, 239))
+            setPadding(0, 6, 0, 0)
         })
-        val scroll = ScrollView(this)
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            setPadding(0, 0, 0, 4)
+            isVerticalScrollBarEnabled = false
+        }
         body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(18, 18, 18, 30)
+            setPadding(14, 18, 14, 32)
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.rgb(239, 248, 243), Color.rgb(249, 251, 249)))
         }
-        scroll.addView(body)
+        scroll.addView(body, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
         root.addView(header)
         root.addView(scroll, LayoutParams(-1, 0, 1f))
         setContentView(root)
@@ -145,7 +157,8 @@ class MainActivity : ComponentActivity() {
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(16, 15, 14, 15)
+            setPadding(14, 15, 12, 15)
+            minimumHeight = 88
             background = GradientDrawable().apply {
                 setColor(Color.WHITE)
                 cornerRadius = 20f
@@ -175,13 +188,13 @@ class MainActivity : ComponentActivity() {
         }
         textColumn.addView(TextView(this).apply {
             text = title
-            textSize = 17f
+            textSize = 18f
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
             setTextColor(darkGreen)
         })
         textColumn.addView(TextView(this).apply {
             text = subtitle
-            textSize = 12f
+            textSize = 13f
             setTextColor(muted)
             setPadding(0, 4, 0, 0)
         })
@@ -193,7 +206,7 @@ class MainActivity : ComponentActivity() {
             gravity = Gravity.CENTER
         }, LinearLayout.LayoutParams(28, -1))
         body.addView(container, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = 13
+            bottomMargin = 14
         })
     }
 
