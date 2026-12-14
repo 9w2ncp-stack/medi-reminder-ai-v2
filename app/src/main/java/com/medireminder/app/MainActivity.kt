@@ -331,6 +331,8 @@ class MainActivity : ComponentActivity() {
             patient.notes
         )
 
+        button("Edit profil pesakit") { editPatientDialog(patient) }
+
         button("Pilih pesakit ini") {
             selectedPatientId = patient.id
             getSharedPreferences("medi_reminder", MODE_PRIVATE).edit().putLong("selected_patient_id", patient.id).apply()
