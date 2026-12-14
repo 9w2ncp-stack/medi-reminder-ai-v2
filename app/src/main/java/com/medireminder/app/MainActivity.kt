@@ -417,6 +417,7 @@ class MainActivity : ComponentActivity() {
                         medicine.instructions
                     )
 
+                    button("Edit ubat: ${medicine.name}") { editMedicineDialog(medicine) }
                     button("Padam: ${medicine.name}") {
                         lifecycleScope.launch {
                             db.dao().deleteMedicine(medicine)
@@ -479,6 +480,8 @@ class MainActivity : ComponentActivity() {
                         "${appointment.location}\n" +
                         appointment.notes
                     )
+                    button("Edit temu janji") { editAppointmentDialog(appointment) }
+                    button("Padam temu janji") { AlertDialog.Builder(this@MainActivity).setTitle("Padam temu janji?").setNegativeButton("Batal", null).setPositiveButton("Padam") { _, _ -> lifecycleScope.launch { db.dao().deleteAppointment(appointment); ReminderScheduler.cancelAppointment(this@MainActivity, appointment.id); runOnUiThread { showAppointments() } } }.show() }
                 }
             }
         }
@@ -535,6 +538,8 @@ class MainActivity : ComponentActivity() {
                         "${record.recordedAt}\n" +
                         record.notes
                     )
+                    button("Edit rekod") { editRecordDialog(record) }
+                    button("Padam rekod") { AlertDialog.Builder(this@MainActivity).setTitle("Padam rekod?").setNegativeButton("Batal", null).setPositiveButton("Padam") { _, _ -> lifecycleScope.launch { db.dao().deleteRecord(record); runOnUiThread { showRecords() } } }.show() }
                 }
             }
         }
