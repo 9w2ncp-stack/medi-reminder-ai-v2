@@ -82,3 +82,5 @@ jobs:
 # Validate Room v2 build after compile fixes
 
 # Rebuild after latest migration corrections
+
+# Validate schema persistence workflow and archive UI labels
