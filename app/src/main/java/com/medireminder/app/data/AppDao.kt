@@ -5,9 +5,9 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface AppDao {
-    @Query("SELECT * FROM patients ORDER BY name")
+    @Query("SELECT * FROM patients WHERE archived = 0 ORDER BY name")
     fun patients(): Flow<List<Patient>>
-    @Query("SELECT * FROM medicines WHERE patientId=:patientId ORDER BY name")
+    @Query("SELECT * FROM medicines WHERE patientId=:patientId AND active = 1 ORDER BY name")
     fun medicines(patientId: Long): Flow<List<Medicine>>
     @Query("SELECT * FROM appointments WHERE patientId=:patientId ORDER BY date,time")
     fun appointments(patientId: Long): Flow<List<Appointment>>
@@ -29,21 +29,31 @@ interface AppDao {
     @Insert suspend fun insertRecords(items: List<HealthRecord>)
 
     @Update suspend fun updatePatient(item: Patient)
-    @Delete suspend fun deletePatient(item: Patient)
     @Update suspend fun updateMedicine(item: Medicine)
-    @Delete suspend fun deleteMedicine(item: Medicine)
     @Update suspend fun updateAppointment(item: Appointment)
-    @Delete suspend fun deleteAppointment(item: Appointment)
     @Update suspend fun updateRecord(item: HealthRecord)
-    @Delete suspend fun deleteRecord(item: HealthRecord)
+
+    @Query("UPDATE patients SET archived = 1 WHERE id = :patientId")
+    suspend fun archivePatient(patientId: Long)
+    @Query("UPDATE medicines SET active = 0 WHERE id = :medicineId")
+    suspend fun archiveMedicine(medicineId: Long)
+
+    @Query("SELECT * FROM medication_schedules WHERE enabled = 1") suspend fun activeSchedules(): List<MedicationSchedule>
+    @Query("SELECT * FROM medication_intake_logs") suspend fun allIntakeLogs(): List<MedicationIntakeLog>
+    @Query("SELECT * FROM medicine_stock_batches") suspend fun allStockBatches(): List<MedicineStockBatch>
+    @Query("SELECT * FROM stock_movements") suspend fun allStockMovements(): List<StockMovement>
+    @Query("SELECT * FROM caregiver_permissions") suspend fun allCaregiverPermissions(): List<CaregiverPermission>
+    @Query("SELECT * FROM audit_logs ORDER BY changedAt") suspend fun allAuditLogs(): List<AuditLog>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun addSchedule(item: MedicationSchedule): Long
+    @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun addIntakeLog(item: MedicationIntakeLog): Long
+    @Insert suspend fun addStockBatch(item: MedicineStockBatch): Long
+    @Insert suspend fun addStockMovement(item: StockMovement): Long
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun saveCaregiverPermission(item: CaregiverPermission)
+    @Insert suspend fun addAuditLog(item: AuditLog)
 
     @Query("DELETE FROM health_records") suspend fun clearRecords()
     @Query("DELETE FROM appointments") suspend fun clearAppointments()
     @Query("DELETE FROM medicines") suspend fun clearMedicines()
     @Query("DELETE FROM patients") suspend fun clearPatients()
-}
-
-@Database(entities = [Patient::class, Medicine::class, Appointment::class, HealthRecord::class], version = 1, exportSchema = true)
-abstract class AppDatabase : RoomDatabase() {
-    abstract fun dao(): AppDao
 }
