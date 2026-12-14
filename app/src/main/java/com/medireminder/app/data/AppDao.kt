@@ -20,8 +20,8 @@ interface AppDao {
     @Query("SELECT * FROM health_records") suspend fun allRecords(): List<HealthRecord>
 
     @Insert suspend fun addPatient(item: Patient): Long
-    @Insert suspend fun addMedicine(item: Medicine)
-    @Insert suspend fun addAppointment(item: Appointment)
+    @Insert suspend fun addMedicine(item: Medicine): Long
+    @Insert suspend fun addAppointment(item: Appointment): Long
     @Insert suspend fun addRecord(item: HealthRecord)
     @Insert suspend fun insertPatients(items: List<Patient>)
     @Insert suspend fun insertMedicines(items: List<Medicine>)
