@@ -3,6 +3,7 @@ package com.medireminder.app
 
 import android.os.Bundle
 import android.content.Intent
+import android.app.AlertDialog
 import android.net.Uri
 import android.Manifest
 import android.content.pm.PackageManager
@@ -492,11 +493,29 @@ class MainActivity : ComponentActivity() {
 
     private fun aiInfo() {
         base("Gemini AI")
-        card(
-            "Gemini AI memerlukan sambungan internet dan konfigurasi " +
-            "pelayan yang selamat. Muat naik gambar/PDF belum diaktifkan " +
-            "dalam binaan asas ini."
-        )
+        card("Sambungan Gemini memerlukan API key Google AI Studio. Untuk keselamatan, jangan kongsi kunci ini dengan orang lain atau masukkan ke dalam kod sumber awam.")
+        val keyField = field("Tampal Gemini API Key (disimpan pada telefon ini sahaja)")
+        keyField.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        val saved = getSharedPreferences("medi_reminder_ai", MODE_PRIVATE).getString("gemini_key", "")
+        if (!saved.isNullOrBlank()) card("API key telah disimpan pada telefon ini.")
+        button("Simpan API Key") {
+            val key = keyField.text.toString().trim()
+            if (!key.startsWith("AIza") || key.length < 25) {
+                keyField.error = "Semak API key Google AI Studio"
+            } else {
+                getSharedPreferences("medi_reminder_ai", MODE_PRIVATE).edit().putString("gemini_key", key).apply()
+                Toast.makeText(this, "API key disimpan pada peranti.", Toast.LENGTH_LONG).show()
+                aiInfo()
+            }
+        }
+        button("Uji sambungan Gemini") {
+            val key = getSharedPreferences("medi_reminder_ai", MODE_PRIVATE).getString("gemini_key", "").orEmpty()
+            if (key.isBlank()) {
+                Toast.makeText(this, "Simpan API key dahulu.", Toast.LENGTH_LONG).show()
+            } else {
+                Toast.makeText(this, "Mod ujian API belum dipasang. Sambungan Gemini belum aktif.", Toast.LENGTH_LONG).show()
+            }
+        }
         button("Kembali") { showHome() }
     }
 }
