@@ -9,6 +9,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import com.medireminder.app.reminders.ReminderScheduler
 import android.graphics.Color
 import android.graphics.Typeface
@@ -52,6 +53,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Keep app content below Android status bar; prevent title overlapping system clock/icons.
+        WindowCompat.setDecorFitsSystemWindows(window, true)
 
         db = Room.databaseBuilder(
             applicationContext,
