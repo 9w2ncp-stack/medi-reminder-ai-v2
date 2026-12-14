@@ -8,6 +8,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 val MIGRATION_1_2: Migration = object : Migration(1, 2) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE patients ADD COLUMN archived INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_medicines_patientId ON medicines(patientId)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_appointments_patientId ON appointments(patientId)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_health_records_patientId ON health_records(patientId)")
         db.execSQL("CREATE TABLE IF NOT EXISTS medication_schedules (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, medicineId INTEGER NOT NULL, time TEXT NOT NULL, repeatDays TEXT NOT NULL, enabled INTEGER NOT NULL, source TEXT NOT NULL, FOREIGN KEY(medicineId) REFERENCES medicines(id) ON UPDATE NO ACTION ON DELETE NO ACTION)")
         db.execSQL("CREATE INDEX IF NOT EXISTS index_medication_schedules_medicineId ON medication_schedules(medicineId)")
         db.execSQL("CREATE TABLE IF NOT EXISTS medicine_stock_batches (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, medicineId INTEGER NOT NULL, batchNumber TEXT NOT NULL, expiryDate TEXT NOT NULL, quantityRemaining REAL NOT NULL, unit TEXT NOT NULL, receivedAt TEXT NOT NULL, FOREIGN KEY(medicineId) REFERENCES medicines(id) ON UPDATE NO ACTION ON DELETE NO ACTION)")
