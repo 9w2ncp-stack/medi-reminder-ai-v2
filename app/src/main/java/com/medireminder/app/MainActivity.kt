@@ -312,6 +312,7 @@ class MainActivity : ComponentActivity() {
         menuButton("💊", "Senarai Ubat", "Ubat, dos pada label dan peringatan") { showMedicines() }
         menuButton("📅", "Temu Janji", "Jadual klinik dan peringatan lawatan") { showAppointments() }
         menuButton("🩺", "Rekod Kesihatan", "Gula, tekanan darah, nadi dan bacaan lain") { showRecords() }
+        menuButton("📊", "Laporan Kesihatan", "Ringkasan bacaan, BMI dan sejarah ujian") { showHealthReport() }
         label("SOKONGAN & BACKUP")
         menuButton("☁️", "Backup / Pulihkan", "Simpan atau pulihkan salinan rekod") { backupInfo() }
         menuButton("📝", "Draf Senarai Ubat", "Susun teks ubat secara automatik untuk disemak") { aiMedicationDraft() }
@@ -668,6 +669,86 @@ class MainActivity : ComponentActivity() {
             }
         }
         button("Kembali") { showHome() }
+    }
+
+    private fun showHealthReport() {
+        if (!requirePatient()) return
+        base("Laporan Kesihatan")
+        card("Ringkasan ini memaparkan rekod yang telah dimasukkan untuk pesakit yang dipilih. Pastikan unit, tarikh dan keputusan sama seperti bacaan alat atau laporan makmal.")
+        lifecycleScope.launch {
+            val patients = db.dao().patients().first()
+            val patient = patients.firstOrNull { it.id == selectedPatientId }
+            val records = db.dao().records(selectedPatientId).first()
+            runOnUiThread {
+                label("PROFIL LAPORAN")
+                card("Pesakit: ${patient?.name ?: "Tidak diketahui"}\nKlinik: ${patient?.clinic?.ifBlank { "Tidak dinyatakan" } ?: "Tidak dinyatakan"}\nJumlah rekod: ${records.size}")
+                val sorted = records.sortedByDescending { it.recordedAt }
+                fun latest(vararg names: String): HealthRecord? =
+                    sorted.firstOrNull { r -> names.any { r.category.equals(it, ignoreCase = true) } }
+                label("RINGKASAN INDEKS & BACAAN")
+                val weight = latest("Berat badan")
+                val height = latest("Tinggi")
+                var bmiText = "Belum cukup data tinggi dan berat terkini."
+                val kg = weight?.value?.replace(',', '.')?.toDoubleOrNull()
+                val rawHeight = height?.value?.replace(',', '.')?.toDoubleOrNull()
+                val metres = when {
+                    rawHeight == null -> null
+                    height?.unit?.trim()?.lowercase() in listOf("cm", "sentimeter") -> rawHeight / 100.0
+                    height?.unit?.trim()?.lowercase() in listOf("m", "meter") -> rawHeight
+                    else -> null
+                }
+                if (kg != null && metres != null && metres > 0.0) {
+                    bmiText = "BMI: ${"%.1f".format(java.util.Locale.US, kg / (metres * metres))}\nBerdasarkan berat ${weight?.value} ${weight?.unit} dan tinggi ${height?.value} ${height?.unit}."
+                }
+                card(bmiText + "\nBMI sahaja bukan diagnosis. Untuk kanak-kanak dan remaja, tafsiran BMI memerlukan umur dan jantina serta carta BMI-mengikut-umur.")
+                val summary = listOf(
+                    "Tekanan darah" to latest("Tekanan darah"),
+                    "Gula darah" to latest("Gula darah"),
+                    "HbA1c" to latest("HbA1c"),
+                    "Nadi" to latest("Nadi"),
+                    "Kolesterol" to latest("Kolesterol"),
+                    "Asid urik" to latest("Asid urik"),
+                    "Oksigen darah (SpO₂)" to latest("Oksigen darah (SpO₂)"),
+                    "Suhu badan" to latest("Suhu badan"),
+                    "Fungsi buah pinggang" to latest("Fungsi buah pinggang"),
+                    "Fungsi hati" to latest("Fungsi hati"),
+                    "Hemoglobin (Hb)" to latest("Hemoglobin (Hb)")
+                )
+                summary.forEach { (name, record) ->
+                    card("$name\n" + (record?.let { "${it.value} ${it.unit} · ${it.recordedAt}" } ?: "Belum direkodkan"))
+                }
+                label("SEJARAH REKOD TERKINI")
+                if (sorted.isEmpty()) card("Tiada rekod untuk dipaparkan.")
+                sorted.take(10).forEach { record ->
+                    card("${record.category}: ${record.value} ${record.unit}\n${record.recordedAt}" +
+                        if (record.notes.isBlank()) "" else "\n${record.notes}")
+                }
+                val reportText = buildString {
+                    appendLine("SMART MEDICAL REMINDER — LAPORAN KESIHATAN")
+                    appendLine("Pesakit: ${patient?.name ?: "Tidak diketahui"}")
+                    appendLine("Klinik: ${patient?.clinic ?: "Tidak dinyatakan"}")
+                    appendLine(bmiText)
+                    appendLine()
+                    summary.forEach { (name, record) ->
+                        appendLine("$name: " + (record?.let { "${it.value} ${it.unit} (${it.recordedAt})" } ?: "Belum direkodkan"))
+                    }
+                    appendLine()
+                    appendLine("Sejarah rekod:")
+                    sorted.forEach { appendLine("${it.recordedAt} — ${it.category}: ${it.value} ${it.unit} ${it.notes}") }
+                    appendLine()
+                    appendLine("Nota: Ringkasan rekod sahaja; bukan diagnosis atau pengganti nasihat profesional kesihatan.")
+                }
+                button("Kongsi laporan") {
+                    val intent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, "Laporan Kesihatan — ${patient?.name ?: "Pesakit"}")
+                        putExtra(Intent.EXTRA_TEXT, reportText)
+                    }
+                    startActivity(Intent.createChooser(intent, "Kongsi laporan kesihatan"))
+                }
+                button("Kembali") { showHome() }
+            }
+        }
     }
 
     private fun backupInfo() {
