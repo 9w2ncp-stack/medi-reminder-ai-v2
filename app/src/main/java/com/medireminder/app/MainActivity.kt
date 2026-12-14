@@ -30,6 +30,12 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.SecretKey
+import javax.crypto.KeyGenerator
+import javax.crypto.Cipher
+import java.security.KeyStore
+import android.util.Base64
 
 class MainActivity : ComponentActivity() {
 
@@ -64,6 +70,7 @@ class MainActivity : ComponentActivity() {
         ).build()
 
         selectedPatientId = getSharedPreferences("medi_reminder", MODE_PRIVATE).getLong("selected_patient_id", 0L)
+        chatApiToken = loadEncryptedApiToken()
         if (android.os.Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 701)
         }
@@ -72,6 +79,56 @@ class MainActivity : ComponentActivity() {
             db.dao().allAppointments().forEach { ReminderScheduler.scheduleAppointment(this@MainActivity, it) }
         }
         showHome()
+    }
+
+
+    private fun tokenPreferences() = getSharedPreferences("medi_reminder_secure", MODE_PRIVATE)
+    private val tokenKeyAlias = "medi_reminder_render_api_token_v1"
+
+    private fun getOrCreateTokenKey(): SecretKey {
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val existing = keyStore.getKey(tokenKeyAlias, null) as? SecretKey
+        if (existing != null) return existing
+        val generator = KeyGenerator.getInstance("AES", "AndroidKeyStore")
+        val spec = android.security.keystore.KeyGenParameterSpec.Builder(
+            tokenKeyAlias,
+            android.security.keystore.KeyProperties.PURPOSE_ENCRYPT or android.security.keystore.KeyProperties.PURPOSE_DECRYPT
+        ).setBlockModes(android.security.keystore.KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(android.security.keystore.KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setRandomizedEncryptionRequired(true)
+            .build()
+        generator.init(spec)
+        return generator.generateKey()
+    }
+
+    private fun saveEncryptedApiToken(token: String) {
+        if (token.isBlank()) return
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateTokenKey())
+        val encrypted = cipher.doFinal(token.toByteArray(Charsets.UTF_8))
+        val packed = cipher.iv + encrypted
+        tokenPreferences().edit().putString("render_api_token", Base64.encodeToString(packed, Base64.NO_WRAP)).apply()
+    }
+
+    private fun loadEncryptedApiToken(): String {
+        return try {
+            val packedText = tokenPreferences().getString("render_api_token", null) ?: return ""
+            val packed = Base64.decode(packedText, Base64.NO_WRAP)
+            if (packed.size <= 12) return ""
+            val iv = packed.copyOfRange(0, 12)
+            val encrypted = packed.copyOfRange(12, packed.size)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, getOrCreateTokenKey(), GCMParameterSpec(128, iv))
+            String(cipher.doFinal(encrypted), Charsets.UTF_8)
+        } catch (_: Exception) {
+            tokenPreferences().edit().remove("render_api_token").apply()
+            ""
+        }
+    }
+
+    private fun clearEncryptedApiToken() {
+        tokenPreferences().edit().remove("render_api_token").apply()
+        chatApiToken = ""
     }
 
     private fun base(titleText: String) {
@@ -652,6 +709,7 @@ class MainActivity : ComponentActivity() {
         base("AI · Draf Senarai Ubat")
         card("Tampal teks senarai ubat daripada label atau arahan klinik. Gemini hanya menyediakan draf; semak setiap nama, dos dan waktu dengan label/preskripsi sebelum menyimpan.")
         val tokenField = field("API_TOKEN Render (rahsia)")
+        tokenField.setText(chatApiToken)
         tokenField.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
         val sourceField = field("Tampal senarai ubat di sini")
         sourceField.minLines = 5
@@ -667,6 +725,7 @@ class MainActivity : ComponentActivity() {
                 return@button
             }
             chatApiToken = token
+            saveEncryptedApiToken(token)
             Toast.makeText(this@MainActivity, "Sedang menyediakan draf…", Toast.LENGTH_SHORT).show()
             lifecycleScope.launch {
                 val responseText = withContext(Dispatchers.IO) {
@@ -745,8 +804,7 @@ class MainActivity : ComponentActivity() {
         card("Pembantu AI menggunakan pelayan Gemini sedia ada. API Key Google kekal di Render dan tidak dimasukkan ke dalam APK.")
         val tokenField = field("API_TOKEN Render (rahsia)")
         tokenField.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-        val savedToken = chatApiToken
-        if (savedToken.isNotBlank()) card("Token telah dimasukkan untuk sesi ini.")
+        if (chatApiToken.isNotBlank()) card("Token Render disimpan dengan selamat pada peranti ini dan akan digunakan secara automatik.")
         val messageField = field("Taip soalan anda kepada Gemini")
         messageField.minLines = 2
         button("Hantar kepada Gemini") {
@@ -761,6 +819,7 @@ class MainActivity : ComponentActivity() {
                 return@button
             }
             chatApiToken = token
+            saveEncryptedApiToken(token)
             card("Anda: $message")
             messageField.setText("")
             Toast.makeText(this@MainActivity, "Sedang menghubungi Gemini…", Toast.LENGTH_SHORT).show()
@@ -800,8 +859,9 @@ class MainActivity : ComponentActivity() {
                 card("Gemini: $result")
             }
         }
-        button("Kosongkan token sesi") {
-            chatApiToken = ""
+        button("Padam token tersimpan dari telefon") {
+            clearEncryptedApiToken()
+            Toast.makeText(this@MainActivity, "Token tersimpan telah dipadam dari peranti.", Toast.LENGTH_SHORT).show()
             aiInfo()
         }
         button("Kembali") { showHome() }
