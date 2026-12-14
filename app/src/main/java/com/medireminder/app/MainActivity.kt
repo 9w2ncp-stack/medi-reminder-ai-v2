@@ -68,7 +68,7 @@ class MainActivity : ComponentActivity() {
             applicationContext,
             AppDatabase::class.java,
             "medi-reminder-v2.db"
-        ).build()
+        ).addMigrations(MIGRATION_1_2).build()
 
         selectedPatientId = getSharedPreferences("medi_reminder", MODE_PRIVATE).getLong("selected_patient_id", 0L)
         if (android.os.Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -404,7 +404,7 @@ class MainActivity : ComponentActivity() {
 
         button("Padam profil") {
             lifecycleScope.launch {
-                db.dao().deletePatient(patient)
+                db.dao().archivePatient(patient.id)
                 runOnUiThread { showPatients() }
             }
         }
@@ -483,7 +483,7 @@ class MainActivity : ComponentActivity() {
                     button("Edit ubat: ${medicine.name}") { editMedicineDialog(medicine) }
                     button("Padam: ${medicine.name}") {
                         lifecycleScope.launch {
-                            db.dao().deleteMedicine(medicine)
+                            db.dao().archiveMedicine(medicine.id)
                             ReminderScheduler.cancelMedicine(this@MainActivity, medicine.id)
                             runOnUiThread { showMedicines() }
                         }
