@@ -50,6 +50,25 @@ class MainActivity : ComponentActivity() {
     private val GEMINI_API_URL: String get() = apiBaseUrl().trimEnd('/') + "/api/assistant/chat"
     private val GEMINI_PARSE_MEDICATIONS_URL: String get() = apiBaseUrl().trimEnd('/') + "/api/assistant/parse-medications"
     private var chatApiToken: String = ""
+    private fun selectedAiProvider(): String = getSharedPreferences("medi_reminder", MODE_PRIVATE)
+        .getString("ai_provider", "gemini") ?: "gemini"
+    private fun aiProviderLabel(): String = if (selectedAiProvider() == "openai") "ChatGPT" else "Gemini"
+
+    private fun showAiProviderDialog() {
+        val options = arrayOf("Gemini", "ChatGPT (OpenAI)")
+        val current = if (selectedAiProvider() == "openai") 1 else 0
+        AlertDialog.Builder(this)
+            .setTitle("Pilih Pembantu AI")
+            .setSingleChoiceItems(options, current) { dialog, which ->
+                val provider = if (which == 1) "openai" else "gemini"
+                getSharedPreferences("medi_reminder", MODE_PRIVATE).edit().putString("ai_provider", provider).apply()
+                dialog.dismiss()
+                Toast.makeText(this, "Pilihan disimpan: ${options[which]}. Backend perlu menyokong penyedia ini.", Toast.LENGTH_LONG).show()
+                showGemini()
+            }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
 
     private val green = Color.rgb(13, 112, 95)
     private val darkGreen = Color.rgb(8, 72, 64)
@@ -908,7 +927,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun aiInfo() {
-        base("Gemini AI")
+        base("Pembantu AI")
         val intro = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(14))
@@ -932,6 +951,15 @@ class MainActivity : ComponentActivity() {
         })
         body.addView(intro, LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
 
+        val providerSettings = TextView(this).apply {
+            text = "🤖 Penyedia AI: ${aiProviderLabel()}  ·  Tukar"
+            textSize = 13f
+            setTextColor(darkGreen)
+            gravity = Gravity.END
+            setPadding(dp(4), dp(3), dp(4), dp(5))
+            setOnClickListener { showAiProviderDialog() }
+        }
+        body.addView(providerSettings, LayoutParams(-1, -2))
         val apiSettings = TextView(this).apply {
             text = "⚙ Tetapan API Address  ·  Uji server"
             textSize = 13f
@@ -953,7 +981,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             tokenSetup.addView(TextView(this).apply {
-                text = "Sediakan sambungan Gemini"
+                text = "Sediakan sambungan MEDI-REMINDER"
                 textSize = 15f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(darkGreen)
@@ -1040,7 +1068,7 @@ class MainActivity : ComponentActivity() {
                 setColor(Color.rgb(8, 112, 88))
                 cornerRadius = dp(15).toFloat()
             }
-            contentDescription = "Hantar mesej kepada Gemini"
+            contentDescription = "Hantar mesej kepada ${aiProviderLabel()}"
             setOnClickListener {
                 val message = messageField.text.toString().trim()
                 if (message.isBlank()) {
@@ -1055,7 +1083,7 @@ class MainActivity : ComponentActivity() {
                 addChatBubble(transcript, message, true)
                 messageField.setText("")
                 val waiting = TextView(this@MainActivity).apply {
-                    text = "Gemini sedang menaip…"
+                    text = "${aiProviderLabel()} sedang menyediakan jawapan…"
                     textSize = 13f
                     setTextColor(muted)
                     setPadding(dp(12), dp(9), dp(12), dp(9))
@@ -1076,7 +1104,7 @@ class MainActivity : ComponentActivity() {
                                 setRequestProperty("Authorization", "Bearer $token")
                             }
                             try {
-                                val payload = JSONObject().put("message", message).toString()
+                                val payload = JSONObject().put("message", message).put("provider", selectedAiProvider()).toString()
                                 connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
                                 val code = connection.responseCode
                                 val stream = if (code in 200..299) connection.inputStream else connection.errorStream
