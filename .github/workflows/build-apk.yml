@@ -52,3 +52,5 @@ jobs:
           path: app/schemas
 
 # Trigger Room v2 migration build
+
+# Validate Room v2 build after compile fixes
