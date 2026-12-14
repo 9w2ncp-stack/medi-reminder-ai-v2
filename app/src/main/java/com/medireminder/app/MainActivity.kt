@@ -2,6 +2,8 @@
 package com.medireminder.app
 
 import android.os.Bundle
+import android.content.Intent
+import android.net.Uri
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.core.app.ActivityCompat
@@ -26,6 +28,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var db: AppDatabase
     private lateinit var body: LinearLayout
     private var selectedPatientId: Long = 0
+    private val CREATE_BACKUP = 8101
+    private val RESTORE_BACKUP = 8102
 
     private val green = Color.rgb(13, 112, 95)
     private val darkGreen = Color.rgb(8, 72, 64)
@@ -444,13 +448,46 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun backupInfo() {
-        base("Backup")
-        card(
-            "Modul eksport dan pemulihan fail backup akan ditambah " +
-            "dalam kemas kini seterusnya. Buat masa ini data disimpan " +
-            "dalam pangkalan data setempat telefon."
-        )
+        base("Backup & Pulihkan Data")
+        card("Simpan salinan semua profil pesakit, ubat, temu janji dan rekod kesihatan ke fail JSON. Simpan fail itu di Google Drive atau storan telefon.")
+        button("Eksport / Simpan Backup") {
+            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "application/json"
+                putExtra(Intent.EXTRA_TITLE, "medi-reminder-backup.json")
+            }
+            startActivityForResult(intent, CREATE_BACKUP)
+        }
+        button("Pulihkan daripada Backup") {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "application/json"
+            }
+            startActivityForResult(intent, RESTORE_BACKUP)
+        }
         button("Kembali") { showHome() }
+    }
+
+    @Deprecated("Use of Activity Result API can be added in a later UI refactor")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != RESULT_OK) return
+        val uri: Uri = data?.data ?: return
+        lifecycleScope.launch {
+            try {
+                if (requestCode == CREATE_BACKUP) {
+                    BackupRestore.export(this@MainActivity, uri, db)
+                    runOnUiThread { Toast.makeText(this@MainActivity, "Backup berjaya disimpan.", Toast.LENGTH_LONG).show() }
+                } else if (requestCode == RESTORE_BACKUP) {
+                    BackupRestore.restore(this@MainActivity, uri, db)
+                    db.dao().allMedicines().forEach { ReminderScheduler.scheduleMedicine(this@MainActivity, it) }
+                    db.dao().allAppointments().forEach { ReminderScheduler.scheduleAppointment(this@MainActivity, it) }
+                    runOnUiThread { Toast.makeText(this@MainActivity, "Data berjaya dipulihkan.", Toast.LENGTH_LONG).show() }
+                }
+            } catch (e: Exception) {
+                runOnUiThread { Toast.makeText(this@MainActivity, "Gagal: ${e.message}", Toast.LENGTH_LONG).show() }
+            }
+        }
     }
 
     private fun aiInfo() {
