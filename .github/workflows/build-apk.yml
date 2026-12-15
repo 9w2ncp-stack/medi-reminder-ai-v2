@@ -57,8 +57,8 @@ jobs:
           echo "ANDROID_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
           echo "ANDROID_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
 
-      - name: Build APK with stable signing key
-        run: gradle :app:assembleDebug
+      - name: Build APKs with stable signing key
+        run: gradle :app:assembleDebug :app:assembleRelease
 
       - name: Verify APK signature
         run: |
@@ -70,12 +70,19 @@ jobs:
             exit 1
           fi
           "$APKSIGNER" verify --verbose --print-certs "$APK"
+          RELEASE_APK="app/build/outputs/apk/release/app-release.apk"
+          test -s "$RELEASE_APK"
+          "$APKSIGNER" verify --verbose --print-certs "$RELEASE_APK"
 
-      - name: Upload APK
+      - name: Upload APKs
         uses: actions/upload-artifact@v4
         with:
-          name: MEDI-REMINDER-AI-V2.0-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: MYMEDI-APKs-${{ github.run_number }}
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Run Room migration instrumentation tests
         uses: reactivecircus/android-emulator-runner@v2
@@ -124,10 +131,12 @@ jobs:
           path: app/schemas
 
       - name: Publish MYMEDI APK download (final)
-        if: success()
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: MYMEDI-APK-build-${{ github.run_number }}
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: warn
           retention-days: 30
