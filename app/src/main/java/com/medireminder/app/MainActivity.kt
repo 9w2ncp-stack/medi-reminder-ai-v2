@@ -38,6 +38,11 @@ import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
 import android.util.Base64
 import java.util.UUID
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.GoogleAuthProvider
+import com.google.android.gms.auth.api.signin.GoogleSignIn
+import com.google.android.gms.auth.api.signin.GoogleSignInOptions
+import com.google.android.gms.common.api.ApiException
 
 class MainActivity : ComponentActivity() {
 
@@ -48,6 +53,9 @@ class MainActivity : ComponentActivity() {
     private val CREATE_BACKUP = 8101
     private val RESTORE_BACKUP = 8102
     private val CREATE_REPORT_PDF = 8103
+    private val GOOGLE_SIGN_IN = 8104
+    private lateinit var firebaseAuth: FirebaseAuth
+    private var googleLinkMode = false
     private var pendingReportText: String = ""
     private var pendingBackupPassword: CharArray? = null
     
@@ -78,7 +86,7 @@ class MainActivity : ComponentActivity() {
             "medi-reminder-v2.db"
         ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
 
-        // MYMEDI uses local offline accounts; Google OAuth is disabled.
+        firebaseAuth = FirebaseAuth.getInstance()
 
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -470,6 +478,82 @@ class MainActivity : ComponentActivity() {
         button("Kembali") { showHome() }
     }
 
+    private fun startGoogleSignIn(linkExisting: Boolean) {
+        googleLinkMode = linkExisting
+        val options = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+            .requestIdToken(getString(com.medireminder.app.R.string.default_web_client_id))
+            .requestEmail()
+            .build()
+        val client = GoogleSignIn.getClient(this, options)
+        startActivityForResult(client.signInIntent, GOOGLE_SIGN_IN)
+    }
+
+    private fun completeGoogleSignIn(data: Intent?) {
+        try {
+            val task = GoogleSignIn.getSignedInAccountFromIntent(data)
+            val account = task.getResult(ApiException::class.java)
+            val idToken = account.idToken ?: error("Google tidak memberikan ID token. Semak OAuth Web Client ID.")
+            val credential = GoogleAuthProvider.getCredential(idToken, null)
+            firebaseAuth.signInWithCredential(credential)
+                .addOnSuccessListener { result ->
+                    val googleUid = result.user?.uid ?: run {
+                        Toast.makeText(this, "ID Google tidak dapat disahkan.", Toast.LENGTH_LONG).show()
+                        return@addOnSuccessListener
+                    }
+                    val prefs = getSharedPreferences("medi_reminder", MODE_PRIVATE)
+                    val lockedUid = prefs.getString("owner_uid_lock", null)
+                    val activeUid = activeAccountUid
+                    if (googleLinkMode) {
+                        if (activeUid.isNullOrBlank() || lockedUid != activeUid) {
+                            Toast.makeText(this, "Log masuk MYMEDI ID dahulu sebelum pautkan Google.", Toast.LENGTH_LONG).show()
+                            return@addOnSuccessListener
+                        }
+                        val existingGoogleUid = prefs.getString("linked_google_uid", null)
+                        if (!existingGoogleUid.isNullOrBlank() && existingGoogleUid != googleUid) {
+                            Toast.makeText(this, "Akaun MYMEDI ini sudah dipautkan kepada Google ID lain.", Toast.LENGTH_LONG).show()
+                            return@addOnSuccessListener
+                        }
+                        prefs.edit()
+                            .putString("linked_google_uid", googleUid)
+                            .putString("linked_google_local_uid", activeUid)
+                            .apply()
+                        Toast.makeText(this, "Google ID berjaya dipautkan kepada akaun MYMEDI ini.", Toast.LENGTH_LONG).show()
+                        showHome()
+                        return@addOnSuccessListener
+                    }
+
+                    val linkedGoogleUid = prefs.getString("linked_google_uid", null)
+                    val localUid = prefs.getString("linked_google_local_uid", null)
+                    if (linkedGoogleUid != googleUid || localUid.isNullOrBlank()) {
+                        Toast.makeText(this, "Google ID belum dipautkan. Log masuk menggunakan MYMEDI ID, kemudian pilih Pautkan Google ID.", Toast.LENGTH_LONG).show()
+                        return@addOnSuccessListener
+                    }
+                    if (!lockedUid.isNullOrBlank() && lockedUid != localUid) {
+                        Toast.makeText(this, "Data telefon ini dipautkan kepada akaun MYMEDI lain. Data tidak diubah.", Toast.LENGTH_LONG).show()
+                        return@addOnSuccessListener
+                    }
+                    val name = prefs.getString("offline_account_name", account.displayName ?: "Pengguna MYMEDI") ?: "Pengguna MYMEDI"
+                    prefs.edit().putString("owner_uid_lock", localUid)
+                        .putString("offline_active_uid", localUid)
+                        .putString("offline_active_name", name).apply()
+                    activeAccountUid = localUid
+                    activeAccountName = name
+                    lifecycleScope.launch {
+                        ensureOfflineProfile(localUid, name)
+                        runOnUiThread {
+                            Toast.makeText(this@MainActivity, "Log masuk Google berjaya.", Toast.LENGTH_SHORT).show()
+                            showHome()
+                        }
+                    }
+                }
+                .addOnFailureListener { error ->
+                    Toast.makeText(this, "Log masuk Google gagal: ${error.localizedMessage ?: "Ralat pengesahan"}", Toast.LENGTH_LONG).show()
+                }
+        } catch (error: Exception) {
+            Toast.makeText(this, "Log masuk Google dibatalkan atau gagal: ${error.localizedMessage ?: "Ralat"}", Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun logoutOffline() {
         getSharedPreferences("medi_reminder", MODE_PRIVATE).edit()
             .remove("offline_active_uid").remove("offline_active_name").remove("selected_patient_id").apply()
@@ -574,9 +658,11 @@ class MainActivity : ComponentActivity() {
             card("Cipta ID MYMEDI untuk menyimpan profil dan rekod pada telefon ini. Tidak perlu akaun Google atau internet.")
             button("Create Account · Daftar akaun") { showCreateOfflineAccount() }
             button("Log In · Saya sudah ada akaun") { showOfflineLogin() }
+            button("Log Masuk dengan Google") { startGoogleSignIn(false) }
         } else {
             val id = prefs.getString("offline_account_id", "") ?: ""
             card("Log masuk sebagai:\n$activeAccountName\nID: $id\nMod luar talian")
+            button("Pautkan Google ID") { startGoogleSignIn(true) }
             button("Log Keluar") { logoutOffline() }
         }
     }
@@ -1176,7 +1262,10 @@ class MainActivity : ComponentActivity() {
     @Deprecated("Use of Activity Result API can be added in a later UI refactor")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        // Google authentication is disabled in offline account mode.
+        if (requestCode == GOOGLE_SIGN_IN) {
+            if (resultCode == RESULT_OK) completeGoogleSignIn(data)
+            return
+        }
         if (resultCode != RESULT_OK) return
         val uri: Uri? = data?.data
         val safeUri = uri ?: return
