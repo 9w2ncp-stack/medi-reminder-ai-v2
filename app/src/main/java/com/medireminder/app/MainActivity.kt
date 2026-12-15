@@ -1074,8 +1074,6 @@ class MainActivity : ComponentActivity() {
     @Deprecated("Use of Activity Result API can be added in a later UI refactor")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (resultCode != RESULT_OK) return
-        val uri: Uri? = data?.data
         if (requestCode == GOOGLE_SIGN_IN_REQUEST) {
             try {
                 val account = GoogleSignIn.getSignedInAccountFromIntent(data).getResult(ApiException::class.java)
@@ -1116,12 +1114,25 @@ class MainActivity : ComponentActivity() {
                         showHome()
                     }
                 }
+            } catch (e: ApiException) {
+                val status = e.statusCode
+                val detail = when (status) {
+                    10 -> "DEVELOPER_ERROR (10): SHA-1 / OAuth Client ID tidak sepadan."
+                    12500 -> "SIGN_IN_FAILED (12500): Semak konfigurasi OAuth dan SHA-1 Firebase."
+                    12501 -> "Sign-in dibatalkan."
+                    7 -> "Rangkaian tidak tersedia."
+                    else -> "Kod Google Sign-In: $status"
+                }
+                Toast.makeText(this, "Google Sign-In gagal: $detail", Toast.LENGTH_LONG).show()
+                showHome()
             } catch (e: Exception) {
-                Toast.makeText(this, "Log masuk Google gagal: ${e.localizedMessage ?: "Sila cuba lagi."}", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "Google Sign-In gagal: ${e.localizedMessage ?: "Ralat tidak diketahui."}", Toast.LENGTH_LONG).show()
                 showHome()
             }
             return
         }
+        if (resultCode != RESULT_OK) return
+        val uri: Uri? = data?.data
         val safeUri = uri ?: return
         if (requestCode == CREATE_REPORT_PDF) {
             try {
