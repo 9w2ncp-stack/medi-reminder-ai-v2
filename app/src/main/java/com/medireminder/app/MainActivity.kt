@@ -419,6 +419,7 @@ class MainActivity : ComponentActivity() {
             activeAccountUid = uid
             activeAccountName = n
             lifecycleScope.launch {
+                if (oldOwner.isNullOrBlank()) db.dao().claimUnownedPatients(uid)
                 ensureOfflineProfile(uid, n)
                 runOnUiThread {
                     AlertDialog.Builder(this@MainActivity).setTitle("Akaun berjaya dicipta")
@@ -554,7 +555,7 @@ class MainActivity : ComponentActivity() {
         val lockedUid = getSharedPreferences("medi_reminder", MODE_PRIVATE).getString("owner_uid_lock", null)
         val canAccessMain = !signedInUid.isNullOrBlank() && lockedUid == signedInUid
         if (!canAccessMain) {
-            card(tr("Log masuk dengan Google untuk membuka semua fungsi utama. Tetapan bahasa sentiasa boleh digunakan.", "Sign in with Google to unlock all main features. Language settings are always available."))
+            card(tr("Log masuk ke akaun MYMEDI untuk membuka semua fungsi utama. Tetapan bahasa sentiasa boleh digunakan.", "Sign in to your MYMEDI account to unlock all main features. Language settings are always available."))
             return
         }
         label(tr("PENGURUSAN KESIHATAN", "HEALTH MANAGEMENT"))
@@ -594,7 +595,7 @@ class MainActivity : ComponentActivity() {
                 label(tr("PROFIL PESAKIT", "PATIENT PROFILE"))
                 card("${profile.name}\n${profile.phone.ifBlank { "Telefon belum diisi" }}\n${profile.clinic.ifBlank { "Klinik belum diisi" }}")
                 button(tr("Edit maklumat profil", "Edit profile details")) {
-                    editGoogleProfileDialog(profile)
+                    editAccountProfileDialog(profile)
                 }
             }
         }
