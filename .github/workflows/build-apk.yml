@@ -63,11 +63,11 @@ jobs:
           ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 34
-          target: google_apis
+          target: default
           arch: x86_64
           profile: pixel_2
           emulator-boot-timeout: 900
-          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -memory 2048 -cores 2
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -memory 4096 -cores 2
           disable-animations: true
           script: |
             bash -c 'mkdir -p app/build/diagnostics; adb logcat -c || true; set +e; gradle :app:connectedDebugAndroidTest; test_status=$?; adb logcat -d -t 3000 > app/build/diagnostics/emulator-logcat.txt || true; exit "$test_status"'
