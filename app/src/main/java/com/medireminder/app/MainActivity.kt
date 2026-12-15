@@ -485,7 +485,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun showPatients() {
-        val uid = firebaseAuth?.currentUser?.uid
+        val user = firebaseAuth?.currentUser
+        val uid = user?.uid
         if (uid.isNullOrBlank()) {
             Toast.makeText(this, "Sila log masuk dengan Google dahulu.", Toast.LENGTH_LONG).show()
             showHome()
@@ -497,65 +498,91 @@ class MainActivity : ComponentActivity() {
             showHome()
             return
         }
+
         base("Profil Pesakit")
-
-        val name = field("Nama pesakit")
-        val phone = field("Nombor telefon (pilihan)")
-        val clinic = field("Klinik (pilihan)")
-        val notes = field("Catatan (pilihan)")
-
-        button("Simpan profil") {
-            if (name.text.isBlank()) {
-                name.error = "Masukkan nama"
-                return@button
-            }
-
-            lifecycleScope.launch {
-                db.dao().addPatient(
-                    Patient(
-                        name = name.text.toString(),
-                        phone = phone.text.toString(),
-                        clinic = clinic.text.toString(),
-                        notes = notes.text.toString(),
-                        ownerUid = uid
-                    )
-                )
-
-                runOnUiThread {
-                    Toast.makeText(
-                        this@MainActivity,
-                        "Profil disimpan",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                    showPatients()
-                }
-            }
-        }
-
-        label("Senarai pesakit")
+        card("PROFIL AKAUN GOOGLE\\n${user.displayName ?: "Pengguna Google"}\\n${user.email ?: ""}\\n\\nProfil utama dipautkan kepada akaun Google ini. Maklumat tambahan boleh dikemas kini dalam aplikasi.")
 
         lifecycleScope.launch {
-            val list = db.dao().patients(uid).first()
+            var list = db.dao().patients(uid).first()
+            val prefs = getSharedPreferences("medi_reminder", MODE_PRIVATE)
+            val mainKey = "google_profile_patient_id_$uid"
+            var mainId = prefs.getLong(mainKey, 0L)
+            var mainProfile = list.firstOrNull { it.id == mainId }
+
+            if (mainProfile == null && list.isEmpty()) {
+                val defaultName = user.displayName?.takeIf { it.isNotBlank() }
+                    ?: user.email?.substringBefore("@")?.takeIf { it.isNotBlank() }
+                    ?: "Profil Saya"
+                val newId = db.dao().addPatient(Patient(name = defaultName, ownerUid = uid))
+                prefs.edit().putLong(mainKey, newId).apply()
+                mainId = newId
+                mainProfile = db.dao().allPatients().firstOrNull { it.id == newId }
+                list = db.dao().patients(uid).first()
+            } else if (mainProfile == null && list.isNotEmpty()) {
+                val existing = list.firstOrNull { it.id == selectedPatientId } ?: list.first()
+                mainId = existing.id
+                mainProfile = existing
+                prefs.edit().putLong(mainKey, mainId).apply()
+            }
 
             runOnUiThread {
-                if (list.isEmpty()) card("Belum ada profil pesakit.")
+                mainProfile?.let { profile ->
+                    label("PROFIL UTAMA")
+                    card("${profile.name}\\n${profile.phone.ifBlank { "Telefon belum diisi" }}\\n${profile.clinic.ifBlank { "Klinik belum diisi" }}")
+                    button("Edit maklumat tambahan") { editGoogleProfileDialog(profile) }
+                    if (selectedPatientId == 0L) {
+                        selectedPatientId = profile.id
+                        prefs.edit().putLong("selected_patient_id", profile.id).apply()
+                    }
+                }
 
-                list.forEach { patient ->
-                    button(
-                        "${patient.name} · " +
-                        patient.clinic.ifBlank { "Tiada klinik" }
-                    ) {
+                val family = list.filter { it.id != mainId }
+                label("PROFIL AHLI KELUARGA")
+                if (family.isEmpty()) card("Belum ada profil ahli keluarga. Anda boleh tambah jika perlu.")
+                family.forEach { patient ->
+                    button("${patient.name} · ${patient.clinic.ifBlank { "Ahli keluarga" }}") {
                         selectedPatientId = patient.id
-                        getSharedPreferences("medi_reminder", MODE_PRIVATE).edit().putLong("selected_patient_id", patient.id).apply()
+                        prefs.edit().putLong("selected_patient_id", patient.id).apply()
                         showPatientMenu(patient)
+                    }
+                }
+                button("Tambah profil ahli keluarga") {
+                    editFields("Tambah ahli keluarga", listOf("Nama ahli keluarga" to "", "Nombor telefon (pilihan)" to "", "Klinik (pilihan)" to "", "Catatan (pilihan)" to "")) { values ->
+                        if (values[0].isBlank()) {
+                            Toast.makeText(this@MainActivity, "Masukkan nama ahli keluarga.", Toast.LENGTH_SHORT).show()
+                        } else lifecycleScope.launch {
+                            db.dao().addPatient(Patient(name = values[0], phone = values[1], clinic = values[2], notes = values[3], ownerUid = uid))
+                            runOnUiThread { showPatients() }
+                        }
+                    }
+                }
+                button("Pilih profil utama") {
+                    if (mainId > 0L) {
+                        selectedPatientId = mainId
+                        prefs.edit().putLong("selected_patient_id", mainId).apply()
+                        showHome()
                     }
                 }
             }
         }
-
         button("Kembali ke Utama") { showHome() }
     }
 
+    private fun editGoogleProfileDialog(item: Patient) {
+        val fields = listOf("Nombor telefon" to item.phone, "Klinik" to item.clinic, "Catatan" to item.notes)
+        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 8, 24, 0) }
+        val inputs = fields.map { (hint, value) ->
+            EditText(this).apply { this.hint = hint; setText(value); textSize = 16f; layout.addView(this, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 8 }) }
+        }
+        AlertDialog.Builder(this).setTitle("Edit maklumat tambahan").setView(layout)
+            .setNegativeButton("Batal", null).setPositiveButton("Simpan") { _, _ ->
+                val values = inputs.map { it.text.toString().trim() }
+                lifecycleScope.launch {
+                    db.dao().updatePatient(item.copy(phone = values[0], clinic = values[1], notes = values[2]))
+                    runOnUiThread { showPatients() }
+                }
+            }.show()
+    }
     private fun showPatientMenu(patient: Patient) {
         base("Butiran Profil Pesakit")
 
