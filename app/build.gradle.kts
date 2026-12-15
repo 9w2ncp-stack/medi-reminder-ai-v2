@@ -9,6 +9,12 @@ android {
     namespace = "com.medireminder.app"
     compileSdk = 35
 
+    sourceSets {
+        getByName("androidTest") {
+            assets.srcDir("$projectDir/schemas")
+        }
+    }
+
     defaultConfig {
         applicationId = "com.medireminder.app"
         minSdk = 26
