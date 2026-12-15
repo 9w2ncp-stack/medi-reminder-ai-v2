@@ -79,7 +79,7 @@ class MainActivity : ComponentActivity() {
             applicationContext,
             AppDatabase::class.java,
             "medi-reminder-v2.db"
-        ).addMigrations(MIGRATION_1_2).build()
+        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
 
         if (FirebaseApp.getApps(this).isNotEmpty()) {
             firebaseAuth = FirebaseAuth.getInstance()
@@ -98,10 +98,11 @@ class MainActivity : ComponentActivity() {
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 701)
         }
         lifecycleScope.launch {
+            firebaseAuth?.currentUser?.uid?.let { bindLocalOwner(it) }
             db.dao().allMedicines().forEach { ReminderScheduler.scheduleMedicine(this@MainActivity, it) }
             db.dao().allAppointments().forEach { ReminderScheduler.scheduleAppointment(this@MainActivity, it) }
+            showHome()
         }
-        showHome()
     }
 
 
@@ -345,6 +346,17 @@ class MainActivity : ComponentActivity() {
         })
     }
 
+    private suspend fun bindLocalOwner(uid: String): Boolean {
+        val prefs = getSharedPreferences("medi_reminder", MODE_PRIVATE)
+        val lockedUid = prefs.getString("owner_uid_lock", null)
+        if (!lockedUid.isNullOrBlank() && lockedUid != uid) return false
+        if (lockedUid.isNullOrBlank()) {
+            db.dao().claimUnownedPatients(uid)
+            prefs.edit().putString("owner_uid_lock", uid).apply()
+        }
+        return true
+    }
+
     private fun showHome() {
         base("Pembantu Kesihatan Peribadi")
         val welcome = LinearLayout(this).apply {
@@ -408,12 +420,26 @@ class MainActivity : ComponentActivity() {
             card("Log masuk sebagai:\\n${user.displayName ?: "Pengguna Google"}\\n${user.email ?: ""}")
             button("Log keluar Google") {
                 auth.signOut()
+                selectedPatientId = 0L
+                getSharedPreferences("medi_reminder", MODE_PRIVATE).edit().remove("selected_patient_id").apply()
                 signInClient.signOut().addOnCompleteListener { showHome() }
             }
         }
     }
 
     private fun showPatients() {
+        val uid = firebaseAuth?.currentUser?.uid
+        if (uid.isNullOrBlank()) {
+            Toast.makeText(this, "Sila log masuk dengan Google dahulu.", Toast.LENGTH_LONG).show()
+            showHome()
+            return
+        }
+        val lockedUid = getSharedPreferences("medi_reminder", MODE_PRIVATE).getString("owner_uid_lock", null)
+        if (lockedUid != uid) {
+            Toast.makeText(this, "Data peranti ini telah dipautkan kepada akaun Google lain. Log masuk dengan akaun pemilik asal.", Toast.LENGTH_LONG).show()
+            showHome()
+            return
+        }
         base("Profil Pesakit")
 
         val name = field("Nama pesakit")
@@ -433,7 +459,8 @@ class MainActivity : ComponentActivity() {
                         name = name.text.toString(),
                         phone = phone.text.toString(),
                         clinic = clinic.text.toString(),
-                        notes = notes.text.toString()
+                        notes = notes.text.toString(),
+                        ownerUid = uid
                     )
                 )
 
@@ -451,7 +478,7 @@ class MainActivity : ComponentActivity() {
         label("Senarai pesakit")
 
         lifecycleScope.launch {
-            val list = db.dao().patients().first()
+            val list = db.dao().patients(uid).first()
 
             runOnUiThread {
                 if (list.isEmpty()) card("Belum ada profil pesakit.")
@@ -501,6 +528,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun requirePatient(): Boolean {
+        val uid = firebaseAuth?.currentUser?.uid
+        val lockedUid = getSharedPreferences("medi_reminder", MODE_PRIVATE).getString("owner_uid_lock", null)
+        if (uid.isNullOrBlank() || lockedUid != uid) {
+            Toast.makeText(this, "Sila log masuk menggunakan akaun Google pemilik data.", Toast.LENGTH_LONG).show()
+            showHome()
+            return false
+        }
         if (selectedPatientId == 0L) {
             Toast.makeText(
                 this,
@@ -798,8 +832,9 @@ class MainActivity : ComponentActivity() {
 
     private fun showHealthReport() {
         if (!requirePatient()) return
+        val uid = firebaseAuth?.currentUser?.uid ?: return
         lifecycleScope.launch {
-            val patients = db.dao().patients().first()
+            val patients = db.dao().patients(uid).first()
             val patient = patients.firstOrNull { it.id == selectedPatientId }
             val records = db.dao().records(selectedPatientId).first()
             val categories = records.map { it.category }.distinct().sorted()
@@ -992,11 +1027,15 @@ class MainActivity : ComponentActivity() {
                 val auth = firebaseAuth ?: error("Firebase Authentication belum dikonfigurasi.")
                 auth.signInWithCredential(credential).addOnCompleteListener(this) { task ->
                     if (task.isSuccessful) {
-                        Toast.makeText(this, "Log masuk Google berjaya.", Toast.LENGTH_LONG).show()
+                        lifecycleScope.launch {
+                            firebaseAuth?.currentUser?.uid?.let { bindLocalOwner(it) }
+                            Toast.makeText(this@MainActivity, "Log masuk Google berjaya.", Toast.LENGTH_LONG).show()
+                            showHome()
+                        }
                     } else {
-                        Toast.makeText(this, "Log masuk gagal: ${task.exception?.localizedMessage ?: "Ralat tidak diketahui"}", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this, "Log masuk gagal.", Toast.LENGTH_LONG).show()
+                        showHome()
                     }
-                    showHome()
                 }
             } catch (e: Exception) {
                 Toast.makeText(this, "Log masuk Google gagal: ${e.localizedMessage ?: "Sila cuba lagi."}", Toast.LENGTH_LONG).show()
