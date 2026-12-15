@@ -9,6 +9,8 @@ import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInClient
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.common.Scopes
+import com.google.android.gms.auth.api.signin.Scope
 import android.content.Intent
 import android.app.AlertDialog
 import android.net.Uri
@@ -90,6 +92,7 @@ class MainActivity : ComponentActivity() {
                 val options = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
                     .requestIdToken(getString(webClientIdRes))
                     .requestEmail()
+                    .requestScopes(Scope("https://www.googleapis.com/auth/drive.appdata"))
                     .build()
                 googleSignInClient = GoogleSignIn.getClient(this, options)
             }
