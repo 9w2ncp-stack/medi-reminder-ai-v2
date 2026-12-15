@@ -115,10 +115,6 @@ class MainActivity : ComponentActivity() {
     }
 
 
-    private fun base        }
-    }
-
-
     private fun base(titleText: String) {
         currentPageTitle = titleText
         val root = LinearLayout(this).apply {
