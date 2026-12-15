@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "255163967418",
+    "project_id": "medi-reminder-7cb8f",
+    "storage_bucket": "medi-reminder-7cb8f.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:255163967418:android:e493441d8617b573c0df83",
+        "android_client_info": {
+          "package_name": "com.medireminder.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "255163967418-o9amdth9k2ohdh6bhtvennqv76uvg27o.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD87yWb1vP5gDWWIzdXthH0tJa1DZKe9os"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "255163967418-o9amdth9k2ohdh6bhtvennqv76uvg27o.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
