@@ -56,6 +56,7 @@ class MainActivity : ComponentActivity() {
     private var firebaseAuth: FirebaseAuth? = null
     private var googleSignInClient: GoogleSignInClient? = null
     private val GOOGLE_SIGN_IN_REQUEST = 8104
+    private var pendingAuthMode: String = "login"
     
 
     private val green = Color.rgb(15, 118, 130)
@@ -446,31 +447,40 @@ class MainActivity : ComponentActivity() {
 
 
     private fun renderGoogleAccountSection() {
-        label("AKAUN GOOGLE")
+        label(tr("AKAUN GOOGLE", "GOOGLE ACCOUNT"))
         val auth = firebaseAuth
         val signInClient = googleSignInClient
         if (auth == null || signInClient == null) {
-            card("Sambungan Firebase belum dikonfigurasi. Daftarkan aplikasi Android com.medireminder.app dalam Firebase, muat turun google-services.json dan letakkan fail itu di folder app/ dalam repositori.")
+            card(tr("Sambungan Firebase belum dikonfigurasi. Semak google-services.json dan tetapan OAuth.", "Firebase is not configured. Check google-services.json and OAuth settings."))
             return
         }
         val user = auth.currentUser
         if (user == null) {
-            card(tr("Belum log masuk. Log masuk Google diperlukan untuk mengesahkan identiti akaun.", "Not signed in. Google sign-in is required to verify your account."))
-            button(tr("Log masuk dengan Google", "Sign in with Google")) {
-                try {
-                    startActivityForResult(signInClient.signInIntent, GOOGLE_SIGN_IN_REQUEST)
-                } catch (e: Exception) {
-                    Toast.makeText(this, "Tidak dapat membuka log masuk Google: ${e.message}", Toast.LENGTH_LONG).show()
-                }
+            card(tr("Pilih sama ada anda pengguna baharu atau sudah mempunyai akaun MEDI-REMINDER.", "Choose whether you are a new user or already have a MEDI-REMINDER account."))
+            button(tr("Create Account · Daftar akaun", "Create Account")) {
+                pendingAuthMode = "create"
+                startGoogleAccountPicker(signInClient)
+            }
+            button(tr("Log In · Saya sudah ada akaun", "Log In")) {
+                pendingAuthMode = "login"
+                startGoogleAccountPicker(signInClient)
             }
         } else {
-            card(tr("Log masuk sebagai:", "Signed in as:") + "\\n${user.displayName ?: "Pengguna Google"}\\n${user.email ?: ""}")
+            card(tr("Log masuk sebagai:", "Signed in as:") + "\n${user.displayName ?: "Pengguna Google"}\n${user.email ?: ""}")
             button(tr("Log keluar Google", "Sign out of Google")) {
                 auth.signOut()
                 selectedPatientId = 0L
                 getSharedPreferences("medi_reminder", MODE_PRIVATE).edit().remove("selected_patient_id").apply()
                 signInClient.signOut().addOnCompleteListener { showHome() }
             }
+        }
+    }
+
+    private fun startGoogleAccountPicker(client: GoogleSignInClient) {
+        try {
+            startActivityForResult(client.signInIntent, GOOGLE_SIGN_IN_REQUEST)
+        } catch (e: Exception) {
+            Toast.makeText(this, tr("Tidak dapat membuka Google: ", "Unable to open Google: ") + (e.localizedMessage ?: ""), Toast.LENGTH_LONG).show()
         }
     }
 
@@ -1074,13 +1084,35 @@ class MainActivity : ComponentActivity() {
                 val auth = firebaseAuth ?: error("Firebase Authentication belum dikonfigurasi.")
                 auth.signInWithCredential(credential).addOnCompleteListener(this) { task ->
                     if (task.isSuccessful) {
-                        lifecycleScope.launch {
-                            firebaseAuth?.currentUser?.uid?.let { bindLocalOwner(it) }
-                            Toast.makeText(this@MainActivity, "Log masuk Google berjaya.", Toast.LENGTH_LONG).show()
-                            showHome()
+                        val isNewUser = task.result?.additionalUserInfo?.isNewUser == true
+                        val modeMismatch = (pendingAuthMode == "login" && isNewUser) || (pendingAuthMode == "create" && !isNewUser)
+                        if (modeMismatch) {
+                            auth.signOut()
+                            googleSignInClient?.signOut()?.addOnCompleteListener {
+                                val message = if (pendingAuthMode == "login") tr("Akaun ini belum didaftarkan. Pilih Create Account untuk mendaftar.", "This Google account is not registered. Choose Create Account to register.") else tr("Akaun ini sudah wujud. Pilih Log In untuk masuk.", "This account already exists. Choose Log In to continue.")
+                                Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
+                                showHome()
+                            }
+                        } else {
+                            lifecycleScope.launch {
+                                val uid = firebaseAuth?.currentUser?.uid
+                                val ownerAccepted = uid?.let { bindLocalOwner(it) } ?: false
+                                runOnUiThread {
+                                    if (ownerAccepted) {
+                                        val message = if (isNewUser) tr("Akaun berjaya didaftarkan.", "Account created successfully.") else tr("Log masuk berjaya.", "Signed in successfully.")
+                                        Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
+                                    } else {
+                                        firebaseAuth?.signOut()
+                                        googleSignInClient?.signOut()
+                                        Toast.makeText(this@MainActivity, tr("Peranti ini dipautkan kepada akaun lain. Gunakan akaun pemilik asal.", "This device is linked to another account. Use the original owner account."), Toast.LENGTH_LONG).show()
+                                    }
+                                    showHome()
+                                }
+                            }
                         }
                     } else {
-                        Toast.makeText(this, "Log masuk gagal.", Toast.LENGTH_LONG).show()
+                        val message = task.exception?.localizedMessage ?: tr("Sila cuba lagi.", "Please try again.")
+                        Toast.makeText(this, tr("Pengesahan gagal: ", "Authentication failed: ") + message, Toast.LENGTH_LONG).show()
                         showHome()
                     }
                 }
