@@ -117,7 +117,9 @@ class MainActivity : ComponentActivity() {
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 701)
         }
         lifecycleScope.launch {
-            firebaseAuth?.currentUser?.uid?.let { bindLocalOwner(it) }
+            firebaseAuth?.currentUser?.uid?.let {
+                if (bindLocalOwner(it)) ensureSingleGoogleProfile(it)
+            }
             db.dao().allMedicines().forEach { ReminderScheduler.scheduleMedicine(this@MainActivity, it) }
             db.dao().allAppointments().forEach { ReminderScheduler.scheduleAppointment(this@MainActivity, it) }
             showHome()
@@ -177,9 +179,8 @@ class MainActivity : ComponentActivity() {
                 cornerRadius = dp(12).toFloat()
                 setStroke(dp(1), Color.argb(100, 255, 255, 255))
             }
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { showPatients() }
+            isClickable = false
+            isFocusable = false
         }
         header.addView(activeProfileLabel, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply {
             topMargin = dp(12)
@@ -416,7 +417,7 @@ class MainActivity : ComponentActivity() {
             setTextColor(darkGreen)
         })
         welcome.addView(TextView(this).apply {
-            text = "Urus ubat, jadual rawatan, temu janji dan rekod kesihatan keluarga dalam satu aplikasi."
+            text = "Urus ubat, jadual rawatan, temu janji dan rekod kesihatan anda dalam satu aplikasi."
             textSize = 14f
             setTextColor(ink)
             setLineSpacing(4f, 1f)
@@ -435,7 +436,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         label(tr("PENGURUSAN KESIHATAN", "HEALTH MANAGEMENT"))
-        menuButton("👤", tr("Profil Pesakit", "Patient Profiles"), tr("Maklumat dan profil ahli keluarga", "Family member details and profiles")) { showPatients() }
+        renderSingleProfileSection(signedInUid)
         menuButton("💊", tr("Senarai Ubat", "Medicine List"), tr("Ubat, dos pada label dan peringatan", "Medicines, labelled doses and reminders")) { showMedicines() }
         menuButton("📅", tr("Temu Janji", "Appointments"), tr("Jadual klinik dan peringatan lawatan", "Clinic schedules and visit reminders")) { showAppointments() }
         menuButton("🩺", tr("Rekod Kesihatan", "Health Records"), tr("Gula, tekanan darah, nadi dan bacaan lain", "Glucose, blood pressure, pulse and other readings")) { showRecords() }
@@ -472,6 +473,45 @@ class MainActivity : ComponentActivity() {
                 selectedPatientId = 0L
                 getSharedPreferences("medi_reminder", MODE_PRIVATE).edit().remove("selected_patient_id").apply()
                 signInClient.signOut().addOnCompleteListener { showHome() }
+            }
+        }
+    }
+
+    private suspend fun ensureSingleGoogleProfile(uid: String): Patient? {
+        val prefs = getSharedPreferences("medi_reminder", MODE_PRIVATE)
+        val profileKey = "google_profile_patient_id_$uid"
+        val patients = db.dao().patients(uid).first()
+        val savedId = prefs.getLong(profileKey, 0L)
+        val profile = patients.firstOrNull { it.id == savedId && !it.archived }
+            ?: patients.firstOrNull { !it.archived }
+            ?: run {
+                val user = firebaseAuth?.currentUser
+                val defaultName = user?.displayName?.takeIf { it.isNotBlank() }
+                    ?: user?.email?.substringBefore("@")?.takeIf { it.isNotBlank() }
+                    ?: "Profil Saya"
+                val newId = db.dao().addPatient(Patient(name = defaultName, ownerUid = uid))
+                db.dao().patients(uid).first().firstOrNull { it.id == newId && !it.archived }
+            }
+        if (profile != null) {
+            selectedPatientId = profile.id
+            prefs.edit()
+                .putLong(profileKey, profile.id)
+                .putLong("selected_patient_id", profile.id)
+                .apply()
+        }
+        return profile
+    }
+
+    private fun renderSingleProfileSection(uid: String) {
+        lifecycleScope.launch {
+            val profile = ensureSingleGoogleProfile(uid) ?: return@launch
+            runOnUiThread {
+                if (currentPageTitle != "Pembantu Kesihatan Peribadi") return@runOnUiThread
+                label(tr("PROFIL PESAKIT", "PATIENT PROFILE"))
+                card("${profile.name}\n${profile.phone.ifBlank { "Telefon belum diisi" }}\n${profile.clinic.ifBlank { "Klinik belum diisi" }}")
+                button(tr("Edit maklumat profil", "Edit profile details")) {
+                    editGoogleProfileDialog(profile)
+                }
             }
         }
     }
@@ -589,11 +629,9 @@ class MainActivity : ComponentActivity() {
         if (selectedPatientId == 0L) {
             Toast.makeText(
                 this,
-                "Sila tambah dan pilih profil pesakit dahulu.",
+                "Profil pesakit belum tersedia. Sila buka semula aplikasi selepas log masuk.",
                 Toast.LENGTH_LONG
             ).show()
-
-            showPatients()
             return false
         }
         return true
@@ -1088,7 +1126,11 @@ class MainActivity : ComponentActivity() {
                         } else {
                             lifecycleScope.launch {
                                 val uid = firebaseAuth?.currentUser?.uid
-                                val ownerAccepted = uid?.let { bindLocalOwner(it) } ?: false
+                                val ownerAccepted = uid?.let {
+                                    val accepted = bindLocalOwner(it)
+                                    if (accepted) ensureSingleGoogleProfile(it)
+                                    accepted
+                                } ?: false
                                 runOnUiThread {
                                     if (ownerAccepted) {
                                         val message = if (isNewUser) tr("Akaun berjaya didaftarkan.", "Account created successfully.") else tr("Log masuk berjaya.", "Signed in successfully.")
