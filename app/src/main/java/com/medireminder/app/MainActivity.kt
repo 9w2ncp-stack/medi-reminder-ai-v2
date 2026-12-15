@@ -376,6 +376,26 @@ class MainActivity : ComponentActivity() {
         return true
     }
 
+    private fun currentLanguage(): String =
+        getSharedPreferences("medi_reminder", MODE_PRIVATE).getString("app_language", "ms") ?: "ms"
+
+    private fun tr(ms: String, en: String): String = if (currentLanguage() == "en") en else ms
+
+    private fun showSettings() {
+        base(tr("Tetapan", "Settings"))
+        label(tr("BAHASA APLIKASI", "APP LANGUAGE"))
+        card(tr("Pilih bahasa yang hendak digunakan dalam aplikasi.", "Choose the language to use in the app."))
+        button(tr("Bahasa Melayu", "Bahasa Melayu") + if (currentLanguage() == "ms") " ✓" else "") {
+            getSharedPreferences("medi_reminder", MODE_PRIVATE).edit().putString("app_language", "ms").apply()
+            showSettings()
+        }
+        button("English (UK)" + if (currentLanguage() == "en") " ✓" else "") {
+            getSharedPreferences("medi_reminder", MODE_PRIVATE).edit().putString("app_language", "en").apply()
+            showSettings()
+        }
+        button(tr("Kembali", "Back")) { showHome() }
+    }
+
     private fun showHome() {
         base("Pembantu Kesihatan Peribadi")
         val welcome = LinearLayout(this).apply {
@@ -405,15 +425,23 @@ class MainActivity : ComponentActivity() {
             bottomMargin = dp(16)
         })
         renderGoogleAccountSection()
-        label("PENGURUSAN KESIHATAN")
-        menuButton("👤", "Profil Pesakit", "Maklumat dan profil ahli keluarga") { showPatients() }
-        menuButton("💊", "Senarai Ubat", "Ubat, dos pada label dan peringatan") { showMedicines() }
-        menuButton("📅", "Temu Janji", "Jadual klinik dan peringatan lawatan") { showAppointments() }
-        menuButton("🩺", "Rekod Kesihatan", "Gula, tekanan darah, nadi dan bacaan lain") { showRecords() }
-        menuButton("📊", "Laporan Kesihatan", "Ringkasan bacaan, BMI dan sejarah ujian") { showHealthReport() }
-        label("SOKONGAN & BACKUP")
-        menuButton("☁️", "Backup / Pulihkan", "Simpan atau pulihkan salinan rekod") { backupInfo() }
-        menuButton("📝", "Draf Senarai Ubat", "Susun teks ubat secara automatik untuk disemak") { aiMedicationDraft() }
+        menuButton("⚙️", tr("Tetapan", "Settings"), tr("Bahasa aplikasi", "App language")) { showSettings() }
+        val signedInUid = firebaseAuth?.currentUser?.uid
+        val lockedUid = getSharedPreferences("medi_reminder", MODE_PRIVATE).getString("owner_uid_lock", null)
+        val canAccessMain = !signedInUid.isNullOrBlank() && lockedUid == signedInUid
+        if (!canAccessMain) {
+            card(tr("Log masuk dengan Google untuk membuka semua fungsi utama. Tetapan bahasa sentiasa boleh digunakan.", "Sign in with Google to unlock all main features. Language settings are always available."))
+            return
+        }
+        label(tr("PENGURUSAN KESIHATAN", "HEALTH MANAGEMENT"))
+        menuButton("👤", tr("Profil Pesakit", "Patient Profiles"), tr("Maklumat dan profil ahli keluarga", "Family member details and profiles")) { showPatients() }
+        menuButton("💊", tr("Senarai Ubat", "Medicine List"), tr("Ubat, dos pada label dan peringatan", "Medicines, labelled doses and reminders")) { showMedicines() }
+        menuButton("📅", tr("Temu Janji", "Appointments"), tr("Jadual klinik dan peringatan lawatan", "Clinic schedules and visit reminders")) { showAppointments() }
+        menuButton("🩺", tr("Rekod Kesihatan", "Health Records"), tr("Gula, tekanan darah, nadi dan bacaan lain", "Glucose, blood pressure, pulse and other readings")) { showRecords() }
+        menuButton("📊", tr("Laporan Kesihatan", "Health Reports"), tr("Ringkasan bacaan, BMI dan sejarah ujian", "Reading summaries, BMI and test history")) { showHealthReport() }
+        label(tr("SOKONGAN & BACKUP", "SUPPORT & BACKUP"))
+        menuButton("☁️", tr("Backup / Pulihkan", "Backup / Restore"), tr("Simpan atau pulihkan salinan rekod", "Save or restore a copy of your records")) { backupInfo() }
+        menuButton("📝", tr("Draf Senarai Ubat", "Medicine List Draft"), tr("Susun teks ubat secara automatik untuk disemak", "Organise medicine text automatically for review")) { aiMedicationDraft() }
     }
 
 
@@ -427,8 +455,8 @@ class MainActivity : ComponentActivity() {
         }
         val user = auth.currentUser
         if (user == null) {
-            card("Belum log masuk. Log masuk Google diperlukan untuk mengesahkan identiti akaun.")
-            button("Log masuk dengan Google") {
+            card(tr("Belum log masuk. Log masuk Google diperlukan untuk mengesahkan identiti akaun.", "Not signed in. Google sign-in is required to verify your account."))
+            button(tr("Log masuk dengan Google", "Sign in with Google")) {
                 try {
                     startActivityForResult(signInClient.signInIntent, GOOGLE_SIGN_IN_REQUEST)
                 } catch (e: Exception) {
@@ -436,8 +464,8 @@ class MainActivity : ComponentActivity() {
                 }
             }
         } else {
-            card("Log masuk sebagai:\\n${user.displayName ?: "Pengguna Google"}\\n${user.email ?: ""}")
-            button("Log keluar Google") {
+            card(tr("Log masuk sebagai:", "Signed in as:") + "\\n${user.displayName ?: "Pengguna Google"}\\n${user.email ?: ""}")
+            button(tr("Log keluar Google", "Sign out of Google")) {
                 auth.signOut()
                 selectedPatientId = 0L
                 getSharedPreferences("medi_reminder", MODE_PRIVATE).edit().remove("selected_patient_id").apply()
