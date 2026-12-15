@@ -40,6 +40,23 @@ jobs:
       - name: Build APK
         run: gradle :app:assembleDebug
 
+      - name: Verify APK signature
+        run: |
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          SDK="${ANDROID_HOME}/build-tools"
+          APKSIGNER=$(find "$SDK" -name apksigner -type f | sort -V | tail -n 1)
+          if [ -z "$APKSIGNER" ]; then
+            echo "apksigner not found"
+            exit 1
+          fi
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MEDI-REMINDER-AI-V2.0-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+
       - name: Run Room migration instrumentation tests
         uses: reactivecircus/android-emulator-runner@v2
         env:
@@ -70,16 +87,6 @@ jobs:
             app/build/reports/androidTests/connected/debug/
             app/build/outputs/androidTest-results/connected/
 
-      - name: Verify APK signature
-        run: |
-          APK="app/build/outputs/apk/debug/app-debug.apk"
-          SDK="${ANDROID_HOME}/build-tools"
-          APKSIGNER=$(find "$SDK" -name apksigner -type f | sort -V | tail -n 1)
-          if [ -z "$APKSIGNER" ]; then
-            echo "apksigner not found"
-            exit 1
-          fi
-          "$APKSIGNER" verify --verbose --print-certs "$APK"
 
       - name: Preserve Room v1 and v2 schemas in repository
         run: |
@@ -94,11 +101,6 @@ jobs:
             git push origin HEAD:feature/room-v2-migration
           fi
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: MEDI-REMINDER-AI-V2.0-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
 
       - name: Upload Room schema
         uses: actions/upload-artifact@v4
