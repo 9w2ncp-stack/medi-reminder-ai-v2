@@ -2,14 +2,6 @@
 package com.medireminder.app
 
 import android.os.Bundle
-import com.google.firebase.FirebaseApp
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.GoogleAuthProvider
-import com.google.android.gms.auth.api.signin.GoogleSignIn
-import com.google.android.gms.auth.api.signin.GoogleSignInClient
-import com.google.android.gms.auth.api.signin.GoogleSignInOptions
-import com.google.android.gms.common.api.ApiException
-import com.google.android.gms.common.api.Scope
 import android.content.Intent
 import android.app.AlertDialog
 import android.net.Uri
@@ -41,6 +33,11 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.security.SecureRandom
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
+import android.util.Base64
+import java.util.UUID
 
 class MainActivity : ComponentActivity() {
 
@@ -53,10 +50,6 @@ class MainActivity : ComponentActivity() {
     private val CREATE_REPORT_PDF = 8103
     private var pendingReportText: String = ""
     private var pendingBackupPassword: CharArray? = null
-    private var firebaseAuth: FirebaseAuth? = null
-    private var googleSignInClient: GoogleSignInClient? = null
-    private val GOOGLE_SIGN_IN_REQUEST = 8104
-    private var pendingAuthMode: String = "login"
     
 
     private val green = Color.rgb(15, 118, 130)
@@ -85,18 +78,8 @@ class MainActivity : ComponentActivity() {
             "medi-reminder-v2.db"
         ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
 
-        if (FirebaseApp.getApps(this).isNotEmpty()) {
-            firebaseAuth = FirebaseAuth.getInstance()
-            val webClientIdRes = resources.getIdentifier("default_web_client_id", "string", packageName)
-            if (webClientIdRes != 0) {
-                val options = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
-                    .requestIdToken(getString(webClientIdRes))
-                    .requestEmail()
-                    .requestScopes(Scope("https://www.googleapis.com/auth/drive.appdata"))
-                    .build()
-                googleSignInClient = GoogleSignIn.getClient(this, options)
-            }
-        }
+        // MYMEDI uses local offline accounts; Google OAuth is disabled.
+
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -117,13 +100,22 @@ class MainActivity : ComponentActivity() {
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 701)
         }
         lifecycleScope.launch {
-            firebaseAuth?.currentUser?.uid?.let {
-                if (bindLocalOwner(it)) ensureSingleGoogleProfile(it)
-            }
             db.dao().allMedicines().forEach { ReminderScheduler.scheduleMedicine(this@MainActivity, it) }
             db.dao().allAppointments().forEach { ReminderScheduler.scheduleAppointment(this@MainActivity, it) }
+            val prefs = getSharedPreferences("medi_reminder", MODE_PRIVATE)
+            val uid = prefs.getString("offline_active_uid", null)
+            val locked = prefs.getString("owner_uid_lock", null)
+            if (!uid.isNullOrBlank() && uid == locked) {
+                activeAccountUid = uid
+                activeAccountName = prefs.getString("offline_active_name", "Pengguna MYMEDI") ?: "Pengguna MYMEDI"
+                ensureOfflineProfile(uid, activeAccountName)
+            }
             showHome()
         }
+    }
+
+
+    private fun base        }
     }
 
 
@@ -378,6 +370,136 @@ class MainActivity : ComponentActivity() {
         return true
     }
 
+    private var activeAccountUid: String? = null
+    private var activeAccountName: String = ""
+
+    private fun passwordHash(password: CharArray, salt: ByteArray): ByteArray {
+        val spec = PBEKeySpec(password, salt, 120000, 256)
+        return try { SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded }
+        finally { spec.clearPassword() }
+    }
+
+    private fun showCreateOfflineAccount() {
+        base("Cipta Akaun MYMEDI")
+        label("DAFTAR AKAUN LUAR TALIAN")
+        card("Akaun disimpan pada telefon ini. ID pengguna dijana secara automatik. Simpan ID tersebut untuk log masuk semula.")
+        val name = field("Nama penuh")
+        val password = field("Kata laluan (minimum 8 aksara)").apply {
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        val confirm = field("Sahkan kata laluan").apply {
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        button("Cipta Akaun") {
+            val n = name.text.toString().trim()
+            val pass = password.text.toString().toCharArray()
+            if (n.isBlank()) { name.error = "Nama diperlukan"; pass.fill('\u0000'); return@button }
+            if (pass.size < 8) { password.error = "Minimum 8 aksara"; pass.fill('\u0000'); return@button }
+            if (password.text.toString() != confirm.text.toString()) {
+                confirm.error = "Kata laluan tidak sepadan"; pass.fill('\u0000'); return@button
+            }
+            val prefs = getSharedPreferences("medi_reminder", MODE_PRIVATE)
+            if (!prefs.getString("offline_account_id", null).isNullOrBlank()) {
+                Toast.makeText(this, "Akaun MYMEDI sudah wujud pada telefon ini.", Toast.LENGTH_LONG).show()
+                pass.fill('\u0000'); showHome(); return@button
+            }
+            val oldOwner = prefs.getString("owner_uid_lock", null)
+            val uid = oldOwner?.takeIf { it.isNotBlank() } ?: "offline_" + UUID.randomUUID().toString()
+            val id = "MYM-" + (100000..999999).random().toString()
+            val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+            val hash = passwordHash(pass, salt)
+            pass.fill('\u0000')
+            prefs.edit()
+                .putString("offline_account_id", id).putString("offline_account_uid", uid)
+                .putString("offline_account_name", n)
+                .putString("offline_password_salt", Base64.encodeToString(salt, Base64.NO_WRAP))
+                .putString("offline_password_hash", Base64.encodeToString(hash, Base64.NO_WRAP))
+                .putString("owner_uid_lock", uid).putString("offline_active_uid", uid)
+                .putString("offline_active_name", n).apply()
+            activeAccountUid = uid
+            activeAccountName = n
+            lifecycleScope.launch {
+                ensureOfflineProfile(uid, n)
+                runOnUiThread {
+                    AlertDialog.Builder(this@MainActivity).setTitle("Akaun berjaya dicipta")
+                        .setMessage("ID MYMEDI anda: $id\nSimpan ID ini untuk log masuk semula pada telefon ini.")
+                        .setCancelable(false).setPositiveButton("Teruskan") { _, _ -> showHome() }.show()
+                }
+            }
+        }
+        button("Kembali") { showHome() }
+    }
+
+    private fun showOfflineLogin() {
+        base("Log Masuk MYMEDI")
+        label("AKAUN LUAR TALIAN")
+        val id = field("ID pengguna MYMEDI")
+        val password = field("Kata laluan").apply {
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        button("Log Masuk") {
+            val prefs = getSharedPreferences("medi_reminder", MODE_PRIVATE)
+            val savedId = prefs.getString("offline_account_id", null)
+            val uid = prefs.getString("offline_account_uid", null)
+            val saltText = prefs.getString("offline_password_salt", null)
+            val hashText = prefs.getString("offline_password_hash", null)
+            val pass = password.text.toString().toCharArray()
+            var valid = false
+            if (!savedId.isNullOrBlank() && !uid.isNullOrBlank() && !saltText.isNullOrBlank() && !hashText.isNullOrBlank() &&
+                savedId.equals(id.text.toString().trim(), ignoreCase = true)) {
+                val salt = Base64.decode(saltText, Base64.NO_WRAP)
+                valid = java.security.MessageDigest.isEqual(passwordHash(pass, salt), Base64.decode(hashText, Base64.NO_WRAP))
+            }
+            pass.fill('\u0000')
+            if (!valid) {
+                Toast.makeText(this, "ID pengguna atau kata laluan tidak tepat.", Toast.LENGTH_LONG).show()
+                return@button
+            }
+            val locked = prefs.getString("owner_uid_lock", null)
+            if (!locked.isNullOrBlank() && locked != uid) {
+                Toast.makeText(this, "Akaun tidak sepadan dengan pemilik data pada telefon ini.", Toast.LENGTH_LONG).show()
+                return@button
+            }
+            val accountName = prefs.getString("offline_account_name", "Pengguna MYMEDI") ?: "Pengguna MYMEDI"
+            prefs.edit().putString("owner_uid_lock", uid).putString("offline_active_uid", uid)
+                .putString("offline_active_name", accountName).apply()
+            activeAccountUid = uid
+            activeAccountName = accountName
+            lifecycleScope.launch {
+                ensureOfflineProfile(uid, accountName)
+                runOnUiThread { Toast.makeText(this@MainActivity, "Log masuk berjaya.", Toast.LENGTH_SHORT).show(); showHome() }
+            }
+        }
+        button("Kembali") { showHome() }
+    }
+
+    private fun logoutOffline() {
+        getSharedPreferences("medi_reminder", MODE_PRIVATE).edit()
+            .remove("offline_active_uid").remove("offline_active_name").remove("selected_patient_id").apply()
+        activeAccountUid = null
+        activeAccountName = ""
+        selectedPatientId = 0L
+        showHome()
+    }
+
+    private suspend fun ensureOfflineProfile(uid: String, name: String): Patient? {
+        val prefs = getSharedPreferences("medi_reminder", MODE_PRIVATE)
+        val key = "offline_profile_patient_id_$uid"
+        val patients = db.dao().patients(uid).first()
+        val savedId = prefs.getLong(key, 0L)
+        val profile = patients.firstOrNull { it.id == savedId && !it.archived }
+            ?: patients.firstOrNull { !it.archived }
+            ?: run {
+                val id = db.dao().addPatient(Patient(name = name.ifBlank { "Profil Saya" }, ownerUid = uid))
+                db.dao().patients(uid).first().firstOrNull { it.id == id && !it.archived }
+            }
+        if (profile != null) {
+            selectedPatientId = profile.id
+            prefs.edit().putLong(key, profile.id).putLong("selected_patient_id", profile.id).apply()
+        }
+        return profile
+    }
+
     private fun currentLanguage(): String =
         getSharedPreferences("medi_reminder", MODE_PRIVATE).getString("app_language", "ms") ?: "ms"
 
@@ -426,9 +548,9 @@ class MainActivity : ComponentActivity() {
         body.addView(welcome, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = dp(16)
         })
-        renderGoogleAccountSection()
+        renderOfflineAccountSection()
         menuButton("⚙️", tr("Tetapan", "Settings"), tr("Bahasa aplikasi", "App language")) { showSettings() }
-        val signedInUid = firebaseAuth?.currentUser?.uid
+        val signedInUid = activeAccountUid
         val lockedUid = getSharedPreferences("medi_reminder", MODE_PRIVATE).getString("owner_uid_lock", null)
         val canAccessMain = !signedInUid.isNullOrBlank() && lockedUid == signedInUid
         if (!canAccessMain) {
@@ -447,60 +569,22 @@ class MainActivity : ComponentActivity() {
     }
 
 
-    private fun renderGoogleAccountSection() {
-        label(tr("AKAUN GOOGLE", "GOOGLE ACCOUNT"))
-        val auth = firebaseAuth
-        val signInClient = googleSignInClient
-        if (auth == null || signInClient == null) {
-            card(tr("Sambungan Firebase belum dikonfigurasi. Semak google-services.json dan tetapan OAuth.", "Firebase is not configured. Check google-services.json and OAuth settings."))
-            return
-        }
-        val user = auth.currentUser
-        if (user == null) {
-            card(tr("Pilih sama ada anda pengguna baharu atau sudah mempunyai akaun MEDI-REMINDER.", "Choose whether you are a new user or already have a MEDI-REMINDER account."))
-            button(tr("Create Account · Daftar akaun", "Create Account")) {
-                pendingAuthMode = "create"
-                startGoogleAccountPicker(signInClient)
-            }
-            button(tr("Log In · Saya sudah ada akaun", "Log In")) {
-                pendingAuthMode = "login"
-                startGoogleAccountPicker(signInClient)
-            }
+    private fun renderOfflineAccountSection() {
+        label("AKAUN MYMEDI")
+        val uid = activeAccountUid
+        val prefs = getSharedPreferences("medi_reminder", MODE_PRIVATE)
+        if (uid.isNullOrBlank()) {
+            card("Cipta ID MYMEDI untuk menyimpan profil dan rekod pada telefon ini. Tidak perlu akaun Google atau internet.")
+            button("Create Account · Daftar akaun") { showCreateOfflineAccount() }
+            button("Log In · Saya sudah ada akaun") { showOfflineLogin() }
         } else {
-            card(tr("Log masuk sebagai:", "Signed in as:") + "\n${user.displayName ?: "Pengguna Google"}\n${user.email ?: ""}")
-            button(tr("Log keluar Google", "Sign out of Google")) {
-                auth.signOut()
-                selectedPatientId = 0L
-                getSharedPreferences("medi_reminder", MODE_PRIVATE).edit().remove("selected_patient_id").apply()
-                signInClient.signOut().addOnCompleteListener { showHome() }
-            }
+            val id = prefs.getString("offline_account_id", "") ?: ""
+            card("Log masuk sebagai:\n$activeAccountName\nID: $id\nMod luar talian")
+            button("Log Keluar") { logoutOffline() }
         }
     }
 
-    private suspend fun ensureSingleGoogleProfile(uid: String): Patient? {
-        val prefs = getSharedPreferences("medi_reminder", MODE_PRIVATE)
-        val profileKey = "google_profile_patient_id_$uid"
-        val patients = db.dao().patients(uid).first()
-        val savedId = prefs.getLong(profileKey, 0L)
-        val profile = patients.firstOrNull { it.id == savedId && !it.archived }
-            ?: patients.firstOrNull { !it.archived }
-            ?: run {
-                val user = firebaseAuth?.currentUser
-                val defaultName = user?.displayName?.takeIf { it.isNotBlank() }
-                    ?: user?.email?.substringBefore("@")?.takeIf { it.isNotBlank() }
-                    ?: "Profil Saya"
-                val newId = db.dao().addPatient(Patient(name = defaultName, ownerUid = uid))
-                db.dao().patients(uid).first().firstOrNull { it.id == newId && !it.archived }
-            }
-        if (profile != null) {
-            selectedPatientId = profile.id
-            prefs.edit()
-                .putLong(profileKey, profile.id)
-                .putLong("selected_patient_id", profile.id)
-                .apply()
-        }
-        return profile
-    }
+    private suspend fun ensureSingleGoogleProfile(uid: String): Patient? = ensureOfflineProfile(uid, activeAccountName)
 
     private fun renderSingleProfileSection(uid: String) {
         lifecycleScope.launch {
@@ -516,25 +600,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun startGoogleAccountPicker(client: GoogleSignInClient) {
-        try {
-            startActivityForResult(client.signInIntent, GOOGLE_SIGN_IN_REQUEST)
-        } catch (e: Exception) {
-            Toast.makeText(this, tr("Tidak dapat membuka Google: ", "Unable to open Google: ") + (e.localizedMessage ?: ""), Toast.LENGTH_LONG).show()
-        }
-    }
-
     private fun showPatients() {
-        val user = firebaseAuth?.currentUser
-        val uid = user?.uid
+        val uid = activeAccountUid
         if (uid.isNullOrBlank()) {
-            Toast.makeText(this, "Sila log masuk dengan Google dahulu.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Sila log masuk ke MYMEDI dahulu.", Toast.LENGTH_LONG).show()
             showHome()
             return
         }
         val lockedUid = getSharedPreferences("medi_reminder", MODE_PRIVATE).getString("owner_uid_lock", null)
         if (lockedUid != uid) {
-            Toast.makeText(this, "Data peranti ini telah dipautkan kepada akaun Google lain. Log masuk dengan akaun pemilik asal.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Data peranti ini dipautkan kepada akaun lain.", Toast.LENGTH_LONG).show()
             showHome()
             return
         }
@@ -542,7 +617,7 @@ class MainActivity : ComponentActivity() {
         base("Profil Akaun")
         lifecycleScope.launch {
             val prefs = getSharedPreferences("medi_reminder", MODE_PRIVATE)
-            val profileKey = "google_profile_patient_id_$uid"
+            val profileKey = "offline_profile_patient_id_$uid"
             var profileId = prefs.getLong(profileKey, 0L)
             var profile = db.dao().patients(uid).first().firstOrNull { it.id == profileId }
             if (profile == null) {
@@ -551,9 +626,7 @@ class MainActivity : ComponentActivity() {
                     profile = existing
                     profileId = existing.id
                 } else {
-                    val defaultName = user.displayName?.takeIf { it.isNotBlank() }
-                        ?: user.email?.substringBefore("@")?.takeIf { it.isNotBlank() }
-                        ?: "Profil Saya"
+                    val defaultName = activeAccountName.ifBlank { "Profil Saya" }
                     profileId = db.dao().addPatient(Patient(name = defaultName, ownerUid = uid))
                     profile = db.dao().allPatients().firstOrNull { it.id == profileId }
                 }
@@ -561,7 +634,7 @@ class MainActivity : ComponentActivity() {
             }
             runOnUiThread {
                 profile?.let { item ->
-                    card("AKAUN GOOGLE\n${user.displayName ?: "Pengguna Google"}\n${user.email ?: ""}")
+                    card("AKAUN MYMEDI\n$activeAccountName\nID: ${getSharedPreferences("medi_reminder", MODE_PRIVATE).getString("offline_account_id", "")}")
                     label("PROFIL ANDA")
                     card("${item.name}\n${item.phone.ifBlank { "Telefon belum diisi" }}\n${item.clinic.ifBlank { "Klinik belum diisi" }}\n${item.notes}")
                     button("Edit maklumat profil") { editGoogleProfileDialog(item) }
@@ -619,10 +692,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun requirePatient(): Boolean {
-        val uid = firebaseAuth?.currentUser?.uid
+        val uid = activeAccountUid
         val lockedUid = getSharedPreferences("medi_reminder", MODE_PRIVATE).getString("owner_uid_lock", null)
         if (uid.isNullOrBlank() || lockedUid != uid) {
-            Toast.makeText(this, "Sila log masuk menggunakan akaun Google pemilik data.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Sila log masuk ke akaun MYMEDI pemilik data.", Toast.LENGTH_LONG).show()
             showHome()
             return false
         }
@@ -921,7 +994,7 @@ class MainActivity : ComponentActivity() {
 
     private fun showHealthReport() {
         if (!requirePatient()) return
-        val uid = firebaseAuth?.currentUser?.uid ?: return
+        val uid = activeAccountUid ?: return
         lifecycleScope.launch {
             val patients = db.dao().patients(uid).first()
             val patient = patients.firstOrNull { it.id == selectedPatientId }
@@ -1106,67 +1179,7 @@ class MainActivity : ComponentActivity() {
     @Deprecated("Use of Activity Result API can be added in a later UI refactor")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == GOOGLE_SIGN_IN_REQUEST) {
-            try {
-                val account = GoogleSignIn.getSignedInAccountFromIntent(data).getResult(ApiException::class.java)
-                val idToken = account.idToken ?: error("Token Google tidak diterima. Semak OAuth Web Client ID.")
-                val credential = GoogleAuthProvider.getCredential(idToken, null)
-                val auth = firebaseAuth ?: error("Firebase Authentication belum dikonfigurasi.")
-                auth.signInWithCredential(credential).addOnCompleteListener(this) { task ->
-                    if (task.isSuccessful) {
-                        val isNewUser = task.result?.additionalUserInfo?.isNewUser == true
-                        val modeMismatch = (pendingAuthMode == "login" && isNewUser) || (pendingAuthMode == "create" && !isNewUser)
-                        if (modeMismatch) {
-                            auth.signOut()
-                            googleSignInClient?.signOut()?.addOnCompleteListener {
-                                val message = if (pendingAuthMode == "login") tr("Akaun ini belum didaftarkan. Pilih Create Account untuk mendaftar.", "This Google account is not registered. Choose Create Account to register.") else tr("Akaun ini sudah wujud. Pilih Log In untuk masuk.", "This account already exists. Choose Log In to continue.")
-                                Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
-                                showHome()
-                            }
-                        } else {
-                            lifecycleScope.launch {
-                                val uid = firebaseAuth?.currentUser?.uid
-                                val ownerAccepted = uid?.let {
-                                    val accepted = bindLocalOwner(it)
-                                    if (accepted) ensureSingleGoogleProfile(it)
-                                    accepted
-                                } ?: false
-                                runOnUiThread {
-                                    if (ownerAccepted) {
-                                        val message = if (isNewUser) tr("Akaun berjaya didaftarkan.", "Account created successfully.") else tr("Log masuk berjaya.", "Signed in successfully.")
-                                        Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
-                                    } else {
-                                        firebaseAuth?.signOut()
-                                        googleSignInClient?.signOut()
-                                        Toast.makeText(this@MainActivity, tr("Peranti ini dipautkan kepada akaun lain. Gunakan akaun pemilik asal.", "This device is linked to another account. Use the original owner account."), Toast.LENGTH_LONG).show()
-                                    }
-                                    showHome()
-                                }
-                            }
-                        }
-                    } else {
-                        val message = task.exception?.localizedMessage ?: tr("Sila cuba lagi.", "Please try again.")
-                        Toast.makeText(this, tr("Pengesahan gagal: ", "Authentication failed: ") + message, Toast.LENGTH_LONG).show()
-                        showHome()
-                    }
-                }
-            } catch (e: ApiException) {
-                val status = e.statusCode
-                val detail = when (status) {
-                    10 -> "DEVELOPER_ERROR (10): SHA-1 / OAuth Client ID tidak sepadan."
-                    12500 -> "SIGN_IN_FAILED (12500): Semak konfigurasi OAuth dan SHA-1 Firebase."
-                    12501 -> "Sign-in dibatalkan."
-                    7 -> "Rangkaian tidak tersedia."
-                    else -> "Kod Google Sign-In: $status"
-                }
-                Toast.makeText(this, "Google Sign-In gagal: $detail", Toast.LENGTH_LONG).show()
-                showHome()
-            } catch (e: Exception) {
-                Toast.makeText(this, "Google Sign-In gagal: ${e.localizedMessage ?: "Ralat tidak diketahui."}", Toast.LENGTH_LONG).show()
-                showHome()
-            }
-            return
-        }
+        // Google authentication is disabled in offline account mode.
         if (resultCode != RESULT_OK) return
         val uri: Uri? = data?.data
         val safeUri = uri ?: return
