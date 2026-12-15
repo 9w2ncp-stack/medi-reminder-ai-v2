@@ -76,6 +76,6 @@ object GoogleDriveAppDataStore {
         connection.disconnect()
         if (code !in 200..299) error("Google Drive tidak dapat menyemak backup (${code}).")
         val files = JSONObject(body).optJSONArray("files") ?: return null
-        if (files.length() == 0) null else files.getJSONObject(0).optString("id").takeIf { it.isNotBlank() }
+        return if (files.length() == 0) null else files.getJSONObject(0).optString("id").takeIf { it.isNotBlank() }
     }
 }
