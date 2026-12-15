@@ -5,8 +5,10 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface AppDao {
-    @Query("SELECT * FROM patients WHERE archived = 0 ORDER BY name")
-    fun patients(): Flow<List<Patient>>
+    @Query("SELECT * FROM patients WHERE ownerUid = :ownerUid AND archived = 0 ORDER BY name")
+    fun patients(ownerUid: String): Flow<List<Patient>>
+    @Query("UPDATE patients SET ownerUid = :ownerUid WHERE ownerUid = ''")
+    suspend fun claimUnownedPatients(ownerUid: String): Int
     @Query("SELECT * FROM medicines WHERE patientId=:patientId AND active = 1 ORDER BY name")
     fun medicines(patientId: Long): Flow<List<Medicine>>
     @Query("SELECT * FROM appointments WHERE patientId=:patientId ORDER BY date,time")
