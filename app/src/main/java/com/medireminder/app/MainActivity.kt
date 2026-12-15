@@ -463,7 +463,7 @@ class MainActivity : ComponentActivity() {
             activeAccountUid = uid
             activeAccountName = accountName
             lifecycleScope.launch {
-                ensureOfflineProfile(uid, accountName)
+                ensureOfflineProfile(uid ?: "", accountName)
                 runOnUiThread { Toast.makeText(this@MainActivity, "Log masuk berjaya.", Toast.LENGTH_SHORT).show(); showHome() }
             }
         }
@@ -591,7 +591,7 @@ class MainActivity : ComponentActivity() {
                 label(tr("PROFIL PESAKIT", "PATIENT PROFILE"))
                 card("${profile.name}\n${profile.phone.ifBlank { "Telefon belum diisi" }}\n${profile.clinic.ifBlank { "Klinik belum diisi" }}")
                 button(tr("Edit maklumat profil", "Edit profile details")) {
-                    editAccountProfileDialog(profile)
+                    editPatientDialog(profile)
                 }
             }
         }
