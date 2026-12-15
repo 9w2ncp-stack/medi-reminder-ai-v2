@@ -2,6 +2,13 @@
 package com.medireminder.app
 
 import android.os.Bundle
+import com.google.firebase.FirebaseApp
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.GoogleAuthProvider
+import com.google.android.gms.auth.api.signin.GoogleSignIn
+import com.google.android.gms.auth.api.signin.GoogleSignInClient
+import com.google.android.gms.auth.api.signin.GoogleSignInOptions
+import com.google.android.gms.common.api.ApiException
 import android.content.Intent
 import android.app.AlertDialog
 import android.net.Uri
@@ -43,6 +50,9 @@ class MainActivity : ComponentActivity() {
     private val CREATE_REPORT_PDF = 8103
     private var pendingReportText: String = ""
     private var pendingBackupPassword: CharArray? = null
+    private var firebaseAuth: FirebaseAuth? = null
+    private var googleSignInClient: GoogleSignInClient? = null
+    private val GOOGLE_SIGN_IN_REQUEST = 8104
     
 
     private val green = Color.rgb(15, 118, 130)
@@ -70,6 +80,18 @@ class MainActivity : ComponentActivity() {
             AppDatabase::class.java,
             "medi-reminder-v2.db"
         ).addMigrations(MIGRATION_1_2).build()
+
+        if (FirebaseApp.getApps(this).isNotEmpty()) {
+            firebaseAuth = FirebaseAuth.getInstance()
+            val webClientIdRes = resources.getIdentifier("default_web_client_id", "string", packageName)
+            if (webClientIdRes != 0) {
+                val options = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+                    .requestIdToken(getString(webClientIdRes))
+                    .requestEmail()
+                    .build()
+                googleSignInClient = GoogleSignIn.getClient(this, options)
+            }
+        }
 
         selectedPatientId = getSharedPreferences("medi_reminder", MODE_PRIVATE).getLong("selected_patient_id", 0L)
         if (android.os.Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -351,6 +373,7 @@ class MainActivity : ComponentActivity() {
         body.addView(welcome, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = dp(16)
         })
+        renderGoogleAccountSection()
         label("PENGURUSAN KESIHATAN")
         menuButton("👤", "Profil Pesakit", "Maklumat dan profil ahli keluarga") { showPatients() }
         menuButton("💊", "Senarai Ubat", "Ubat, dos pada label dan peringatan") { showMedicines() }
@@ -360,6 +383,34 @@ class MainActivity : ComponentActivity() {
         label("SOKONGAN & BACKUP")
         menuButton("☁️", "Backup / Pulihkan", "Simpan atau pulihkan salinan rekod") { backupInfo() }
         menuButton("📝", "Draf Senarai Ubat", "Susun teks ubat secara automatik untuk disemak") { aiMedicationDraft() }
+    }
+
+
+    private fun renderGoogleAccountSection() {
+        label("AKAUN GOOGLE")
+        val auth = firebaseAuth
+        val signInClient = googleSignInClient
+        if (auth == null || signInClient == null) {
+            card("Sambungan Firebase belum dikonfigurasi. Daftarkan aplikasi Android com.medireminder.app dalam Firebase, muat turun google-services.json dan letakkan fail itu di folder app/ dalam repositori.")
+            return
+        }
+        val user = auth.currentUser
+        if (user == null) {
+            card("Belum log masuk. Log masuk Google diperlukan untuk mengesahkan identiti akaun.")
+            button("Log masuk dengan Google") {
+                try {
+                    startActivityForResult(signInClient.signInIntent, GOOGLE_SIGN_IN_REQUEST)
+                } catch (e: Exception) {
+                    Toast.makeText(this, "Tidak dapat membuka log masuk Google: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        } else {
+            card("Log masuk sebagai:\\n${user.displayName ?: "Pengguna Google"}\\n${user.email ?: ""}")
+            button("Log keluar Google") {
+                auth.signOut()
+                signInClient.signOut().addOnCompleteListener { showHome() }
+            }
+        }
     }
 
     private fun showPatients() {
@@ -932,10 +983,31 @@ class MainActivity : ComponentActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (resultCode != RESULT_OK) return
-        val uri: Uri = data?.data ?: return
+        val uri: Uri? = data?.data
+        if (requestCode == GOOGLE_SIGN_IN_REQUEST) {
+            try {
+                val account = GoogleSignIn.getSignedInAccountFromIntent(data).getResult(ApiException::class.java)
+                val idToken = account.idToken ?: error("Token Google tidak diterima. Semak OAuth Web Client ID.")
+                val credential = GoogleAuthProvider.getCredential(idToken, null)
+                val auth = firebaseAuth ?: error("Firebase Authentication belum dikonfigurasi.")
+                auth.signInWithCredential(credential).addOnCompleteListener(this) { task ->
+                    if (task.isSuccessful) {
+                        Toast.makeText(this, "Log masuk Google berjaya.", Toast.LENGTH_LONG).show()
+                    } else {
+                        Toast.makeText(this, "Log masuk gagal: ${task.exception?.localizedMessage ?: "Ralat tidak diketahui"}", Toast.LENGTH_LONG).show()
+                    }
+                    showHome()
+                }
+            } catch (e: Exception) {
+                Toast.makeText(this, "Log masuk Google gagal: ${e.localizedMessage ?: "Sila cuba lagi."}", Toast.LENGTH_LONG).show()
+                showHome()
+            }
+            return
+        }
+        val safeUri = uri ?: return
         if (requestCode == CREATE_REPORT_PDF) {
             try {
-                saveReportPdf(uri, pendingReportText)
+                saveReportPdf(safeUri, pendingReportText)
                 Toast.makeText(this, "Laporan PDF berjaya disimpan.", Toast.LENGTH_LONG).show()
             } catch (e: Exception) {
                 Toast.makeText(this, "Gagal menyimpan PDF: ${e.message}", Toast.LENGTH_LONG).show()
@@ -947,7 +1019,7 @@ class MainActivity : ComponentActivity() {
                 if (requestCode == CREATE_BACKUP) {
                     val password = pendingBackupPassword ?: error("Kata laluan backup tiada.")
                     try {
-                        BackupRestore.export(this@MainActivity, uri, db, password)
+                        BackupRestore.export(this@MainActivity, safeUri, db, password)
                     } finally {
                         password.fill(0.toChar())
                         pendingBackupPassword = null
@@ -956,7 +1028,7 @@ class MainActivity : ComponentActivity() {
                 } else if (requestCode == RESTORE_BACKUP) {
                     val password = pendingBackupPassword ?: error("Kata laluan backup tiada.")
                     try {
-                        BackupRestore.restore(this@MainActivity, uri, db, password)
+                        BackupRestore.restore(this@MainActivity, safeUri, db, password)
                     } finally {
                         password.fill(0.toChar())
                         pendingBackupPassword = null
