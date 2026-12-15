@@ -14,13 +14,21 @@
       },
       "oauth_client": [
         {
+          "client_id": "255163967418-8d4ek2v6dc4fectnb55lnmiue1udb67f.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.medireminder.app",
+            "certificate_hash": "4c9d0ca8165948f6b3b37a24f87ba18b341b110d"
+          }
+        },
+        {
           "client_id": "255163967418-o9amdth9k2ohdh6bhtvennqv76uvg27o.apps.googleusercontent.com",
           "client_type": 3
         }
       ],
       "api_key": [
         {
-          "current_key": "AIzaSyD87yWb1vP5gDWWIzdXthH0tJa1DZKe9os"
+          "current_key": "AIzaSyD87yWb1vP5gDWWIzdXth0HtJa1DZKe9os"
         }
       ],
       "services": {
