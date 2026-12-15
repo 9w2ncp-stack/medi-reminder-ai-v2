@@ -32,6 +32,7 @@ import android.widget.LinearLayout.LayoutParams
 import android.view.Gravity
 import android.widget.*
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.lifecycle.lifecycleScope
 import androidx.room.Room
 import com.medireminder.app.data.*
@@ -45,6 +46,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var db: AppDatabase
     private lateinit var body: LinearLayout
     private var selectedPatientId: Long = 0
+    private var currentPageTitle: String = "Utama"
     private val CREATE_BACKUP = 8101
     private val RESTORE_BACKUP = 8102
     private val CREATE_REPORT_PDF = 8103
@@ -93,6 +95,20 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                when (currentPageTitle) {
+                    "Profil Pesakit" -> showHome()
+                    "Senarai Ubat", "Temu Janji", "Rekod Kesihatan", "Laporan Kesihatan", "Backup & Pulihkan Data", "Draf Senarai Ubat" -> showHome()
+                    "Butiran Profil Pesakit" -> showPatients()
+                    else -> {
+                        isEnabled = false
+                        onBackPressedDispatcher.onBackPressed()
+                        isEnabled = true
+                    }
+                }
+            }
+        })
         selectedPatientId = getSharedPreferences("medi_reminder", MODE_PRIVATE).getLong("selected_patient_id", 0L)
         if (android.os.Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 701)
@@ -107,6 +123,7 @@ class MainActivity : ComponentActivity() {
 
 
     private fun base(titleText: String) {
+        currentPageTitle = titleText
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
@@ -500,7 +517,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun showPatientMenu(patient: Patient) {
-        base("Profil Pesakit")
+        base("Butiran Profil Pesakit")
 
         card(
             "${patient.name}\n" +
