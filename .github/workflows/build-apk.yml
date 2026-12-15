@@ -45,14 +45,30 @@ jobs:
         env:
           ANDROID_I_WANT_MY_TCG: "yes"
         with:
-          api-level: 35
+          api-level: 34
           target: google_apis
           arch: x86_64
           profile: pixel_2
-          emulator-boot-timeout: 1200
-          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -memory 2048 -cores 2
           disable-animations: true
-          script: gradle :app:connectedDebugAndroidTest
+          script: |
+            mkdir -p app/build/diagnostics
+            adb logcat -c
+            gradle :app:connectedDebugAndroidTest
+            TEST_STATUS=$?
+            adb logcat -d -t 3000 > app/build/diagnostics/emulator-logcat.txt || true
+            exit "$TEST_STATUS"
+
+      - name: Upload Android test diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-test-diagnostics
+          path: |
+            app/build/diagnostics/
+            app/build/reports/androidTests/connected/debug/
+            app/build/outputs/androidTest-results/connected/
 
       - name: Verify APK signature
         run: |
@@ -89,13 +105,3 @@ jobs:
         with:
           name: room-schema-baseline-v1
           path: app/schemas
-
-# Trigger Room v2 migration build
-
-# Validate Room v2 build after compile fixes
-
-# Rebuild after latest migration corrections
-
-# Validate schema persistence workflow and archive UI labels
-
-# Run migration regression tests
