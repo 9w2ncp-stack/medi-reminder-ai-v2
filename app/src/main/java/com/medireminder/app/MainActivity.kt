@@ -903,7 +903,7 @@ class MainActivity : ComponentActivity() {
         card("Backup mengandungi profil, ubat, jadual, temu janji, rekod kesihatan, stok, log pengambilan, kebenaran penjaga dan audit. Fail baharu disulitkan dengan kata laluan. Pemulihan menggabungkan rekod dan tidak memadam data sedia ada.")
         button("Eksport / Simpan Backup Tersulit") {
             requestBackupPassword("Tetapkan kata laluan backup") { password ->
-                pendingBackupPassword?.fill('\\u0000')
+                pendingBackupPassword?.fill(0.toChar())
                 pendingBackupPassword = password
                 val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
@@ -915,7 +915,7 @@ class MainActivity : ComponentActivity() {
         }
         button("Pulihkan daripada Backup") {
             requestBackupPassword("Masukkan kata laluan backup") { password ->
-                pendingBackupPassword?.fill('\\u0000')
+                pendingBackupPassword?.fill(0.toChar())
                 pendingBackupPassword = password
                 val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
@@ -949,7 +949,7 @@ class MainActivity : ComponentActivity() {
                     try {
                         BackupRestore.export(this@MainActivity, uri, db, password)
                     } finally {
-                        password.fill('\\u0000')
+                        password.fill(0.toChar())
                         pendingBackupPassword = null
                     }
                     runOnUiThread { Toast.makeText(this@MainActivity, "Backup tersulit berjaya disimpan.", Toast.LENGTH_LONG).show() }
@@ -958,7 +958,7 @@ class MainActivity : ComponentActivity() {
                     try {
                         BackupRestore.restore(this@MainActivity, uri, db, password)
                     } finally {
-                        password.fill('\\u0000')
+                        password.fill(0.toChar())
                         pendingBackupPassword = null
                     }
                     db.dao().allMedicines().forEach { ReminderScheduler.scheduleMedicine(this@MainActivity, it) }
