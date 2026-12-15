@@ -121,6 +121,42 @@ class MainActivity : ComponentActivity() {
             setTextColor(Color.rgb(220, 246, 247))
             setPadding(0, dp(5), 0, 0)
         })
+
+        val activeProfileLabel = TextView(this).apply {
+            text = "👤  Profil aktif: Memuatkan..."
+            textSize = 14f
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = GradientDrawable().apply {
+                setColor(Color.argb(55, 255, 255, 255))
+                cornerRadius = dp(12).toFloat()
+                setStroke(dp(1), Color.argb(100, 255, 255, 255))
+            }
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { showPatients() }
+        }
+        header.addView(activeProfileLabel, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(12)
+        })
+
+        lifecycleScope.launch {
+            val activePatient = if (selectedPatientId > 0L) {
+                db.dao().allPatients().firstOrNull { it.id == selectedPatientId && !it.archived }
+            } else null
+
+            runOnUiThread {
+                if (activePatient != null) {
+                    activeProfileLabel.text = "👤  PROFIL AKTIF: ${activePatient.name}"
+                } else {
+                    selectedPatientId = 0L
+                    getSharedPreferences("medi_reminder", MODE_PRIVATE)
+                        .edit().remove("selected_patient_id").apply()
+                    activeProfileLabel.text = "👤  PROFIL AKTIF: BELUM DIPILIH  ·  Tekan untuk pilih"
+                }
+            }
+        }
         val scroll = ScrollView(this).apply {
             isFillViewport = true
             clipToPadding = false
