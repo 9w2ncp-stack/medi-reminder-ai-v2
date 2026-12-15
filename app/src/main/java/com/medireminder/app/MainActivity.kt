@@ -9,8 +9,7 @@ import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInClient
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.android.gms.common.api.ApiException
-import com.google.android.gms.common.Scopes
-import com.google.android.gms.auth.api.signin.Scope
+import com.google.android.gms.common.api.Scope
 import android.content.Intent
 import android.app.AlertDialog
 import android.net.Uri
