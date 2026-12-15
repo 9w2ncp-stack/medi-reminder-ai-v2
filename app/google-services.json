@@ -24,6 +24,14 @@
         {
           "client_id": "255163967418-o9amdth9k2ohdh6bhtvennqv76uvg27o.apps.googleusercontent.com",
           "client_type": 3
+        },
+        {
+          "client_id": "255163967418-ch933ne851r75te8865ncev4p59h3u6u.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.medireminder.app",
+            "certificate_hash": "757442d902feab76fa4aa8efc3b05050743a4f54"
+          }
         }
       ],
       "api_key": [
