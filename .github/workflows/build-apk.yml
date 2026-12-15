@@ -90,7 +90,7 @@ jobs:
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -memory 4096 -cores 2
           disable-animations: true
           script: |
-            bash -c 'mkdir -p app/build/diagnostics; adb logcat -c || true; set +e; gradle :app:connectedDebugAndroidTest; test_status=$?; adb logcat -d -t 3000 > app/build/diagnostics/emulator-logcat.txt || true; exit "$test_status"'
+            bash -c 'mkdir -p app/build/diagnostics; adb logcat -c || true; adb shell settings put global package_verifier_enable 0 || true; adb shell settings put global verifier_verify_adb_installs 0 || true; adb shell settings put global package_verifier_user_consent -1 || true; set +e; gradle :app:connectedDebugAndroidTest; test_status=$?; adb logcat -d -t 3000 > app/build/diagnostics/emulator-logcat.txt || true; exit "$test_status"'
 
       - name: Upload Android test diagnostics
         if: always()
