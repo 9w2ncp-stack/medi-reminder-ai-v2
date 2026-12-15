@@ -19,6 +19,22 @@ class RoomMigrationTest {
     )
 
     @Test
+    fun migration2To3AddsOwnerUidWithoutChangingExistingPatientRows() {
+        helper.createDatabase(TEST_DB, 2).apply {
+            execSQL("INSERT INTO patients (id,name,phone,clinic,notes,archived) VALUES (7,'Legacy Patient','0123','Clinic','Keep me',0)")
+            close()
+        }
+        val db = helper.runMigrationsAndValidate(TEST_DB, 3, true, MIGRATION_2_3)
+        db.query("SELECT id,name,ownerUid FROM patients WHERE id=7").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals(7L, cursor.getLong(0))
+            assertEquals("Legacy Patient", cursor.getString(1))
+            assertEquals("", cursor.getString(2))
+        }
+        db.close()
+    }
+
+    @Test
     fun migration1To2PreservesLegacyDataAndCreatesOnlyValidDailySchedules() {
         helper.createDatabase(TEST_DB, 1).apply {
             execSQL("INSERT INTO patients (id,name,phone,clinic,notes) VALUES (1,'Test Patient','0123','Clinic','')")
