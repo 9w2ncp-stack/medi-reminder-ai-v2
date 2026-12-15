@@ -42,6 +42,7 @@ class MainActivity : ComponentActivity() {
     private val RESTORE_BACKUP = 8102
     private val CREATE_REPORT_PDF = 8103
     private var pendingReportText: String = ""
+    private var pendingBackupPassword: CharArray? = null
     
 
     private val green = Color.rgb(15, 118, 130)
@@ -878,23 +879,51 @@ class MainActivity : ComponentActivity() {
         } finally { document.close() }
     }
 
+    private fun requestBackupPassword(title: String, onAccepted: (CharArray) -> Unit) {
+        val input = EditText(this).apply {
+            hint = "Kata laluan backup (minimum 10 aksara)"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+        }
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage("Gunakan kata laluan yang kuat dan simpan di tempat selamat. Kata laluan ini tidak boleh dipulihkan oleh aplikasi.")
+            .setView(input)
+            .setNegativeButton("Batal", null)
+            .setPositiveButton("Teruskan") { _, _ ->
+                val value = input.text.toString()
+                if (value.length < 10) {
+                    Toast.makeText(this, "Kata laluan mesti sekurang-kurangnya 10 aksara.", Toast.LENGTH_LONG).show()
+                } else onAccepted(value.toCharArray())
+            }.show()
+    }
+
     private fun backupInfo() {
         base("Backup & Pulihkan Data")
-        card("Simpan salinan semua profil pesakit, ubat, temu janji dan rekod kesihatan ke fail JSON. Simpan fail itu di Google Drive atau storan telefon.")
-        button("Eksport / Simpan Backup") {
-            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE)
-                type = "application/json"
-                putExtra(Intent.EXTRA_TITLE, "medi-reminder-backup.json")
+        card("Backup mengandungi profil, ubat, jadual, temu janji, rekod kesihatan, stok, log pengambilan, kebenaran penjaga dan audit. Fail baharu disulitkan dengan kata laluan. Pemulihan menggabungkan rekod dan tidak memadam data sedia ada.")
+        button("Eksport / Simpan Backup Tersulit") {
+            requestBackupPassword("Tetapkan kata laluan backup") { password ->
+                pendingBackupPassword?.fill('\\u0000')
+                pendingBackupPassword = password
+                val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "application/octet-stream"
+                    putExtra(Intent.EXTRA_TITLE, "medi-reminder-backup.mrbak")
+                }
+                startActivityForResult(intent, CREATE_BACKUP)
             }
-            startActivityForResult(intent, CREATE_BACKUP)
         }
         button("Pulihkan daripada Backup") {
-            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE)
-                type = "application/json"
+            requestBackupPassword("Masukkan kata laluan backup") { password ->
+                pendingBackupPassword?.fill('\\u0000')
+                pendingBackupPassword = password
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                startActivityForResult(intent, RESTORE_BACKUP)
             }
-            startActivityForResult(intent, RESTORE_BACKUP)
         }
         button("Kembali") { showHome() }
     }
@@ -916,13 +945,25 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             try {
                 if (requestCode == CREATE_BACKUP) {
-                    BackupRestore.export(this@MainActivity, uri, db)
-                    runOnUiThread { Toast.makeText(this@MainActivity, "Backup berjaya disimpan.", Toast.LENGTH_LONG).show() }
+                    val password = pendingBackupPassword ?: error("Kata laluan backup tiada.")
+                    try {
+                        BackupRestore.export(this@MainActivity, uri, db, password)
+                    } finally {
+                        password.fill('\\u0000')
+                        pendingBackupPassword = null
+                    }
+                    runOnUiThread { Toast.makeText(this@MainActivity, "Backup tersulit berjaya disimpan.", Toast.LENGTH_LONG).show() }
                 } else if (requestCode == RESTORE_BACKUP) {
-                    BackupRestore.restore(this@MainActivity, uri, db)
+                    val password = pendingBackupPassword ?: error("Kata laluan backup tiada.")
+                    try {
+                        BackupRestore.restore(this@MainActivity, uri, db, password)
+                    } finally {
+                        password.fill('\\u0000')
+                        pendingBackupPassword = null
+                    }
                     db.dao().allMedicines().forEach { ReminderScheduler.scheduleMedicine(this@MainActivity, it) }
                     db.dao().allAppointments().forEach { ReminderScheduler.scheduleAppointment(this@MainActivity, it) }
-                    runOnUiThread { Toast.makeText(this@MainActivity, "Data berjaya dipulihkan.", Toast.LENGTH_LONG).show() }
+                    runOnUiThread { Toast.makeText(this@MainActivity, "Data backup berjaya digabungkan. Data sedia ada tidak dipadam.", Toast.LENGTH_LONG).show() }
                 }
             } catch (e: Exception) {
                 runOnUiThread { Toast.makeText(this@MainActivity, "Gagal: ${e.message}", Toast.LENGTH_LONG).show() }
