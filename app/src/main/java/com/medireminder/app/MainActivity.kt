@@ -484,7 +484,58 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun showPatients() {\n        val user = firebaseAuth?.currentUser\n        val uid = user?.uid\n        if (uid.isNullOrBlank()) {\n            Toast.makeText(this, "Sila log masuk dengan Google dahulu.", Toast.LENGTH_LONG).show()\n            showHome()\n            return\n        }\n        val lockedUid = getSharedPreferences("medi_reminder", MODE_PRIVATE).getString("owner_uid_lock", null)\n        if (lockedUid != uid) {\n            Toast.makeText(this, "Data peranti ini telah dipautkan kepada akaun Google lain. Log masuk dengan akaun pemilik asal.", Toast.LENGTH_LONG).show()\n            showHome()\n            return\n        }\n\n        base("Profil Akaun")\n        lifecycleScope.launch {\n            val prefs = getSharedPreferences("medi_reminder", MODE_PRIVATE)\n            val profileKey = "google_profile_patient_id_$uid"\n            var profileId = prefs.getLong(profileKey, 0L)\n            var profile = db.dao().patients(uid).first().firstOrNull { it.id == profileId }\n            if (profile == null) {\n                val existing = db.dao().patients(uid).first().firstOrNull()\n                if (existing != null) {\n                    profile = existing\n                    profileId = existing.id\n                } else {\n                    val defaultName = user.displayName?.takeIf { it.isNotBlank() }\n                        ?: user.email?.substringBefore("@")?.takeIf { it.isNotBlank() }\n                        ?: "Profil Saya"\n                    profileId = db.dao().addPatient(Patient(name = defaultName, ownerUid = uid))\n                    profile = db.dao().allPatients().firstOrNull { it.id == profileId }\n                }\n                prefs.edit().putLong(profileKey, profileId).apply()\n            }\n            runOnUiThread {\n                profile?.let { item ->\n                    card("AKAUN GOOGLE\\n${user.displayName ?: "Pengguna Google"}\\n${user.email ?: ""}")\n                    label("PROFIL ANDA")\n                    card("${item.name}\\n${item.phone.ifBlank { "Telefon belum diisi" }}\\n${item.clinic.ifBlank { "Klinik belum diisi" }}\\n${item.notes}")\n                    button("Edit maklumat profil") { editGoogleProfileDialog(item) }\n                    button("Gunakan profil ini") {\n                        selectedPatientId = item.id\n                        prefs.edit().putLong("selected_patient_id", item.id).apply()\n                        showHome()\n                    }\n                }\n            }\n        }\n        button("Kembali ke Utama") { showHome() }\n    }\n    private fun editGoogleProfileDialog(item: Patient) {
+    private fun showPatients() {
+        val user = firebaseAuth?.currentUser
+        val uid = user?.uid
+        if (uid.isNullOrBlank()) {
+            Toast.makeText(this, "Sila log masuk dengan Google dahulu.", Toast.LENGTH_LONG).show()
+            showHome()
+            return
+        }
+        val lockedUid = getSharedPreferences("medi_reminder", MODE_PRIVATE).getString("owner_uid_lock", null)
+        if (lockedUid != uid) {
+            Toast.makeText(this, "Data peranti ini telah dipautkan kepada akaun Google lain. Log masuk dengan akaun pemilik asal.", Toast.LENGTH_LONG).show()
+            showHome()
+            return
+        }
+
+        base("Profil Akaun")
+        lifecycleScope.launch {
+            val prefs = getSharedPreferences("medi_reminder", MODE_PRIVATE)
+            val profileKey = "google_profile_patient_id_$uid"
+            var profileId = prefs.getLong(profileKey, 0L)
+            var profile = db.dao().patients(uid).first().firstOrNull { it.id == profileId }
+            if (profile == null) {
+                val existing = db.dao().patients(uid).first().firstOrNull()
+                if (existing != null) {
+                    profile = existing
+                    profileId = existing.id
+                } else {
+                    val defaultName = user.displayName?.takeIf { it.isNotBlank() }
+                        ?: user.email?.substringBefore("@")?.takeIf { it.isNotBlank() }
+                        ?: "Profil Saya"
+                    profileId = db.dao().addPatient(Patient(name = defaultName, ownerUid = uid))
+                    profile = db.dao().allPatients().firstOrNull { it.id == profileId }
+                }
+                prefs.edit().putLong(profileKey, profileId).apply()
+            }
+            runOnUiThread {
+                profile?.let { item ->
+                    card("AKAUN GOOGLE\n${user.displayName ?: "Pengguna Google"}\n${user.email ?: ""}")
+                    label("PROFIL ANDA")
+                    card("${item.name}\n${item.phone.ifBlank { "Telefon belum diisi" }}\n${item.clinic.ifBlank { "Klinik belum diisi" }}\n${item.notes}")
+                    button("Edit maklumat profil") { editGoogleProfileDialog(item) }
+                    button("Gunakan profil ini") {
+                        selectedPatientId = item.id
+                        prefs.edit().putLong("selected_patient_id", item.id).apply()
+                        showHome()
+                    }
+                }
+            }
+        }
+        button("Kembali ke Utama") { showHome() }
+    }
+    private fun editGoogleProfileDialog(item: Patient) {
         val fields = listOf("Nombor telefon" to item.phone, "Klinik" to item.clinic, "Catatan" to item.notes)
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 8, 24, 0) }
         val inputs = fields.map { (hint, value) ->
