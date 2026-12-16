@@ -496,6 +496,8 @@ class MainActivity : FragmentActivity() {
 
     private fun showSettings() {
         base(tr("Tetapan", "Settings"))
+        label(tr("MAKLUMAT APLIKASI", "APP INFORMATION"))
+        button(tr("Tentang MYMEDIVIA", "About MYMEDIVIA")) { showAboutApp() }
         label(tr("KESELAMATAN APLIKASI", "APP SECURITY"))
         card(if (securityPrefs.getBoolean("biometric_lock_enabled", false)) "Kunci peranti aktif. Pengesahan diperlukan apabila aplikasi dibuka semula." else "Kunci peranti pilihan. Tiada akaun atau kata laluan MYMEDIVIA diperlukan.")
         configureBiometricLock()
@@ -510,6 +512,35 @@ class MainActivity : FragmentActivity() {
             showSettings()
         }
         button(tr("Kembali", "Back")) { showHome() }
+    }
+
+    private fun showAboutApp() {
+        base(tr("Tentang MYMEDIVIA", "About MYMEDIVIA"))
+        val packageInfo = if (android.os.Build.VERSION.SDK_INT >= 33) {
+            packageManager.getPackageInfo(packageName, android.content.pm.PackageManager.PackageInfoFlags.of(0))
+        } else {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageInfo(packageName, 0)
+        }
+        val versionName = packageInfo.versionName?.takeIf { it.isNotBlank() } ?: "Tidak diketahui"
+        val versionCode = if (android.os.Build.VERSION.SDK_INT >= 28) packageInfo.longVersionCode else {
+            @Suppress("DEPRECATION")
+            packageInfo.versionCode.toLong()
+        }
+        label("MYMEDIVIA")
+        card(tr(
+            "Aplikasi Pengurusan Ubat & Kesihatan. MYMEDIVIA membantu menyimpan profil pesakit, mengurus peringatan ubat dan temu janji serta merekod maklumat kesihatan pada peranti.",
+            "Medicine & Health Management. MYMEDIVIA helps store patient profiles, manage medicine and appointment reminders, and record health information on this device."
+        ))
+        label(tr("VERSI APLIKASI", "APP VERSION"))
+        card("MYMEDIVIA $versionName\nBuild $versionCode\nAndroid")
+        label(tr("PRIVASI & KESELAMATAN", "PRIVACY & SAFETY"))
+        card(tr(
+            "Rekod pesakit disimpan secara setempat pada peranti. Jangan kongsi telefon atau fail backup dengan pihak yang tidak dipercayai. Ciri panduan kesihatan adalah untuk maklumat umum sahaja dan bukan diagnosis atau pengganti nasihat doktor atau ahli farmasi.",
+            "Patient records are stored locally on this device. Do not share the phone or backup files with untrusted parties. Health guidance is for general information only and is not a diagnosis or a substitute for advice from a doctor or pharmacist."
+        ))
+        card("© 2026 MYMEDIVIA")
+        button(tr("Kembali ke Tetapan", "Back to Settings")) { showSettings() }
     }
 
     private fun showFirstRunRegistration() {
