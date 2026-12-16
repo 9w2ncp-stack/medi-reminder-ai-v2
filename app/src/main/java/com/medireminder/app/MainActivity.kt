@@ -109,7 +109,7 @@ class MainActivity : FragmentActivity() {
             applicationContext,
             AppDatabase::class.java,
             "medi-reminder-v2.db"
-        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
+        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
 
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -778,6 +778,11 @@ class MainActivity : FragmentActivity() {
         val phone = field("Nombor telefon (pilihan)")
         val clinic = field("Klinik kesihatan (pilihan)")
         val notes = field("Alamat atau maklumat tambahan (pilihan)")
+        val bloodGroup = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, listOf("Tidak dinyatakan", "A+", "A−", "B+", "B−", "AB+", "AB−", "O+", "O−", "Tidak pasti"))
+        }
+        label("JENIS DARAH (TIDAK WAJIB)")
+        body.addView(bloodGroup, LayoutParams(-1, dp(52)))
         button("Simpan Profil & Mula") {
             val fullName = name.text.toString().trim()
             if (fullName.isBlank()) { name.error = "Nama diperlukan"; return@button }
@@ -791,11 +796,11 @@ class MainActivity : FragmentActivity() {
                 val existing = db.dao().patients(uid).first().firstOrNull { !it.archived }
                 val patientId = if (existing != null) {
                     db.dao().updatePatient(existing.copy(name=fullName, phone=phone.text.toString().trim(),
-                        clinic=clinic.text.toString().trim(), notes=notes.text.toString().trim()))
+                        clinic=clinic.text.toString().trim(), notes=notes.text.toString().trim(), bloodGroup=(bloodGroup.selectedItem as? String ?: "").takeUnless { it == "Tidak dinyatakan" } ?: ""))
                     existing.id
                 } else {
                     db.dao().addPatient(Patient(name=fullName, phone=phone.text.toString().trim(),
-                        clinic=clinic.text.toString().trim(), notes=notes.text.toString().trim(), ownerUid=uid))
+                        clinic=clinic.text.toString().trim(), notes=notes.text.toString().trim(), ownerUid=uid, bloodGroup=(bloodGroup.selectedItem as? String ?: "").takeUnless { it == "Tidak dinyatakan" } ?: ""))
                 }
                 activeAccountUid = uid
                 activeAccountName = fullName
@@ -986,10 +991,11 @@ class MainActivity : FragmentActivity() {
                     val phone = EditText(this@MainActivity).apply { hint = "Nombor telefon (pilihan)"; textSize = 16f }
                     val clinic = EditText(this@MainActivity).apply { hint = "Klinik (pilihan)"; textSize = 16f }
                     val notes = EditText(this@MainActivity).apply { hint = "Alamat / catatan (pilihan)"; textSize = 16f }
+                    val bloodGroup = Spinner(this@MainActivity).apply { adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, listOf("Tidak dinyatakan", "A+", "A−", "B+", "B−", "AB+", "AB−", "O+", "O−", "Tidak pasti")) }
                     val layout = LinearLayout(this@MainActivity).apply {
                         orientation = LinearLayout.VERTICAL
                         setPadding(dp(20), dp(8), dp(20), 0)
-                        listOf(name, phone, clinic, notes).forEach { addView(it, LayoutParams(-1, LayoutParams.WRAP_CONTENT)) }
+                        listOf(name, phone, clinic, notes, bloodGroup).forEach { addView(it, LayoutParams(-1, LayoutParams.WRAP_CONTENT)) }
                     }
                     AlertDialog.Builder(this@MainActivity).setTitle("Tambah profil keluarga").setView(layout)
                         .setNegativeButton("Batal", null)
@@ -999,7 +1005,7 @@ class MainActivity : FragmentActivity() {
                                 Toast.makeText(this@MainActivity, "Nama diperlukan.", Toast.LENGTH_LONG).show()
                             } else lifecycleScope.launch {
                                 db.dao().addPatient(Patient(name=fullName, phone=phone.text.toString().trim(),
-                                    clinic=clinic.text.toString().trim(), notes=notes.text.toString().trim(), ownerUid=uid))
+                                    clinic=clinic.text.toString().trim(), notes=notes.text.toString().trim(), ownerUid=uid, bloodGroup=(bloodGroup.selectedItem as? String ?: "").takeUnless { it == "Tidak dinyatakan" } ?: ""))
                                 runOnUiThread { showPatients() }
                             }
                         }.show()
@@ -1015,6 +1021,7 @@ class MainActivity : FragmentActivity() {
             "${patient.name}\n" +
             "${patient.phone}\n" +
             "${patient.clinic}\n" +
+            (if (patient.bloodGroup.isNotBlank()) "Jenis darah: ${patient.bloodGroup}\n" else "Jenis darah: Belum diisytiharkan\n") +
             patient.notes
         )
 
@@ -1694,7 +1701,7 @@ class MainActivity : FragmentActivity() {
     
 
     private fun editPatientDialog(item: Patient) {
-        val fields = listOf("Nama pesakit" to item.name, "Nombor telefon" to item.phone, "Klinik" to item.clinic, "Catatan" to item.notes)
+        val fields = listOf("Nama pesakit" to item.name, "Nombor telefon" to item.phone, "Klinik" to item.clinic, "Catatan" to item.notes, "Jenis darah (pilihan)" to item.bloodGroup)
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 8, 24, 0) }
         val inputs = fields.map { (hint, value) ->
             EditText(this).apply { this.hint = hint; setText(value); textSize = 16f; layout.addView(this, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 8 }) }
@@ -1703,7 +1710,7 @@ class MainActivity : FragmentActivity() {
             .setNegativeButton("Batal", null).setPositiveButton("Simpan") { _, _ ->
                 val v = inputs.map { it.text.toString().trim() }
                 if (v[0].isNotBlank()) lifecycleScope.launch {
-                    db.dao().updatePatient(item.copy(name=v[0], phone=v[1], clinic=v[2], notes=v[3]))
+                    db.dao().updatePatient(item.copy(name=v[0], phone=v[1], clinic=v[2], notes=v[3], bloodGroup=v.getOrElse(4) { "" }.takeUnless { it == "Tidak dinyatakan" } ?: ""))
                     runOnUiThread { showPatients() }
                 }
             }.show()
