@@ -60,12 +60,12 @@ class MainActivity : ComponentActivity() {
     private var pendingBackupPassword: CharArray? = null
     
 
-    private val green = Color.rgb(15, 118, 130)
-    private val darkGreen = Color.rgb(20, 58, 75)
-    private val ink = Color.rgb(31, 54, 66)
-    private val muted = Color.rgb(105, 126, 139)
-    private val canvas = Color.rgb(244, 248, 251)
-    private val accent = Color.rgb(224, 242, 243)
+    private val green = Color.rgb(0, 159, 164)
+    private val darkGreen = Color.rgb(13, 35, 73)
+    private val ink = Color.rgb(20, 39, 76)
+    private val muted = Color.rgb(103, 122, 145)
+    private val canvas = Color.rgb(242, 247, 252)
+    private val accent = Color.rgb(220, 246, 245)
 
     private fun rounded(color: Int, radius: Float = 18f): GradientDrawable =
         GradientDrawable().apply { setColor(color); cornerRadius = radius; setStroke(1, Color.rgb(213, 229, 233)) }
@@ -74,8 +74,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // Keep app content below Android status bar; prevent title overlapping system clock/icons.
         WindowCompat.setDecorFitsSystemWindows(window, true)
-        window.statusBarColor = Color.rgb(18, 54, 72)
-        window.navigationBarColor = Color.rgb(20, 43, 55)
+        window.statusBarColor = Color.rgb(13, 35, 73)
+        window.navigationBarColor = Color.rgb(13, 35, 73)
         if (android.os.Build.VERSION.SDK_INT >= 26) {
             window.decorView.systemUiVisibility = 0
         }
@@ -145,20 +145,20 @@ class MainActivity : ComponentActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(18), dp(20), dp(17))
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.rgb(18, 54, 72), Color.rgb(18, 139, 145))).apply {
+                intArrayOf(Color.rgb(13, 35, 73), Color.rgb(0, 159, 164))).apply {
                 cornerRadii = floatArrayOf(0f,0f,0f,0f,30f,30f,30f,30f)
             }
             elevation = 5f
         }
         header.addView(TextView(this).apply {
-            text = "SMART MEDICAL REMINDER"
+            text = "MYMEDIVIA"
             textSize = 23f
             letterSpacing = 0.015f
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
             setTextColor(Color.WHITE)
         })
         header.addView(TextView(this).apply {
-            text = "V2.0  ·  $titleText"
+            text = "SMART HEALTHCARE  ·  $titleText"
             textSize = 14f
             setTextColor(Color.rgb(220, 246, 247))
             setPadding(0, dp(5), 0, 0)
