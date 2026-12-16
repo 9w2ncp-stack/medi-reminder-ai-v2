@@ -8,6 +8,7 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
 import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.net.Inet4Address
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
@@ -119,18 +120,28 @@ object LocalWifiBackupTransfer {
             if (!input.readBoolean()) error("Kod padanan ditolak oleh telefon penghantar.")
             val size = input.readLong()
             require(size in 1..MAX_BACKUP_BYTES) { "Saiz fail tidak sah atau melebihi 100 MB." }
-            context.contentResolver.openOutputStream(destination)?.use { fileOutput ->
-                val buffer = ByteArray(8192)
-                var remaining = size
-                while (remaining > 0) {
-                    val count = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
-                    if (count < 0) error("Sambungan terputus sebelum fail selesai diterima.")
-                    fileOutput.write(buffer, 0, count)
-                    remaining -= count
+            val temporary = File.createTempFile("mymedivia-received-", ".mrbak", context.cacheDir)
+            try {
+                FileOutputStream(temporary).use { fileOutput ->
+                    val buffer = ByteArray(8192)
+                    var remaining = size
+                    while (remaining > 0) {
+                        val count = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+                        if (count < 0) error("Sambungan terputus sebelum fail selesai diterima.")
+                        fileOutput.write(buffer, 0, count)
+                        remaining -= count
+                    }
+                    fileOutput.flush()
                 }
-                fileOutput.flush()
-            } ?: error("Lokasi simpanan backup tidak dapat dibuka.")
-            size
+                require(temporary.length() == size) { "Saiz fail yang diterima tidak sepadan." }
+                context.contentResolver.openOutputStream(destination)?.use { destinationStream ->
+                    temporary.inputStream().use { it.copyTo(destinationStream) }
+                    destinationStream.flush()
+                } ?: error("Lokasi simpanan backup tidak dapat dibuka.")
+                size
+            } finally {
+                temporary.delete()
+            }
         }
     }
 
