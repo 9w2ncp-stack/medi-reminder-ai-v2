@@ -15,3 +15,11 @@ Not yet implemented/tested:
 - Full accessibility, data validation, backup testing and device testing.
 
 This is a functional development milestone, not a clinically validated or production-ready health app. Use dummy data during testing. Verify medicine details with the medicine label or qualified health professional.
+
+
+## Dashboard and navigation refresh
+- Dashboard sections are grouped by profile, health management, history, and data/settings.
+- The selected profile summary shows counts for active medicines, appointments, and health records.
+- Settings are grouped into security, language/display, and data/privacy.
+- Activity History surfaces existing records and audit entries without fabricating missing events.
+- System Status distinguishes implemented modules from follow-up testing and hardening work.
