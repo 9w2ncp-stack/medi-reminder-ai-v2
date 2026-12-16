@@ -1373,7 +1373,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         if (!requirePatient()) return
         base("Sejarah Perubatan")
         lifecycleScope.launch {
-            val items = db.dao().medicalHistory(selectedPatientId)
+            val items = db.dao().medicalHistory(selectedPatientId).first()
             runOnUiThread {
                 if (items.isEmpty()) card("Belum ada sejarah perubatan direkodkan.")
                 items.forEach { a -> card(a.condition + "\nTarikh: " + a.diagnosedAt.ifBlank { "Tidak dinyatakan" } + "\n" + a.notes) }
@@ -1394,7 +1394,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         if (!requirePatient()) return
         base("Rekod Vaksinasi")
         lifecycleScope.launch {
-            val items = db.dao().vaccinations(selectedPatientId)
+            val items = db.dao().vaccinations(selectedPatientId).first()
             runOnUiThread {
                 if (items.isEmpty()) card("Belum ada rekod vaksinasi.")
                 items.forEach { a -> card(a.vaccineName + "\nTarikh: " + a.dateGiven + " · Dos: " + a.dose.ifBlank { "Tidak dinyatakan" } + "\nDos seterusnya: " + a.nextDue.ifBlank { "Tidak dinyatakan" } + "\n" + a.notes) }
@@ -1611,6 +1611,9 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         base("Stok & Luput Ubat")
         lifecycleScope.launch {
             val medicines = db.dao().medicines(selectedPatientId).first()
+            val batchesByMedicine = medicines.associate { medicine ->
+                medicine.id to db.dao().stockBatches(medicine.id)
+            }
             runOnUiThread {
                 if (medicines.isEmpty()) card("Daftarkan ubat dahulu.")
                 medicines.forEach { medicine ->
@@ -1646,7 +1649,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                         }
                         dialog.show()
                     }
-                    val batches = db.dao().stockBatches(medicine.id)
+                    val batches = batchesByMedicine[medicine.id].orEmpty()
                     if (batches.isEmpty()) card("Tiada rekod stok.")
                     batches.forEach { b ->
                         val warning = if (b.expiryDate < SimpleDateFormat("yyyy-MM-dd",Locale.US).format(java.util.Date())) " · SUDAH LUPUT" else ""
