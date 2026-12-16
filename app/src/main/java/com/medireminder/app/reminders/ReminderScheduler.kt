@@ -104,6 +104,61 @@ object ReminderScheduler {
         if (index == 0) MEDICINE_BASE + id.toInt()
         else MEDICINE_EXTRA_BASE + (id.toInt() * (MAX_DAILY_TIMES - 1)) + index
 
+    /**
+     * Four daily offline health-tip reminders. The content is educational and generic;
+     * it never changes medication instructions or gives a diagnosis.
+     */
+    fun scheduleDailyHealthTips(context: Context) {
+        val prefs = context.getSharedPreferences("medi_reminder", Context.MODE_PRIVATE)
+        if (!prefs.getBoolean("health_tips_enabled", true)) {
+            cancelDailyHealthTips(context)
+            return
+        }
+        val language = prefs.getString("app_language", "ms") ?: "ms"
+        val tips = if (language == "en") listOf(
+            "Morning health tip", "Choose a balanced meal and follow your clinician's care plan.",
+            "Midday health tip", "Take a short break, stay comfortable and follow your personal fluid advice.",
+            "Evening health tip", "Check your health records as advised by your healthcare team.",
+            "Night health tip", "Keep a regular sleep routine and prepare for tomorrow."
+        ) else if (language == "ms_perak") listOf(
+            "Tip kesihatan pagi", "Pilih makanan seimbang dan ikut nasihat pasukan kesihatan kome.",
+            "Tip kesihatan tengah hari", "Rehat sat dan ikut nasihat pengambilan air yang sesuai untuk kome.",
+            "Tip kesihatan petang", "Semak rekod kesihatan ikut panduan petugas kesihatan kome.",
+            "Tip kesihatan malam", "Cuba kekalkan waktu tidur yang teratur."
+        ) else listOf(
+            "Tip kesihatan pagi", "Pilih makanan seimbang dan ikut pelan penjagaan yang disarankan petugas kesihatan.",
+            "Tip kesihatan tengah hari", "Berehat seketika dan ikut nasihat pengambilan air yang sesuai untuk diri anda.",
+            "Tip kesihatan petang", "Semak rekod kesihatan mengikut panduan pasukan kesihatan anda.",
+            "Tip kesihatan malam", "Amalkan rutin tidur yang teratur dan bersedia untuk hari esok."
+        )
+        val schedule = listOf(7 to 0, 12 to 30, 18 to 0, 21 to 0)
+        val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        schedule.forEachIndexed { index, pair ->
+            val calendar = Calendar.getInstance().apply {
+                set(Calendar.HOUR_OF_DAY, pair.first)
+                set(Calendar.MINUTE, pair.second)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+                if (timeInMillis <= System.currentTimeMillis()) add(Calendar.DAY_OF_YEAR, 1)
+            }
+            val intent = Intent(context, ReminderReceiver::class.java).apply {
+                putExtra("title", tips[index * 2])
+                putExtra("message", tips[index * 2 + 1])
+            }
+            val pi = PendingIntent.getBroadcast(
+                context, 310001 + index, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            alarm.setInexactRepeating(
+                AlarmManager.RTC_WAKEUP, calendar.timeInMillis, AlarmManager.INTERVAL_DAY, pi
+            )
+        }
+    }
+
+    fun cancelDailyHealthTips(context: Context) {
+        repeat(4) { index -> cancel(context, 310001 + index) }
+    }
+
     fun scheduleAppointment(context: Context, appointment: Appointment) {
         val parsed = try {
             SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).apply { isLenient = false }
