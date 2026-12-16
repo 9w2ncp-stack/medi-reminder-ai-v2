@@ -1182,9 +1182,6 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             setPadding(0, 7, 0, 0)
         })
         body.addView(welcome, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(16) })
-        label("PROFIL KELUARGA")
-        menuButton("👥", "Urus Profil Keluarga", "Pilih atau tambah profil ahli keluarga") { showPatients() }
-
         label("KATEGORI FUNGSI")
         menuButton("💊", "Ubat & Rawatan", "Senarai ubat, waktu pengambilan, stok dan temu janji") { showMedicationHub() }
         menuButton("🩺", "Rekod & Pemantauan", "Bacaan kesihatan, trend dan laporan") { showHealthHub() }
