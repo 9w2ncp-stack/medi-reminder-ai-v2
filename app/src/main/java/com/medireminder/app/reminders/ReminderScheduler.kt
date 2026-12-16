@@ -40,16 +40,38 @@ object ReminderScheduler {
 
             val now = Calendar.getInstance()
             val first = Calendar.getInstance().apply {
-                val parsedStart = if (medicine.startDate.isNotBlank()) {
+                // Start from today. A future start date moves the first reminder forward;
+                // an old start date must never produce an alarm in the past.
+                val today = Calendar.getInstance().apply {
+                    set(Calendar.HOUR_OF_DAY, 0)
+                    set(Calendar.MINUTE, 0)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                }
+                val parsedStart = medicine.startDate.takeIf { it.isNotBlank() }?.let { date ->
                     runCatching {
-                        SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }.parse(medicine.startDate)
+                        SimpleDateFormat("yyyy-MM-dd", Locale.US)
+                            .apply { isLenient = false }
+                            .parse(date)
                     }.getOrNull()
-                } else null
+                }
                 if (parsedStart != null) {
-                    val startCalendar = Calendar.getInstance().apply { time = parsedStart }
-                    set(Calendar.YEAR, startCalendar.get(Calendar.YEAR))
-                    set(Calendar.MONTH, startCalendar.get(Calendar.MONTH))
-                    set(Calendar.DAY_OF_MONTH, startCalendar.get(Calendar.DAY_OF_MONTH))
+                    val startDay = Calendar.getInstance().apply {
+                        time = parsedStart
+                        set(Calendar.HOUR_OF_DAY, 0)
+                        set(Calendar.MINUTE, 0)
+                        set(Calendar.SECOND, 0)
+                        set(Calendar.MILLISECOND, 0)
+                    }
+                    if (startDay.after(today)) {
+                        set(Calendar.YEAR, startDay.get(Calendar.YEAR))
+                        set(Calendar.MONTH, startDay.get(Calendar.MONTH))
+                        set(Calendar.DAY_OF_MONTH, startDay.get(Calendar.DAY_OF_MONTH))
+                    } else {
+                        timeInMillis = today.timeInMillis
+                    }
+                } else {
+                    timeInMillis = today.timeInMillis
                 }
                 set(Calendar.HOUR_OF_DAY, hour)
                 set(Calendar.MINUTE, minute)
