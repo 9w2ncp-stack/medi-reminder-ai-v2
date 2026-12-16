@@ -111,14 +111,23 @@ class MainActivity : ComponentActivity() {
             db.dao().allMedicines().forEach { ReminderScheduler.scheduleMedicine(this@MainActivity, it) }
             db.dao().allAppointments().forEach { ReminderScheduler.scheduleAppointment(this@MainActivity, it) }
             val prefs = getSharedPreferences("medi_reminder", MODE_PRIVATE)
-            val uid = prefs.getString("offline_active_uid", null)
-            val locked = prefs.getString("owner_uid_lock", null)
-            if (!uid.isNullOrBlank() && uid == locked) {
-                activeAccountUid = uid
-                activeAccountName = prefs.getString("offline_active_name", "Pengguna MYMEDI") ?: "Pengguna MYMEDI"
-                ensureOfflineProfile(uid, activeAccountName)
+            val allProfiles = db.dao().allPatients()
+            val recoveredUid = prefs.getString("owner_uid_lock", null)?.takeIf { it.isNotBlank() }
+                ?: allProfiles.firstOrNull()?.ownerUid?.takeIf { it.isNotBlank() }
+                ?: prefs.getString("local_device_owner_uid", null)?.takeIf { it.isNotBlank() }
+            if (recoveredUid != null) {
+                prefs.edit().putString("owner_uid_lock", recoveredUid)
+                    .putString("local_device_owner_uid", recoveredUid).apply()
+                if (allProfiles.any { it.ownerUid.isBlank() }) db.dao().claimUnownedPatients(recoveredUid)
+                activeAccountUid = recoveredUid
+                activeAccountName = allProfiles.firstOrNull { it.ownerUid == recoveredUid }?.name ?: "Profil keluarga"
+                val active = ensureOfflineProfile(recoveredUid, activeAccountName)
+                if (active == null) showFirstRunRegistration() else showHome()
+            } else if (allProfiles.isEmpty()) {
+                showFirstRunRegistration()
+            } else {
+                showHome()
             }
-            showHome()
         }
     }
 
@@ -601,70 +610,108 @@ class MainActivity : ComponentActivity() {
         button(tr("Kembali", "Back")) { showHome() }
     }
 
+    private fun showFirstRunRegistration() {
+        base("Pendaftaran Profil Pertama")
+        label("PROFIL PEMILIK")
+        card("Daftar profil pertama untuk mula menggunakan MYMEDIVIA. Tiada login, ID atau kata laluan diperlukan.")
+        val name = field("Nama penuh")
+        val phone = field("Nombor telefon (pilihan)")
+        val clinic = field("Klinik kesihatan (pilihan)")
+        val notes = field("Alamat atau maklumat tambahan (pilihan)")
+        button("Simpan Profil & Mula") {
+            val fullName = name.text.toString().trim()
+            if (fullName.isBlank()) { name.error = "Nama diperlukan"; return@button }
+            lifecycleScope.launch {
+                val prefs = getSharedPreferences("medi_reminder", MODE_PRIVATE)
+                val uid = prefs.getString("owner_uid_lock", null)?.takeIf { it.isNotBlank() }
+                    ?: "local_" + UUID.randomUUID().toString()
+                prefs.edit().putString("owner_uid_lock", uid)
+                    .putString("local_device_owner_uid", uid).apply()
+                db.dao().claimUnownedPatients(uid)
+                val existing = db.dao().patients(uid).first().firstOrNull { !it.archived }
+                val patientId = if (existing != null) {
+                    db.dao().updatePatient(existing.copy(name=fullName, phone=phone.text.toString().trim(),
+                        clinic=clinic.text.toString().trim(), notes=notes.text.toString().trim()))
+                    existing.id
+                } else {
+                    db.dao().addPatient(Patient(name=fullName, phone=phone.text.toString().trim(),
+                        clinic=clinic.text.toString().trim(), notes=notes.text.toString().trim(), ownerUid=uid))
+                }
+                activeAccountUid = uid
+                activeAccountName = fullName
+                selectedPatientId = patientId
+                prefs.edit().putLong("selected_patient_id", patientId)
+                    .putLong("offline_profile_patient_id_$uid", patientId).apply()
+                runOnUiThread { showHome() }
+            }
+        }
+    }
+
     private fun showHome() {
-        base("Pembantu Kesihatan Peribadi")
+        val prefs = getSharedPreferences("medi_reminder", MODE_PRIVATE)
+        val uid = activeAccountUid
+        if (uid.isNullOrBlank()) {
+            lifecycleScope.launch {
+                val firstProfile = db.dao().allPatients().firstOrNull()
+                if (firstProfile == null) {
+                    runOnUiThread { showFirstRunRegistration() }
+                } else {
+                    val recoveredUid = prefs.getString("owner_uid_lock", null)
+                        ?.takeIf { it.isNotBlank() }
+                        ?: firstProfile.ownerUid.takeIf { it.isNotBlank() }
+                        ?: "local_" + UUID.randomUUID().toString()
+                    prefs.edit().putString("owner_uid_lock", recoveredUid)
+                        .putString("local_device_owner_uid", recoveredUid).apply()
+                    if (firstProfile.ownerUid.isBlank()) db.dao().claimUnownedPatients(recoveredUid)
+                    activeAccountUid = recoveredUid
+                    activeAccountName = firstProfile.name
+                    ensureOfflineProfile(recoveredUid, activeAccountName)
+                    runOnUiThread { showHome() }
+                }
+            }
+            return
+        }
+        base("MYMEDIVIA")
         val welcome = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(17), dp(18), dp(17))
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.rgb(228, 242, 246), Color.WHITE)).apply {
+                intArrayOf(Color.rgb(220, 246, 245), Color.WHITE)).apply {
                 cornerRadius = 20f
-                setStroke(1, Color.rgb(205, 226, 232))
+                setStroke(1, Color.rgb(190, 224, 229))
             }
             elevation = 1.5f
         }
         welcome.addView(TextView(this).apply {
-            text = "💚  Selamat datang ke SMART MEDICAL REMINDER"
-            textSize = 17f
+            text = "💠  Selamat datang ke MYMEDIVIA"
+            textSize = 19f
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
             setTextColor(darkGreen)
         })
         welcome.addView(TextView(this).apply {
-            text = "Urus ubat, jadual rawatan, temu janji dan rekod kesihatan anda dalam satu aplikasi."
+            text = "Urus profil keluarga, ubat, peringatan, temu janji dan rekod kesihatan dalam satu aplikasi."
             textSize = 14f
             setTextColor(ink)
             setLineSpacing(4f, 1f)
             setPadding(0, 7, 0, 0)
         })
-        body.addView(welcome, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = dp(16)
-        })
-        renderOfflineAccountSection()
-        menuButton("⚙️", tr("Tetapan", "Settings"), tr("Bahasa aplikasi", "App language")) { showSettings() }
-        val signedInUid = activeAccountUid
-        val lockedUid = getSharedPreferences("medi_reminder", MODE_PRIVATE).getString("owner_uid_lock", null)
-        val canAccessMain = !signedInUid.isNullOrBlank() && lockedUid == signedInUid
-        if (!canAccessMain) {
-            card(tr("Log masuk ke akaun MYMEDI untuk membuka semua fungsi utama. Tetapan bahasa sentiasa boleh digunakan.", "Sign in to your MYMEDI account to unlock all main features. Language settings are always available."))
-            return
-        }
-        label(tr("PENGURUSAN KESIHATAN", "HEALTH MANAGEMENT"))
-        renderSingleProfileSection(signedInUid)
-        menuButton("💊", tr("Senarai Ubat", "Medicine List"), tr("Ubat, dos pada label dan peringatan", "Medicines, labelled doses and reminders")) { showMedicines() }
-        menuButton("📅", tr("Temu Janji", "Appointments"), tr("Jadual klinik dan peringatan lawatan", "Clinic schedules and visit reminders")) { showAppointments() }
-        menuButton("🩺", tr("Rekod Kesihatan", "Health Records"), tr("Gula, tekanan darah, nadi dan bacaan lain", "Glucose, blood pressure, pulse and other readings")) { showRecords() }
-        menuButton("📊", tr("Laporan Kesihatan", "Health Reports"), tr("Ringkasan bacaan, BMI dan sejarah ujian", "Reading summaries, BMI and test history")) { showHealthReport() }
-        label(tr("SOKONGAN & BACKUP", "SUPPORT & BACKUP"))
-        menuButton("☁️", tr("Backup / Pulihkan", "Backup / Restore"), tr("Simpan atau pulihkan salinan rekod", "Save or restore a copy of your records")) { backupInfo() }
-        menuButton("📝", tr("Draf Senarai Ubat", "Medicine List Draft"), tr("Susun teks ubat secara automatik untuk disemak", "Organise medicine text automatically for review")) { aiMedicationDraft() }
+        body.addView(welcome, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(16) })
+        label("PROFIL KELUARGA")
+        menuButton("👥", "Urus Profil Pesakit", "Tambah atau pilih profil ahli keluarga") { showPatients() }
+        menuButton("⚙️", "Tetapan", "Bahasa aplikasi dan keselamatan peranti") { showSettings() }
+        label("PENGURUSAN KESIHATAN")
+        menuButton("💊", "Senarai Ubat", "Ubat dan peringatan") { showMedicines() }
+        menuButton("📅", "Temu Janji", "Jadual klinik dan peringatan") { showAppointments() }
+        menuButton("🩺", "Rekod Kesihatan", "Bacaan kesihatan dan sejarah") { showRecords() }
+        menuButton("📊", "Laporan Kesihatan", "Ringkasan rekod kesihatan") { showHealthReport() }
+        label("SOKONGAN & BACKUP")
+        menuButton("☁️", "Backup / Pulihkan", "Simpan atau pulihkan salinan rekod") { backupInfo() }
+        menuButton("📝", "Draf Senarai Ubat", "Susun maklumat ubat untuk disemak") { aiMedicationDraft() }
     }
 
 
     private fun renderOfflineAccountSection() {
-        label("AKAUN MYMEDI")
-        val uid = activeAccountUid
-        val prefs = getSharedPreferences("medi_reminder", MODE_PRIVATE)
-        if (uid.isNullOrBlank()) {
-            card("Cipta ID MYMEDI untuk menyimpan profil dan rekod pada telefon ini. Tidak perlu akaun Google atau internet.")
-            button("Create Account · Daftar akaun") { showCreateOfflineAccount() }
-            button("Log In · Saya sudah ada akaun") { showOfflineLogin() }
-            button("Log Masuk dengan Google") { startGoogleSignIn(false) }
-        } else {
-            val id = prefs.getString("offline_account_id", "") ?: ""
-            card("Log masuk sebagai:\n$activeAccountName\nID: $id\nMod luar talian")
-            button("Pautkan Google ID") { startGoogleSignIn(true) }
-            button("Log Keluar") { logoutOffline() }
-        }
+        card("Mod luar talian aktif. Profil dan rekod disimpan pada peranti ini. Tiada akaun, ID pengguna atau kata laluan aplikasi diperlukan.")
     }
 
     private suspend fun ensureSingleGoogleProfile(uid: String): Patient? = ensureOfflineProfile(uid, activeAccountName)
@@ -775,19 +822,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun requirePatient(): Boolean {
-        val uid = activeAccountUid
-        val lockedUid = getSharedPreferences("medi_reminder", MODE_PRIVATE).getString("owner_uid_lock", null)
-        if (uid.isNullOrBlank() || lockedUid != uid) {
-            Toast.makeText(this, "Sila log masuk ke akaun MYMEDI pemilik data.", Toast.LENGTH_LONG).show()
-            showHome()
-            return false
-        }
-        if (selectedPatientId == 0L) {
-            Toast.makeText(
-                this,
-                "Profil pesakit belum tersedia. Sila buka semula aplikasi selepas log masuk.",
-                Toast.LENGTH_LONG
-            ).show()
+        if (selectedPatientId <= 0L) {
+            Toast.makeText(this, "Sila daftar atau pilih profil pesakit dahulu.", Toast.LENGTH_LONG).show()
+            showPatients()
             return false
         }
         return true
