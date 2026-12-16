@@ -1249,7 +1249,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 card("${result[0]}\nSuhu: ${result[1]} °C\nTerasa seperti: ${result[2]} °C\nKelembapan: ${result[3]}%\nHujan semasa: ${result[4]} mm\nAngin: ${result[5]} km/j\nKebarangkalian hujan maksimum hari ini: ${result[6]}%")
                 card("Sumber: Open-Meteo. Data ramalan boleh berubah dan bukan amaran rasmi cuaca.")
                 button("Semak semula") { fetchWeather(location) }
-                button("Kembali") { showSupportHub() }
+                button("Kembali") { goBack() }
             }
         }
     }
@@ -1318,7 +1318,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             allDocs = db.dao().healthDocuments(selectedPatientId).first()
             runOnUiThread { renderDocs(search.text.toString()) }
         }
-        button("Kembali") { showSupportHub() }
+        button("Kembali") { goBack() }
     }
 
     private fun captureHealthDocument() {
@@ -1583,7 +1583,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 }
             }
         }
-        button("Kembali") { showHome() }
+        button("Kembali") { goBack() }
     }
 
     private fun showMedicalHistory() {
@@ -1604,7 +1604,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 }
             }
         }
-        button("Kembali") { showHome() }
+        button("Kembali") { goBack() }
     }
 
     private fun showVaccinations() {
@@ -1625,7 +1625,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 }
             }
         }
-        button("Kembali") { showHome() }
+        button("Kembali") { goBack() }
     }
 
     private fun showMedicines() {
@@ -1740,7 +1740,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 }
             }
         }
-        button("Kembali") { showHome() }
+        button("Kembali") { goBack() }
     }
 
     private fun showActivity() {
@@ -1762,7 +1762,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         } else {
             startStepTracking()
         }
-        button("Kembali") { stopStepTracking(); showHealthHub() }
+        button("Kembali") { stopStepTracking(); goBack() }
     }
 
     private fun startStepTracking() {
@@ -1820,7 +1820,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 }
             }
         }
-        button("Kembali") { showHome() }
+        button("Kembali") { goBack() }
     }
 
     private fun showMedicineStock() {
@@ -1875,7 +1875,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 }
             }
         }
-        button("Kembali") { showHome() }
+        button("Kembali") { goBack() }
     }
 
     private fun showMedicineIntake(medicine: Medicine) {
@@ -1969,7 +1969,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             }
         }
 
-        button("Kembali") { showHome() }
+        button("Kembali") { goBack() }
     }
 
     private fun showRecords() {
@@ -2124,7 +2124,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 }
             }
         }
-        button("Kembali") { showHome() }
+        button("Kembali") { goBack() }
     }
 
     private fun showHealthReport() {
@@ -2139,7 +2139,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 if (records.isEmpty()) {
                     base("Laporan Kesihatan")
                     card("Belum ada rekod untuk pesakit ini.")
-                    button("Kembali") { showHome() }
+                    button("Kembali") { goBack() }
                     return@runOnUiThread
                 }
                 val choices = listOf("Semua bacaan") + categories
@@ -2196,7 +2196,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             }
             startActivityForResult(intent, CREATE_REPORT_PDF)
         }
-        button("Kembali") { showHome() }
+        button("Kembali") { goBack() }
     }
 
     private fun addAppointmentToCalendar(item: Appointment) {
@@ -2308,7 +2308,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 startActivityForResult(intent, RESTORE_BACKUP)
             }
         }
-        button("Kembali") { showHome() }
+        button("Kembali") { goBack() }
     }
 
     @Deprecated("Use of Activity Result API can be added in a later UI refactor")
