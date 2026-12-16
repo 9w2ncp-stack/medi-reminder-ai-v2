@@ -151,9 +151,9 @@ class MainActivity : ComponentActivity() {
         val authenticators = biometricAuthenticators()
         if (manager.canAuthenticate(authenticators) != BiometricManager.BIOMETRIC_SUCCESS) {
             unlockPromptShowing = false
-            appUnlocked = true
-            Toast.makeText(this, "Kunci biometrik/peranti tidak tersedia. Aktifkan cap jari, wajah atau kunci skrin telefon dahulu.", Toast.LENGTH_LONG).show()
-            onSuccess?.invoke()
+            appUnlocked = false
+            Toast.makeText(this, "Pengesahan peranti tidak tersedia. MYMEDIVIA tidak dapat dibuka dengan selamat. Semak tetapan kunci skrin telefon.", Toast.LENGTH_LONG).show()
+            if (securityPrefs.getBoolean("biometric_lock_enabled", false)) finish()
             return
         }
         unlockPromptShowing = true
