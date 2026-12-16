@@ -1555,10 +1555,10 @@ class MainActivity : FragmentActivity() {
                 wifiTransferSession = LocalWifiBackupTransfer.startServer(
                     this, safeUri,
                     onReady = { session ->
-                        val addresses = session.hostAddresses.joinToString("\\n").ifBlank { "Alamat IP tidak dikesan. Pastikan Wi-Fi aktif." }
+                        val addresses = session.hostAddresses.joinToString("\n").ifBlank { "Alamat IP tidak dikesan. Pastikan Wi-Fi aktif." }
                         AlertDialog.Builder(this)
                             .setTitle("Sedia untuk dihantar melalui Wi-Fi")
-                            .setMessage("Pada telefon penerima, masukkan:\\nAlamat IP:\\n$addresses\\nPort: ${session.port}\\nKod padanan: ${session.pairingCode}\\n\\nBiarkan skrin ini terbuka sementara telefon penerima menyambung. Sesi tamat selepas 5 minit atau satu pemindahan.")
+                            .setMessage("Pada telefon penerima, masukkan:\nAlamat IP:\n$addresses\nPort: ${session.port}\nKod padanan: ${session.pairingCode}\n\nBiarkan skrin ini terbuka sementara telefon penerima menyambung. Sesi tamat selepas 5 minit atau satu pemindahan.")
                             .setPositiveButton("Baik", null)
                             .setOnCancelListener { }
                             .show()
