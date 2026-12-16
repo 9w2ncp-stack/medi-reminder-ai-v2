@@ -819,7 +819,7 @@ class MainActivity : FragmentActivity() {
             val appointments = db.dao().appointments(selectedPatientId).first()
             val records = db.dao().records(selectedPatientId).first()
             val audit = db.dao().allAuditLogs().filter { log ->
-                log.reason.substringAfter("patientId=", "").substringBefore(Regex("[^0-9]")).toLongOrNull() == selectedPatientId
+                log.reason.substringAfter("patientId=", "").takeWhile { it.isDigit() }.toLongOrNull() == selectedPatientId
             }.sortedByDescending { it.changedAt }.take(50)
             runOnUiThread {
                 label("REKOD KESIHATAN TERKINI")
