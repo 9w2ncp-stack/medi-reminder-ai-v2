@@ -209,7 +209,8 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun base(titleText: String) {
-        currentPageTitle = titleText
+        val displayTitle = ui(titleText)
+        currentPageTitle = displayTitle
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
@@ -263,7 +264,7 @@ class MainActivity : FragmentActivity() {
         }, LinearLayout.LayoutParams(dp(46), dp(42)))
         header.addView(titleRow)
         header.addView(TextView(this).apply {
-            text = "SMART HEALTHCARE  ·  $titleText"
+            text = "SMART HEALTHCARE  ·  $displayTitle"
             textSize = 14f
             setTextColor(Color.rgb(220, 246, 247))
             setPadding(0, dp(5), 0, 0)
@@ -324,13 +325,14 @@ class MainActivity : FragmentActivity() {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun label(text: String) {
+        val displayText = ui(text)
         val wrap = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(2), dp(13), dp(2), dp(9))
         }
         val title = TextView(this).apply {
-            this.text = text.uppercase()
+            this.text = displayText.uppercase()
             textSize = 13f
             letterSpacing = 0.06f
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
@@ -346,8 +348,9 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun button(text: String, action: () -> Unit) {
+        val displayText = ui(text)
         val b = TextView(this).apply {
-            this.text = text
+            this.text = displayText
             textSize = 16f
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             setTextColor(Color.WHITE)
@@ -370,6 +373,8 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun menuButton(icon: String, title: String, subtitle: String, action: () -> Unit) {
+        val displayTitle = ui(title)
+        val displaySubtitle = ui(subtitle)
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -402,14 +407,14 @@ class MainActivity : FragmentActivity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         textColumn.addView(TextView(this).apply {
-            text = title
+            text = displayTitle
             textSize = 17f
             maxLines = 2
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
             setTextColor(darkGreen)
         })
         textColumn.addView(TextView(this).apply {
-            text = subtitle
+            text = displaySubtitle
             textSize = 12f
             maxLines = 2
             setTextColor(muted)
@@ -428,8 +433,9 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun field(hint: String): EditText {
+        val displayHint = ui(hint)
         val edit = EditText(this).apply {
-            this.hint = hint
+            this.hint = displayHint
             textSize = 16f
             setTextColor(ink)
             setHintTextColor(muted)
@@ -451,6 +457,7 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun card(text: String) {
+        val displayText = ui(text)
         body.addView(TextView(this).apply {
             this.text = text
             textSize = 15f
@@ -493,6 +500,153 @@ class MainActivity : FragmentActivity() {
         getSharedPreferences("medi_reminder", MODE_PRIVATE).getString("app_language", "ms") ?: "ms"
 
     private fun tr(ms: String, en: String): String = if (currentLanguage() == "en") en else ms
+    private val englishUi = mapOf(
+        "Pendaftaran Profil Pertama" to "First Profile Registration",
+        "PROFIL PEMILIK" to "OWNER PROFILE",
+        "Daftar profil pertama untuk mula menggunakan MYMEDIVIA. Tiada login, ID atau kata laluan diperlukan." to "Create the first profile to start using MYMEDIVIA. No login, ID or password is required.",
+        "Nama penuh" to "Full name",
+        "Nombor telefon (pilihan)" to "Phone number (optional)",
+        "Klinik kesihatan (pilihan)" to "Healthcare clinic (optional)",
+        "Alamat atau maklumat tambahan (pilihan)" to "Address or additional information (optional)",
+        "Simpan Profil & Mula" to "Save Profile & Start",
+        "Nama diperlukan" to "Name is required",
+        "Soal Jawab Kesihatan" to "Health Q&A",
+        "Taip soalan ubat atau kesihatan…" to "Type a medicine or health question…",
+        "Hantar soalan" to "Send question",
+        "Taip soalan dahulu" to "Type a question first",
+        "Anda" to "You",
+        "Kembali ke Utama" to "Back to Home",
+        "Belum ada ubat direkodkan untuk profil aktif." to "No medicines have been recorded for the active profile.",
+        "Ubat yang direkodkan:" to "Recorded medicines:",
+        "Waktu peringatan:" to "Reminder time:",
+        "Belum ditetapkan" to "Not set",
+        "Arahan:" to "Instructions:",
+        "Tiada catatan" to "No notes",
+        "Sila padankan maklumat ini dengan label atau preskripsi terkini." to "Please compare this information with the current label or prescription.",
+        "Gula darah" to "Blood glucose",
+        "Tekanan darah" to "Blood pressure",
+        "Kolesterol" to "Cholesterol",
+        "Asid urik" to "Uric acid",
+        "Belum ada rekod kesihatan untuk profil aktif." to "No health records are available for the active profile.",
+        "Rekod terkini:" to "Latest records:",
+        "Selamat datang ke MYMEDIVIA" to "Welcome to MYMEDIVIA",
+        "Urus profil keluarga, ubat, peringatan, temu janji dan rekod kesihatan dalam satu aplikasi." to "Manage family profiles, medicines, reminders, appointments, and health records in one app.",
+        "PROFIL KELUARGA" to "FAMILY PROFILES",
+        "Urus Profil Pesakit" to "Manage Patient Profiles",
+        "Tambah atau pilih profil ahli keluarga" to "Add or select a family member profile",
+        "Tanya Ubat & Kesihatan" to "Ask About Medicines & Health",
+        "Soal jawab panduan umum secara offline" to "Offline general guidance Q&A",
+        "PENGURUSAN KESIHATAN" to "HEALTH MANAGEMENT",
+        "Senarai Ubat" to "Medicine List",
+        "Ubat dan peringatan" to "Medicines and reminders",
+        "Temu Janji" to "Appointments",
+        "Jadual klinik dan peringatan" to "Clinic schedule and reminders",
+        "Rekod Kesihatan" to "Health Records",
+        "Bacaan kesihatan dan sejarah" to "Health readings and history",
+        "Laporan Kesihatan" to "Health Report",
+        "Ringkasan rekod kesihatan" to "Health record summary",
+        "SOKONGAN & BACKUP" to "SUPPORT & BACKUP",
+        "Backup / Pulihkan" to "Backup / Restore",
+        "Simpan atau pulihkan salinan rekod" to "Save or restore a copy of your records",
+        "Draf Senarai Ubat" to "Medicine List Draft",
+        "Susun maklumat ubat untuk disemak" to "Organise medicine information for review",
+        "Profil Keluarga" to "Family Profiles",
+        "SENARAI PROFIL" to "PROFILE LIST",
+        "Semua profil keluarga disimpan pada telefon ini. Pilih profil untuk melihat rekod kesihatan ahli keluarga tersebut." to "All family profiles are stored on this phone. Select a profile to view that family member's health records.",
+        "Profil pemilik belum tersedia. Lengkapkan pendaftaran profil pertama dahulu." to "The owner profile is not available. Complete the first profile registration first.",
+        "Daftar Profil Pertama" to "Register First Profile",
+        "Belum ada profil pesakit." to "No patient profiles yet.",
+        "＋ Tambah Profil Ahli Keluarga" to "＋ Add Family Member Profile",
+        "Klinik (pilihan)" to "Clinic (optional)",
+        "Alamat / catatan (pilihan)" to "Address / notes (optional)",
+        "Tambah profil keluarga" to "Add family profile",
+        "Edit profil pesakit" to "Edit patient profile",
+        "Pilih pesakit ini" to "Select this patient",
+        "Arkibkan profil" to "Archive profile",
+        "Sila daftar atau pilih profil pesakit dahulu." to "Please register or select a patient profile first.",
+        "Nama ubat" to "Medicine name",
+        "Dos seperti pada label/preskripsi" to "Dose as shown on the label/prescription",
+        "Arahan / catatan" to "Instructions / notes",
+        "Simpan ubat" to "Save medicine",
+        "Masukkan nama ubat" to "Enter medicine name",
+        "Ubat disimpan" to "Medicine saved",
+        "Ubat direkodkan" to "RECORDED MEDICINES",
+        "Belum ada ubat." to "No medicines yet.",
+        "Tujuan / klinik" to "Purpose / clinic",
+        "Tarikh (YYYY-MM-DD)" to "Date (YYYY-MM-DD)",
+        "Masa (HH:MM)" to "Time (HH:MM)",
+        "Lokasi" to "Location",
+        "Catatan" to "Notes",
+        "Simpan temu janji" to "Save appointment",
+        "Isi tujuan dan tarikh" to "Enter the purpose and date",
+        "Temu janji direkodkan" to "Appointment saved",
+        "Belum ada temu janji." to "No appointments yet.",
+        "Tambah ke Kalendar Telefon" to "Add to Phone Calendar",
+        "Edit temu janji" to "Edit appointment",
+        "Padam temu janji" to "Delete appointment",
+        "Padam temu janji?" to "Delete appointment?",
+        "Padam" to "Delete",
+        "PILIH KATEGORI REKOD" to "SELECT RECORD CATEGORY",
+        "Berat badan" to "Weight",
+        "Tinggi" to "Height",
+        "Suhu badan" to "Body temperature",
+        "Oksigen darah (SpO₂)" to "Blood oxygen (SpO₂)",
+        "Kadar pernafasan" to "Respiratory rate",
+        "Fungsi buah pinggang" to "Kidney function",
+        "Fungsi hati" to "Liver function",
+        "Hemoglobin (Hb)" to "Haemoglobin (Hb)",
+        "Lain-lain" to "Other",
+        "Nyatakan kategori lain" to "Specify another category",
+        "Bacaan" to "Reading",
+        "Unit" to "Unit",
+        "Nadi (bpm) — diisi bersama tekanan darah" to "Pulse (bpm) — entered with blood pressure",
+        "Tarikh dan masa" to "Date and time",
+        "Simpan rekod" to "Save record",
+        "Pilih kategori rekod dahulu." to "Select a record category first.",
+        "Masukkan bacaan" to "Enter a reading",
+        "Sejarah rekod" to "Record history",
+        "Belum ada rekod kesihatan." to "No health records yet.",
+        "Edit rekod" to "Edit record",
+        "Padam rekod" to "Delete record",
+        "Padam rekod?" to "Delete record?",
+        "Belum ada rekod untuk pesakit ini." to "No records for this patient yet.",
+        "Semua bacaan" to "All readings",
+        "Pilih laporan yang hendak dilihat" to "Choose the report to view",
+        "SEJARAH BACAAN" to "READING HISTORY",
+        "Tukar pilihan laporan" to "Change report selection",
+        "Kongsi laporan ini" to "Share this report",
+        "Kongsi laporan kesihatan" to "Share health report",
+        "Cetak / Simpan PDF bacaan ini" to "Print / Save readings as PDF",
+        "Sila semak tarikh dan masa temu janji." to "Please check the appointment date and time.",
+        "Aplikasi kalendar tidak ditemui pada telefon." to "No calendar app was found on this phone.",
+        "Kata laluan backup (minimum 10 aksara)" to "Backup password (at least 10 characters)",
+        "Teruskan" to "Continue",
+        "Kata laluan mesti sekurang-kurangnya 10 aksara." to "The password must be at least 10 characters.",
+        "Backup & Pulihkan Data" to "Backup & Restore Data",
+        "Eksport / Simpan Backup Tersulit" to "Export / Save Encrypted Backup",
+        "Tetapkan kata laluan backup" to "Set backup password",
+        "Pulihkan daripada Backup" to "Restore from Backup",
+        "Masukkan kata laluan backup" to "Enter backup password",
+        "Laporan PDF berjaya disimpan." to "PDF report saved successfully.",
+        "Backup tersulit berjaya disimpan." to "Encrypted backup saved successfully.",
+        "Data backup berjaya digabungkan. Data sedia ada tidak dipadam." to "Backup data merged successfully. Existing data was not deleted.",
+        "Tampal semua maklumat ubat di sini — susunan bebas" to "Paste all medicine information here — any format",
+        "Susun ubat satu per satu" to "Organise medicines one by one",
+        "Tampal maklumat ubat dahulu" to "Paste the medicine information first",
+        "SEMAK SETIAP UBAT SEBELUM SIMPAN" to "REVIEW EACH MEDICINE BEFORE SAVING",
+        "Dos & kekerapan seperti sumber" to "Dose & frequency as provided",
+        "Waktu makan (contoh: selepas makan)" to "Meal timing (e.g. after food)",
+        "Kegunaan seperti dinyatakan" to "Use as stated",
+        "Catatan tambahan" to "Additional notes",
+        "Nama pesakit" to "Patient name",
+        "Nombor telefon" to "Phone number",
+        "Klinik" to "Clinic",
+        "Edit ubat" to "Edit medicine",
+        "Dos pada label/preskripsi" to "Dose on label/prescription",
+        "Tujuan/klinik" to "Purpose/clinic",
+        "Edit rekod kesihatan" to "Edit health record"
+    )
+    private fun ui(text: String): String = if (currentLanguage() == "en") englishUi[text] ?: text else text
 
     private fun showSettings() {
         base(tr("Tetapan", "Settings"))
@@ -702,13 +856,13 @@ class MainActivity : FragmentActivity() {
             elevation = 1.5f
         }
         welcome.addView(TextView(this).apply {
-            text = "💠  Selamat datang ke MYMEDIVIA"
+            text = "💠  ${ui("Selamat datang ke MYMEDIVIA")}"
             textSize = 19f
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
             setTextColor(darkGreen)
         })
         welcome.addView(TextView(this).apply {
-            text = "Urus profil keluarga, ubat, peringatan, temu janji dan rekod kesihatan dalam satu aplikasi."
+            text = ui("Urus profil keluarga, ubat, peringatan, temu janji dan rekod kesihatan dalam satu aplikasi.")
             textSize = 14f
             setTextColor(ink)
             setLineSpacing(4f, 1f)
