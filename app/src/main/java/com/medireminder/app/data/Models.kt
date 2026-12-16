@@ -48,4 +48,4 @@ data class VaccinationRecord(@PrimaryKey(autoGenerate = true) val id: Long = 0, 
 
 
 @Entity(tableName = "health_documents", indices = [Index("patientId")])
-data class HealthDocument(@PrimaryKey(autoGenerate = true) val id: Long = 0, val patientId: Long, val category: String, val title: String, val filePath: String, val extractedText: String = "", val createdAt: String)
+data class HealthDocument(@PrimaryKey(autoGenerate = true) val id: Long = 0, val patientId: Long, val category: String, val title: String, val filePath: String, val extractedText: String = "", val createdAt: String, val visitDate: String = "", val visitTime: String = "", val facility: String = "", val clinician: String = "", val importantTime: String = "", val followUpDate: String = "", val notes: String = "")
