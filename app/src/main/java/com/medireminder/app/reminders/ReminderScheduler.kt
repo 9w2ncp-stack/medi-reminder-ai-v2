@@ -14,30 +14,62 @@ import com.medireminder.app.data.Appointment
 object ReminderScheduler {
     private const val MEDICINE_BASE = 100000
     private const val APPOINTMENT_BASE = 200000
+    private const val MEDICINE_EXTRA_BASE = 1000000
+    private const val MAX_DAILY_TIMES = 8
 
+    /**
+     * Medicine.time accepts one HH:mm value or up to eight comma/newline-separated
+     * HH:mm values. Each time receives a stable PendingIntent request code.
+     */
     fun scheduleMedicine(context: Context, medicine: Medicine) {
-        val parts = medicine.time.trim().split(":")
-        if (parts.size != 2) return
-        val hour = parts[0].toIntOrNull() ?: return
-        val minute = parts[1].toIntOrNull() ?: return
-        if (hour !in 0..23 || minute !in 0..59 || !medicine.active) return
-        val now = Calendar.getInstance()
-        val first = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, hour); set(Calendar.MINUTE, minute)
-            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-            if (timeInMillis <= now.timeInMillis) add(Calendar.DAY_OF_YEAR, 1)
-        }
-        val intent = Intent(context, ReminderReceiver::class.java).apply {
-            putExtra("title", "Peringatan ubat: ${medicine.name}")
-            putExtra("message", "${medicine.dose}. ${medicine.instructions}".trim())
-            putExtra("daily", true)
-        }
-        val pi = PendingIntent.getBroadcast(context, MEDICINE_BASE + medicine.id.toInt(), intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        cancelMedicine(context, medicine.id)
+        if (!medicine.active) return
+        val times = medicine.time.split(',', ';', '\n')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .take(MAX_DAILY_TIMES)
+
         val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        alarm.setInexactRepeating(AlarmManager.RTC_WAKEUP, first.timeInMillis,
-            AlarmManager.INTERVAL_DAY, pi)
+        times.forEachIndexed { index, value ->
+            val parts = value.split(":")
+            if (parts.size != 2) return@forEachIndexed
+            val hour = parts[0].toIntOrNull() ?: return@forEachIndexed
+            val minute = parts[1].toIntOrNull() ?: return@forEachIndexed
+            if (hour !in 0..23 || minute !in 0..59) return@forEachIndexed
+
+            val now = Calendar.getInstance()
+            val first = Calendar.getInstance().apply {
+                set(Calendar.HOUR_OF_DAY, hour)
+                set(Calendar.MINUTE, minute)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+                if (timeInMillis <= now.timeInMillis) add(Calendar.DAY_OF_YEAR, 1)
+            }
+            val intent = Intent(context, ReminderReceiver::class.java).apply {
+                putExtra("title", "Peringatan ubat: ${medicine.name}")
+                putExtra("message", "${medicine.dose}. ${medicine.instructions}".trim())
+                putExtra("daily", true)
+            }
+            val pi = PendingIntent.getBroadcast(
+                context, medicineRequestCode(medicine.id, index), intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            alarm.setInexactRepeating(
+                AlarmManager.RTC_WAKEUP, first.timeInMillis, AlarmManager.INTERVAL_DAY, pi
+            )
+        }
     }
+
+    fun cancelMedicine(context: Context, id: Long) {
+        // Cancel the legacy single-time alarm as well as all supported multi-time alarms.
+        cancel(context, MEDICINE_BASE + id.toInt())
+        repeat(MAX_DAILY_TIMES) { cancel(context, medicineRequestCode(id, it)) }
+    }
+
+    private fun medicineRequestCode(id: Long, index: Int): Int =
+        if (index == 0) MEDICINE_BASE + id.toInt()
+        else MEDICINE_EXTRA_BASE + (id.toInt() * (MAX_DAILY_TIMES - 1)) + index
 
     fun scheduleAppointment(context: Context, appointment: Appointment) {
         val parsed = try {
@@ -57,7 +89,6 @@ object ReminderScheduler {
         else alarm.set(AlarmManager.RTC_WAKEUP, parsed, pi)
     }
 
-    fun cancelMedicine(context: Context, id: Long) = cancel(context, MEDICINE_BASE + id.toInt())
     fun cancelAppointment(context: Context, id: Long) = cancel(context, APPOINTMENT_BASE + id.toInt())
 
     private fun cancel(context: Context, code: Int) {

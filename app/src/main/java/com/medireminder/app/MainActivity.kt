@@ -235,13 +235,33 @@ class MainActivity : FragmentActivity() {
             }
             elevation = 5f
         }
-        header.addView(TextView(this).apply {
+        val titleRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        titleRow.addView(TextView(this).apply {
             text = "MYMEDIVIA"
             textSize = 23f
             letterSpacing = 0.015f
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
             setTextColor(Color.WHITE)
-        })
+        }, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        titleRow.addView(TextView(this).apply {
+            text = "⚙"
+            textSize = 23f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            contentDescription = "Tetapan"
+            setPadding(dp(12), dp(5), dp(12), dp(5))
+            background = GradientDrawable().apply {
+                setColor(Color.argb(45, 255, 255, 255))
+                cornerRadius = dp(12).toFloat()
+            }
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { showSettings() }
+        }, LinearLayout.LayoutParams(dp(46), dp(42)))
+        header.addView(titleRow)
         header.addView(TextView(this).apply {
             text = "SMART HEALTHCARE  ·  $titleText"
             textSize = 14f
@@ -529,6 +549,92 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    private fun showHealthChat() {
+        base("Soal Jawab Kesihatan")
+        card("Pembantu panduan offline MYMEDIVIA. Taip soalan tentang ubat atau rekod kesihatan. Jawapan berdasarkan panduan umum dan data yang tersimpan pada profil ini; ia bukan diagnosis atau pengganti nasihat doktor/farmasi.")
+        val conversation = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        body.addView(conversation, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
+        fun addMessage(who: String, message: String, fromUser: Boolean) {
+            val bubble = TextView(this).apply {
+                text = "$who\n$message"
+                textSize = 14f
+                setTextColor(if (fromUser) Color.WHITE else ink)
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+                setLineSpacing(dp(3).toFloat(), 1.02f)
+                background = GradientDrawable().apply {
+                    setColor(if (fromUser) Color.rgb(17, 82, 101) else Color.WHITE)
+                    cornerRadius = dp(16).toFloat()
+                    setStroke(dp(1), if (fromUser) Color.rgb(17, 82, 101) else Color.rgb(213, 229, 233))
+                }
+            }
+            val params = LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(8)
+                leftMargin = if (fromUser) dp(34) else 0
+                rightMargin = if (fromUser) 0 else dp(34)
+            }
+            conversation.addView(bubble, params)
+        }
+        addMessage("MYMEDIVIA", "Contoh soalan: “Apa ubat yang direkodkan?”, “Apa maksud bacaan tekanan darah?”, atau “Apa perlu dibuat jika terlupa ubat?”", false)
+        val question = field("Taip soalan ubat atau kesihatan…").apply {
+            minLines = 2
+            maxLines = 4
+        }
+        button("Hantar soalan") {
+            val q = question.text.toString().trim()
+            if (q.isBlank()) {
+                question.error = "Taip soalan dahulu"
+                return@button
+            }
+            addMessage("Anda", q, true)
+            question.setText("")
+            lifecycleScope.launch {
+                val reply = answerOfflineHealthQuestion(q)
+                runOnUiThread { addMessage("MYMEDIVIA", reply, false) }
+            }
+        }
+        card("Nota keselamatan: jangan ubah dos, hentikan ubat atau gandakan dos berdasarkan chat ini. Untuk arahan khusus, semak label/preskripsi dan hubungi doktor atau ahli farmasi. Jika mengalami gejala kecemasan, dapatkan bantuan perubatan segera.")
+        button("Kembali ke Utama") { showHome() }
+    }
+
+    private suspend fun answerOfflineHealthQuestion(question: String): String {
+        val q = question.lowercase(Locale.ROOT)
+        val medicines = if (selectedPatientId > 0L) db.dao().medicines(selectedPatientId).first() else emptyList()
+        val records = if (selectedPatientId > 0L) db.dao().records(selectedPatientId).first() else emptyList()
+        return when {
+            listOf("senarai ubat", "ubat saya", "ubat apa", "ubat yang", "ubat direkod").any { q.contains(it) } -> {
+                if (medicines.isEmpty()) "Belum ada ubat direkodkan untuk profil aktif."
+                else "Ubat yang direkodkan:\n" + medicines.joinToString("\n\n") { "• ${it.name} — ${it.dose}\nWaktu peringatan: ${it.time.ifBlank { "Belum ditetapkan" }}\nArahan: ${it.instructions.ifBlank { "Tiada catatan" }}" } +
+                    "\n\nSila padankan maklumat ini dengan label atau preskripsi terkini."
+            }
+            listOf("terlupa", "lupa makan", "terlepas dos", "miss dose").any { q.contains(it) } ->
+                "Jika terlupa dos, semak risalah ubat atau hubungi ahli farmasi/doktor untuk arahan bagi ubat tersebut. Jangan gandakan dos untuk menggantikan dos yang tertinggal kecuali diarahkan oleh profesional kesihatan."
+            listOf("terlebih", "terambil lebih", "overdose", "terlebih dos").any { q.contains(it) } ->
+                "Jika mungkin mengambil ubat melebihi arahan, dapatkan nasihat perubatan segera atau hubungi perkhidmatan kecemasan/pusat racun. Jangan tunggu sehingga gejala muncul dan sediakan bekas ubat untuk ditunjukkan."
+            listOf("kesan sampingan", "side effect", "kesan ubat").any { q.contains(it) } ->
+                "Kesan sampingan bergantung pada jenis ubat dan individu. Semak risalah ubat dan bincang dengan doktor atau ahli farmasi. Jika ada kesukaran bernafas, bengkak muka/tekak, pengsan atau gejala serius, dapatkan rawatan kecemasan."
+            listOf("gula", "glukosa", "hba1c", "diabetes").any { q.contains(it) } ->
+                healthRecordSummary(records, listOf("gula darah", "hba1c"), "Gula darah")
+            listOf("tekanan darah", "darah tinggi", "nadi", "denyutan").any { q.contains(it) } ->
+                healthRecordSummary(records, listOf("tekanan darah"), "Tekanan darah")
+            listOf("kolesterol", "lipid").any { q.contains(it) } ->
+                healthRecordSummary(records, listOf("kolesterol"), "Kolesterol")
+            listOf("asid urik", "gout").any { q.contains(it) } ->
+                healthRecordSummary(records, listOf("asid urik"), "Asid urik")
+            listOf("rekod kesihatan", "bacaan saya", "rekod saya").any { q.contains(it) } ->
+                if (records.isEmpty()) "Belum ada rekod kesihatan untuk profil aktif."
+                else "Rekod terkini:\n" + records.take(8).joinToString("\n") { "• ${it.category}: ${it.value} ${it.unit} (${it.recordedAt})" } +
+                    "\n\nPerubahan bacaan perlu ditafsir mengikut julat rujukan makmal, keadaan kesihatan dan nasihat klinikal."
+            else -> "Saya belum dapat menjawab soalan itu secara khusus dalam mod offline. Cuba tanya tentang senarai ubat atau rekod gula darah, tekanan darah, kolesterol dan asid urik. Untuk keputusan rawatan atau dos, rujuk doktor/ahli farmasi."
+        }
+    }
+
+    private fun healthRecordSummary(records: List<HealthRecord>, categories: List<String>, displayName: String): String {
+        val matches = records.filter { record -> categories.any { record.category.contains(it, ignoreCase = true) } }
+        if (matches.isEmpty()) return "Belum ada rekod $displayName untuk profil aktif."
+        return "Rekod $displayName terkini:\n" + matches.take(5).joinToString("\n") { "• ${it.value} ${it.unit} — ${it.recordedAt}" } +
+            "\n\nSaya hanya memaparkan rekod tersimpan, bukan membuat diagnosis. Tafsiran bacaan bergantung pada keadaan individu dan julat rujukan klinikal."
+    }
+
     private fun showHome() {
         val prefs = getSharedPreferences("medi_reminder", MODE_PRIVATE)
         val uid = activeAccountUid
@@ -580,7 +686,7 @@ class MainActivity : FragmentActivity() {
         body.addView(welcome, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(16) })
         label("PROFIL KELUARGA")
         menuButton("👥", "Urus Profil Pesakit", "Tambah atau pilih profil ahli keluarga") { showPatients() }
-        menuButton("⚙️", "Tetapan", "Bahasa aplikasi dan keselamatan peranti") { showSettings() }
+        menuButton("💬", "Tanya Ubat & Kesihatan", "Soal jawab panduan umum secara offline") { showHealthChat() }
         label("PENGURUSAN KESIHATAN")
         menuButton("💊", "Senarai Ubat", "Ubat dan peringatan") { showMedicines() }
         menuButton("📅", "Temu Janji", "Jadual klinik dan peringatan") { showAppointments() }
@@ -689,12 +795,18 @@ class MainActivity : FragmentActivity() {
 
         val name = field("Nama ubat")
         val dose = field("Dos seperti pada label/preskripsi")
-        val time = field("Waktu peringatan, contoh 08:00")
+        val time = field("Waktu peringatan (HH:MM; berbilang waktu dipisahkan koma, contoh 08:00, 14:00, 20:00)")
         val instructions = field("Arahan / catatan")
 
         button("Simpan ubat") {
             if (name.text.isBlank()) {
                 name.error = "Masukkan nama ubat"
+                return@button
+            }
+
+            val reminderTimes = time.text.toString().split(',', ';', '\n').map { it.trim() }.filter { it.isNotEmpty() }
+            if (reminderTimes.size > 8 || reminderTimes.any { !it.matches(Regex("""(?:[01]\d|2[0-3]):[0-5]\d""")) }) {
+                time.error = "Gunakan HH:MM yang sah, maksimum 8 waktu dipisahkan koma"
                 return@button
             }
 
@@ -1354,8 +1466,13 @@ class MainActivity : FragmentActivity() {
 
     private fun editMedicineDialog(item: Medicine) = editFields("Edit ubat", listOf(
         "Nama ubat" to item.name, "Dos pada label/preskripsi" to item.dose,
-        "Waktu HH:MM" to item.time, "Arahan/catatan" to item.instructions
+        "Waktu peringatan (HH:MM; berbilang waktu dipisahkan koma)" to item.time, "Arahan/catatan" to item.instructions
     )) { v ->
+        val reminderTimes = v[2].split(',', ';', '\n').map { it.trim() }.filter { it.isNotEmpty() }
+        if (reminderTimes.size > 8 || reminderTimes.any { !it.matches(Regex("""(?:[01]\d|2[0-3]):[0-5]\d""")) }) {
+            Toast.makeText(this, "Gunakan format HH:MM yang sah, maksimum 8 waktu.", Toast.LENGTH_LONG).show()
+            return@editFields
+        }
         if (v[0].isNotBlank()) lifecycleScope.launch {
             val updated = item.copy(name=v[0], dose=v[1], time=v[2], instructions=v[3])
             db.dao().updateMedicine(updated)
