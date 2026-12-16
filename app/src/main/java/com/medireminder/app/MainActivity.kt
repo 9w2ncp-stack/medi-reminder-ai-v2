@@ -68,7 +68,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     private var currentPageTitle: String = "Utama"
     private var currentPageKey: String = ""
     private var currentRootView: View? = null
-    private val pageHistory = ArrayDeque<Pair<View, String>>()
+    private val pageHistory = ArrayDeque<Triple<View, String, String>>()
     private val CREATE_BACKUP = 8101
     private val RESTORE_BACKUP = 8102
     private val CREATE_REPORT_PDF = 8103
@@ -268,7 +268,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
 
     private fun base(titleText: String) {
         val displayTitle = ui(titleText)
-        if (currentRootView != null && currentPageKey != titleText) pageHistory.addLast(currentRootView!! to currentPageTitle)
+        if (currentRootView != null && currentPageKey != titleText) pageHistory.addLast(Triple(currentRootView!!, currentPageTitle, currentPageKey))
         currentPageKey = titleText
         currentPageTitle = displayTitle
         val root = LinearLayout(this).apply {
@@ -333,7 +333,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 isFocusable = true
                 setPadding(0, 0, dp(10), 0)
                 setOnClickListener { goBack() }
-            }, LinearLayout.LayoutParams(dp(38), dp(42)))
+            }, 0, LinearLayout.LayoutParams(dp(38), dp(42)))
         }
         header.addView(titleRow)
         header.addView(TextView(this).apply {
@@ -401,7 +401,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         val previous = pageHistory.removeLast()
         currentRootView = previous.first
         currentPageTitle = previous.second
-        currentPageKey = previous.second
+        currentPageKey = previous.third
         setContentView(previous.first)
         return true
     }
