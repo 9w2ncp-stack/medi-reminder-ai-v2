@@ -583,7 +583,51 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     private fun currentLanguage(): String =
         getSharedPreferences("medi_reminder", MODE_PRIVATE).getString("app_language", "ms") ?: "ms"
 
-    private fun tr(ms: String, en: String): String = if (currentLanguage() == "en") en else ms
+    private val perakUi = mapOf(
+        "Selamat datang ke MYMEDIVIA" to "Haa, selamat datang ke MYMEDIVIA!",
+        "Urus profil keluarga, ubat, peringatan, temu janji dan rekod kesihatan dalam satu aplikasi." to "Kome boleh urus profil keluarga, ubat, peringatan, temu janji dan rekod kesihatan dalam satu aplikasi.",
+        "Pilih atau tambah profil ahli keluarga" to "Pilih atau tambah profil ahli keluarga kome",
+        "Senarai ubat, waktu pengambilan, stok dan temu janji" to "Senarai ubat, waktu makan, stok dengan temu janji",
+        "Bacaan kesihatan, trend dan laporan" to "Bacaan kesihatan, perubahan dengan laporan",
+        "Kembali ke Utama" to "Balik ke Utama",
+        "Cuaca Semasa" to "Cuaca Sekarang",
+        "Tanya Ubat & Kesihatan" to "Tanya Pasal Ubat & Kesihatan",
+        "Pilih kategori rekod dahulu." to "Pilih kategori rekod dulu, kome.",
+        "Masukkan bacaan" to "Masukkan bacaan dulu",
+        "Nama diperlukan" to "Nama kena isi dulu",
+        "Belum ada ubat." to "Belum ada ubat lagi.",
+        "Belum ada temu janji." to "Belum ada temu janji lagi.",
+        "Belum ada rekod kesihatan." to "Belum ada rekod kesihatan lagi.",
+        "Sila daftar atau pilih profil pesakit dahulu." to "Daftar atau pilih profil pesakit dulu, kome.",
+        "Sila semak tarikh dan masa temu janji." to "Cuba semak tarikh dengan masa temu janji tu.",
+        "Peringatan mesra. Sudah tiba masa untuk mengambil ubat anda." to "Hoi kome! Dah sampai masa makan ubat. Jangan dok lupa pulak.",
+        "Peringatan ubat." to "Hoi kome, ni peringatan ubat.",
+        "Peringatan temu janji." to "Hoi kome, jangan lupa temu janji."
+    )
+
+    private fun tr(ms: String, en: String): String = when (currentLanguage()) {
+        "en" -> en
+        "ms_perak" -> perakUi[ms] ?: perakize(ms)
+        else -> ms
+    }
+
+    private fun perakize(text: String): String {
+        var value = text
+        val replacements = listOf(
+            "Sila " to "Tolong ",
+            " dahulu" to " dulu",
+            " anda" to " kome",
+            " Anda" to " Kome",
+            " tidak " to " tak ",
+            "Tidak " to "Tak ",
+            "Lihat " to "Tengok ",
+            "Semak " to "Periksa ",
+            "Jangan lupa" to "Jangan dok lupa",
+            "Sudah tiba masa" to "Dah sampai masa"
+        )
+        for ((from, to) in replacements) value = value.replace(from, to)
+        return value
+    }
     private val englishUi = mapOf(
         "Pendaftaran Profil Pertama" to "First Profile Registration",
         "PROFIL PEMILIK" to "OWNER PROFILE",
@@ -823,7 +867,11 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         "Batal" to "Cancel"
     )
 
-    private fun ui(text: String): String = if (currentLanguage() == "en") englishUi[text] ?: text else text
+    private fun ui(text: String): String = when (currentLanguage()) {
+        "en" -> englishUi[text] ?: text
+        "ms_perak" -> perakUi[text] ?: perakize(text)
+        else -> text
+    }
 
     private fun showSettings() {
         base(tr("Tetapan", "Settings"))
