@@ -34,3 +34,13 @@ data class CaregiverPermission(@PrimaryKey(autoGenerate = true) val id: Long = 0
 
 @Entity(tableName = "audit_logs", indices = [Index(value = ["entityType", "entityId"]), Index("changedAt")])
 data class AuditLog(@PrimaryKey(autoGenerate = true) val id: Long = 0, val entityType: String, val entityId: Long, val action: String, val oldValue: String = "", val newValue: String = "", val reason: String = "", val changedAt: String)
+
+
+@Entity(tableName = "allergy_records", indices = [Index("patientId")])
+data class AllergyRecord(@PrimaryKey(autoGenerate = true) val id: Long = 0, val patientId: Long, val allergen: String, val reaction: String = "", val severity: String = "", val notes: String = "")
+
+@Entity(tableName = "medical_history_records", indices = [Index("patientId")])
+data class MedicalHistoryRecord(@PrimaryKey(autoGenerate = true) val id: Long = 0, val patientId: Long, val condition: String, val diagnosedAt: String = "", val notes: String = "")
+
+@Entity(tableName = "vaccination_records", indices = [Index("patientId")])
+data class VaccinationRecord(@PrimaryKey(autoGenerate = true) val id: Long = 0, val patientId: Long, val vaccineName: String, val dateGiven: String, val dose: String = "", val nextDue: String = "", val notes: String = "")
