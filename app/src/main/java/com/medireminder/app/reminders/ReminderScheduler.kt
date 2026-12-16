@@ -40,6 +40,17 @@ object ReminderScheduler {
 
             val now = Calendar.getInstance()
             val first = Calendar.getInstance().apply {
+                val parsedStart = if (medicine.startDate.isNotBlank()) {
+                    runCatching {
+                        SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }.parse(medicine.startDate)
+                    }.getOrNull()
+                } else null
+                if (parsedStart != null) {
+                    val startCalendar = Calendar.getInstance().apply { time = parsedStart }
+                    set(Calendar.YEAR, startCalendar.get(Calendar.YEAR))
+                    set(Calendar.MONTH, startCalendar.get(Calendar.MONTH))
+                    set(Calendar.DAY_OF_MONTH, startCalendar.get(Calendar.DAY_OF_MONTH))
+                }
                 set(Calendar.HOUR_OF_DAY, hour)
                 set(Calendar.MINUTE, minute)
                 set(Calendar.SECOND, 0)
