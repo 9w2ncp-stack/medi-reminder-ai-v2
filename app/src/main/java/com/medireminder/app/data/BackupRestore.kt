@@ -23,7 +23,7 @@ object BackupRestore {
             .put("patients", JSONArray().apply {
                 dao.allPatients().forEach { put(JSONObject()
                     .put("id", it.id).put("name", it.name).put("phone", it.phone)
-                    .put("clinic", it.clinic).put("notes", it.notes).put("archived", it.archived).put("ownerUid", it.ownerUid)) }
+                    .put("clinic", it.clinic).put("notes", it.notes).put("archived", it.archived).put("ownerUid", it.ownerUid).put("bloodGroup", it.bloodGroup).put("emergencyContactName", it.emergencyContactName).put("emergencyContactPhone", it.emergencyContactPhone)) }
             })
             .put("medicines", JSONArray().apply {
                 dao.allMedicines().forEach { put(JSONObject()
@@ -75,6 +75,9 @@ object BackupRestore {
                     .put("canView", it.canView).put("canConfirmIntake", it.canConfirmIntake)
                     .put("createdAt", it.createdAt)) }
             })
+            .put("allergies", JSONArray().apply { dao.allAllergies().forEach { put(JSONObject().put("id",it.id).put("patientId",it.patientId).put("allergen",it.allergen).put("reaction",it.reaction).put("severity",it.severity).put("notes",it.notes)) } })
+            .put("medicalHistory", JSONArray().apply { dao.allMedicalHistory().forEach { put(JSONObject().put("id",it.id).put("patientId",it.patientId).put("condition",it.condition).put("diagnosedAt",it.diagnosedAt).put("notes",it.notes)) } })
+            .put("vaccinations", JSONArray().apply { dao.allVaccinations().forEach { put(JSONObject().put("id",it.id).put("patientId",it.patientId).put("vaccineName",it.vaccineName).put("dateGiven",it.dateGiven).put("dose",it.dose).put("nextDue",it.nextDue).put("notes",it.notes)) } })
             .put("auditLogs", JSONArray().apply {
                 dao.allAuditLogs().forEach { put(JSONObject()
                     .put("id", it.id).put("entityType", it.entityType).put("entityId", it.entityId)
@@ -110,7 +113,7 @@ object BackupRestore {
         val patients = (0 until arr("patients").length()).map { i ->
             val o = arr("patients").getJSONObject(i)
             Patient(o.getLong("id"), o.getString("name"), o.optString("phone"),
-                o.optString("clinic"), o.optString("notes"), o.optBoolean("archived", false), o.optString("ownerUid", ""))
+                o.optString("clinic"), o.optString("notes"), o.optBoolean("archived", false), o.optString("ownerUid", ""), o.optString("bloodGroup", ""), o.optString("emergencyContactName", ""), o.optString("emergencyContactPhone", ""))
         }
         val medicines = (0 until arr("medicines").length()).map { i ->
             val o = arr("medicines").getJSONObject(i)
@@ -154,6 +157,9 @@ object BackupRestore {
             CaregiverPermission(o.getLong("id"), o.getLong("patientId"), o.getString("caregiverUid"),
                 o.optBoolean("canView"), o.optBoolean("canConfirmIntake"), o.optString("createdAt"))
         }
+        val allergies = (0 until arr("allergies").length()).map { i -> val o=arr("allergies").getJSONObject(i); AllergyRecord(o.getLong("id"),o.getLong("patientId"),o.getString("allergen"),o.optString("reaction"),o.optString("severity"),o.optString("notes")) }
+        val medicalHistory = (0 until arr("medicalHistory").length()).map { i -> val o=arr("medicalHistory").getJSONObject(i); MedicalHistoryRecord(o.getLong("id"),o.getLong("patientId"),o.getString("condition"),o.optString("diagnosedAt"),o.optString("notes")) }
+        val vaccinations = (0 until arr("vaccinations").length()).map { i -> val o=arr("vaccinations").getJSONObject(i); VaccinationRecord(o.getLong("id"),o.getLong("patientId"),o.getString("vaccineName"),o.getString("dateGiven"),o.optString("dose"),o.optString("nextDue"),o.optString("notes")) }
         val auditLogs = (0 until arr("auditLogs").length()).map { i ->
             val o = arr("auditLogs").getJSONObject(i)
             AuditLog(o.getLong("id"), o.getString("entityType"), o.getLong("entityId"),
@@ -170,6 +176,9 @@ object BackupRestore {
             if (batches.isNotEmpty()) dao.mergeStockBatches(batches)
             if (appointments.isNotEmpty()) dao.mergeAppointments(appointments)
             if (records.isNotEmpty()) dao.mergeRecords(records)
+            if (allergies.isNotEmpty()) dao.mergeAllergies(allergies)
+            if (medicalHistory.isNotEmpty()) dao.mergeMedicalHistory(medicalHistory)
+            if (vaccinations.isNotEmpty()) dao.mergeVaccinations(vaccinations)
             if (intakeLogs.isNotEmpty()) dao.mergeIntakeLogs(intakeLogs)
             if (movements.isNotEmpty()) dao.mergeStockMovements(movements)
             if (permissions.isNotEmpty()) dao.mergeCaregiverPermissions(permissions)
