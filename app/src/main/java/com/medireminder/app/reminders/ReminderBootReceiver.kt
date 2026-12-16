@@ -7,6 +7,10 @@ import androidx.room.Room
 import com.medireminder.app.data.AppDatabase
 import com.medireminder.app.data.MIGRATION_1_2
 import com.medireminder.app.data.MIGRATION_2_3
+import com.medireminder.app.data.MIGRATION_3_4
+import com.medireminder.app.data.MIGRATION_4_5
+import com.medireminder.app.data.MIGRATION_5_6
+import com.medireminder.app.data.MIGRATION_6_7
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -25,7 +29,14 @@ class ReminderBootReceiver : BroadcastReceiver() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "medi-reminder-v2.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
+                ).addMigrations(
+                    MIGRATION_1_2,
+                    MIGRATION_2_3,
+                    MIGRATION_3_4,
+                    MIGRATION_4_5,
+                    MIGRATION_5_6,
+                    MIGRATION_6_7
+                ).build()
                 db.dao().allMedicines().forEach {
                     ReminderScheduler.scheduleMedicine(context.applicationContext, it)
                 }
