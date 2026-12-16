@@ -34,10 +34,10 @@ val MIGRATION_1_2: Migration = object : Migration(1, 2) {
 }
 
 @Database(
-    entities = [Patient::class, Medicine::class, Appointment::class, HealthRecord::class,
+    entities = [Patient::class, Medicine::class, Appointment::class, HealthRecord::class, AllergyRecord::class, MedicalHistoryRecord::class, VaccinationRecord::class,
         MedicationSchedule::class, MedicationIntakeLog::class, MedicineStockBatch::class,
         StockMovement::class, CaregiverPermission::class, AuditLog::class],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -56,5 +56,19 @@ val MIGRATION_2_3: Migration = object : Migration(2, 3) {
 val MIGRATION_3_4: Migration = object : Migration(3, 4) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE patients ADD COLUMN bloodGroup TEXT NOT NULL DEFAULT ''")
+    }
+}
+
+
+val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE patients ADD COLUMN emergencyContactName TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE patients ADD COLUMN emergencyContactPhone TEXT NOT NULL DEFAULT ''")
+        db.execSQL("CREATE TABLE IF NOT EXISTS allergy_records (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, patientId INTEGER NOT NULL, allergen TEXT NOT NULL, reaction TEXT NOT NULL, severity TEXT NOT NULL, notes TEXT NOT NULL)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_allergy_records_patientId ON allergy_records(patientId)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS medical_history_records (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, patientId INTEGER NOT NULL, condition TEXT NOT NULL, diagnosedAt TEXT NOT NULL, notes TEXT NOT NULL)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_medical_history_records_patientId ON medical_history_records(patientId)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS vaccination_records (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, patientId INTEGER NOT NULL, vaccineName TEXT NOT NULL, dateGiven TEXT NOT NULL, dose TEXT NOT NULL, nextDue TEXT NOT NULL, notes TEXT NOT NULL)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_vaccination_records_patientId ON vaccination_records(patientId)")
     }
 }
