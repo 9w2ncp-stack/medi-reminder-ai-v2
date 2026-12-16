@@ -786,15 +786,19 @@ class MainActivity : FragmentActivity() {
             "✓ Kunci aplikasi menggunakan pengesahan peranti",
             "✓ Eksport dan pemulihan backup setempat tersulit"
         ).forEach { card(it) }
-        label("BELUM LENGKAP / BELUM DISAHKAN")
+        label("FUNGSI TAMBAHAN YANG TELAH DIBANGUNKAN")
         listOf(
-            "• Pemindahan data terus antara telefon melalui Wi-Fi setempat belum dibangunkan.",
-            "• Kalendar menyokong import manual acara daripada kalendar telefon dan eksport melalui skrin tambah acara; bukan sync masa nyata.",
-            "• Komen bacaan kesihatan automatik dan analisis trend belum lengkap.",
-            "• Log audit belum merangkumi setiap perubahan dalam semua modul.",
-            "• Ujian notifikasi, alarm, bateri dan pemulihan perlu dibuat pada telefon sebenar.",
-            "• Aksesibiliti, saiz teks dan paparan pelbagai skrin masih perlu diuji.",
-            "• Semakan keselamatan dan ujian sandaran/pemulihan akhir diperlukan sebelum keluaran awam."
+            "✓ Pemindahan fail backup tersulit antara dua telefon melalui Wi-Fi setempat dengan kod padanan sekali guna.",
+            "✓ Import acara kalendar telefon ke dalam temu janji MYMEDIVIA; eksport temu janji melalui kalendar Android.",
+            "✓ Log audit untuk penambahan, suntingan dan pemadaman utama profil, ubat, temu janji serta rekod kesihatan."
+        ).forEach { card(it) }
+        label("MASIH PERLU PENGESAHAN")
+        listOf(
+            "• Pemindahan Wi-Fi memerlukan kedua-dua telefon pada rangkaian sama; perlu diuji pada telefon sebenar.",
+            "• Integrasi kalendar ialah import/eksport manual, bukan sync automatik masa nyata.",
+            "• Komen klinikal automatik tidak diaktifkan; perbandingan bacaan hanya menunjukkan perubahan angka.",
+            "• Ujian notifikasi, alarm, bateri, aksesibiliti, sandaran dan pemulihan perlu dibuat pada telefon sebenar.",
+            "• Semakan keselamatan akhir diperlukan sebelum keluaran awam."
         ).forEach { card(it) }
         card("Status ini ialah ringkasan pembangunan, bukan pengesahan klinikal atau jaminan semua fungsi telah diuji pada setiap peranti.")
         button("Kembali ke Tetapan") { showSettings() }
@@ -1275,7 +1279,7 @@ class MainActivity : FragmentActivity() {
         }
         lifecycleScope.launch {
             try {
-                val existing = db.dao().appointments(selectedPatientId).first()
+                val existing = db.dao().appointments(selectedPatientId).first().toMutableList()
                 val now = System.currentTimeMillis()
                 val startRange = now - 365L * 24 * 60 * 60 * 1000
                 val endRange = now + 730L * 24 * 60 * 60 * 1000
@@ -1315,6 +1319,7 @@ class MainActivity : FragmentActivity() {
                             val id = db.dao().addAppointment(item)
                             logAudit("APPOINTMENT", id, "IMPORT_CALENDAR", "", eventTitle, "patientId=$selectedPatientId")
                             ReminderScheduler.scheduleAppointment(this@MainActivity, item.copy(id = id))
+                            existing.add(item)
                             imported++
                         }
                     }
@@ -1437,12 +1442,12 @@ class MainActivity : FragmentActivity() {
                 val p = port.text.toString().toIntOrNull()
                 val h = host.text.toString().trim()
                 val pin = code.text.toString().trim()
-                if (h.isBlank() || p !in 1..65535 || !pin.matches(Regex("\\d{6}"))) {
+                if (h.isBlank() || p == null || p !in 1..65535 || !pin.matches(Regex("\\d{6}"))) {
                     Toast.makeText(this, "Semak alamat IP, port dan kod padanan.", Toast.LENGTH_LONG).show()
                     return@setPositiveButton
                 }
                 pendingWifiHost = h
-                pendingWifiPort = p!!
+                pendingWifiPort = p
                 pendingWifiCode = pin
                 val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
