@@ -68,6 +68,12 @@ class MainActivity : FragmentActivity() {
     private val canvas = Color.rgb(242, 247, 252)
     private val accent = Color.rgb(220, 246, 245)
 
+    override fun onDestroy() {
+        wifiTransferSession?.close()
+        wifiTransferSession = null
+        super.onDestroy()
+    }
+
     private fun rounded(color: Int, radius: Float = 18f): GradientDrawable =
         GradientDrawable().apply { setColor(color); cornerRadius = radius; setStroke(1, Color.rgb(213, 229, 233)) }
 
@@ -1518,6 +1524,7 @@ class MainActivity : FragmentActivity() {
                 startActivityForResult(intent, CREATE_BACKUP)
             }
         }
+        card("Sebelum menghantar, eksport dahulu fail backup tersulit melalui butang Eksport / Simpan Backup Tersulit. Selepas itu pilih fail .mrbak tersebut di sini.")
         button("Hantar Backup melalui Wi-Fi Setempat") {
             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
