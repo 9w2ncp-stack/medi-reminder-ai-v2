@@ -37,11 +37,11 @@ class ReminderReceiver : BroadcastReceiver() {
 
         val prefs = context.getSharedPreferences("medi_reminder", Context.MODE_PRIVATE)
         if (prefs.getBoolean("voice_reminders_enabled", false)) {
-            speakReminder(context, title, message, prefs.getString("app_language", "ms") == "ms_perak")
+            speakReminder(context, title, message, prefs.getString("app_language", "ms") ?: "ms")
         }
     }
 
-    private fun speakReminder(context: Context, title: String, message: String, perakStyle: Boolean) {
+    private fun speakReminder(context: Context, title: String, message: String, language: String) {
         val pending = goAsync()
         val handler = Handler(Looper.getMainLooper())
         var finished = false
@@ -67,9 +67,11 @@ class ReminderReceiver : BroadcastReceiver() {
                     finishOnce()
                     return@TextToSpeech
                 }
-                val languageStatus = tts.setLanguage(Locale("ms", "MY"))
+                val languageCode = if (language == "en") "en" else "ms"
+                val locale = if (languageCode == "en") Locale.UK else Locale("ms", "MY")
+                val languageStatus = tts.setLanguage(locale)
                 val offlineVoice = tts.voices
-                    ?.filter { it.locale.language == "ms" && !it.isNetworkConnectionRequired }
+                    ?.filter { it.locale.language == languageCode && !it.isNetworkConnectionRequired }
                     ?.maxByOrNull { it.quality }
                 if (offlineVoice != null) tts.voice = offlineVoice
                 if (languageStatus == TextToSpeech.LANG_MISSING_DATA ||
@@ -82,10 +84,12 @@ class ReminderReceiver : BroadcastReceiver() {
                 }
                 tts.setSpeechRate(0.92f)
                 val spokenTitle = when {
+                    languageCode == "en" && title.startsWith("Peringatan ubat:", true) -> "Medication reminder."
+                    languageCode == "en" && title.startsWith("Temu janji:", true) -> "Appointment reminder."
                     title.startsWith("Peringatan ubat:", true) ->
-                        if (perakStyle) "Hoi kome! Dah sampai masa makan ubat." else "Peringatan ubat."
+                        if (language == "ms_perak") "Hoi kome! Dah sampai masa makan ubat." else "Peringatan ubat."
                     title.startsWith("Temu janji:", true) ->
-                        if (perakStyle) "Hoi kome! Jangan lupa temu janji." else "Peringatan temu janji."
+                        if (language == "ms_perak") "Hoi kome! Jangan lupa temu janji." else "Peringatan temu janji."
                     else -> title
                 }
                 val spokenText = "$spokenTitle $message"
