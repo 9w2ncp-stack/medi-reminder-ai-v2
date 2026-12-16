@@ -542,6 +542,7 @@ class MainActivity : FragmentActivity() {
                 val patientId = if (existing != null) {
                     db.dao().updatePatient(existing.copy(name=fullName, phone=phone.text.toString().trim(),
                         clinic=clinic.text.toString().trim(), notes=notes.text.toString().trim()))
+                    logAudit("PATIENT", existing.id, "UPDATE", existing.name, fullName, "patientId=${existing.id}")
                     existing.id
                 } else {
                     db.dao().addPatient(Patient(name=fullName, phone=phone.text.toString().trim(),
@@ -867,6 +868,7 @@ class MainActivity : FragmentActivity() {
         button("Arkibkan profil") {
             lifecycleScope.launch {
                 db.dao().archivePatient(patient.id)
+                logAudit("PATIENT", patient.id, "ARCHIVE", patient.name, "", "patientId=${patient.id}")
                 runOnUiThread { showPatients() }
             }
         }
@@ -914,6 +916,7 @@ class MainActivity : FragmentActivity() {
                         instructions = instructions.text.toString()
                     )
                 val newId = db.dao().addMedicine(newMedicine)
+                logAudit("MEDICINE", newId, "CREATE", "", newMedicine.name, "patientId=${selectedPatientId}")
                 ReminderScheduler.scheduleMedicine(this@MainActivity, newMedicine.copy(id = newId))
 
                 runOnUiThread {
@@ -947,6 +950,7 @@ class MainActivity : FragmentActivity() {
                     button("Nyahaktif ubat: ${medicine.name}") {
                         lifecycleScope.launch {
                             db.dao().archiveMedicine(medicine.id)
+                            logAudit("MEDICINE", medicine.id, "ARCHIVE", medicine.name, "", "patientId=${selectedPatientId}")
                             ReminderScheduler.cancelMedicine(this@MainActivity, medicine.id)
                             runOnUiThread { showMedicines() }
                         }
@@ -985,6 +989,7 @@ class MainActivity : FragmentActivity() {
                         notes = notes.text.toString()
                     )
                 val newId = db.dao().addAppointment(newAppointment)
+                logAudit("APPOINTMENT", newId, "CREATE", "", newAppointment.title, "patientId=${selectedPatientId}")
                 ReminderScheduler.scheduleAppointment(this@MainActivity, newAppointment.copy(id = newId))
 
                 runOnUiThread { showAppointments() }
@@ -1008,7 +1013,7 @@ class MainActivity : FragmentActivity() {
                     )
                     button("Tambah ke Kalendar Telefon") { addAppointmentToCalendar(appointment) }
                     button("Edit temu janji") { editAppointmentDialog(appointment) }
-                    button("Padam temu janji") { AlertDialog.Builder(this@MainActivity).setTitle("Padam temu janji?").setNegativeButton("Batal", null).setPositiveButton("Padam") { _, _ -> lifecycleScope.launch { db.dao().deleteAppointment(appointment); ReminderScheduler.cancelAppointment(this@MainActivity, appointment.id); runOnUiThread { showAppointments() } } }.show() }
+                    button("Padam temu janji") { AlertDialog.Builder(this@MainActivity).setTitle("Padam temu janji?").setNegativeButton("Batal", null).setPositiveButton("Padam") { _, _ -> lifecycleScope.launch { db.dao().deleteAppointment(appointment); logAudit("APPOINTMENT", appointment.id, "DELETE", appointment.title, "", "patientId=${selectedPatientId}"); ReminderScheduler.cancelAppointment(this@MainActivity, appointment.id); runOnUiThread { showAppointments() } } }.show() }
                 }
             }
         }
@@ -1127,6 +1132,7 @@ class MainActivity : FragmentActivity() {
                         notes = notes.text.toString().trim()
                     )
                 )
+                logAudit("HEALTH_RECORD", selectedPatientId, "CREATE", "", "${categoryToSave}: ${value.text.toString().trim()}", "patientId=${selectedPatientId}")
                 if (categoryToSave == "Tekanan darah") {
                     db.dao().addRecord(
                         HealthRecord(
@@ -1169,6 +1175,7 @@ class MainActivity : FragmentActivity() {
                             .setPositiveButton("Padam") { _, _ ->
                                 lifecycleScope.launch {
                                     db.dao().deleteRecord(record)
+                                    logAudit("HEALTH_RECORD", record.id, "DELETE", "${record.category}: ${record.value}", "", "patientId=${selectedPatientId}")
                                     runOnUiThread { showRecords() }
                                 }
                             }.show()
@@ -1543,6 +1550,17 @@ class MainActivity : FragmentActivity() {
      * Compares a reading only with the previous saved reading of the same category/unit.
      * This is a neutral history comparison, not a clinical interpretation.
      */
+    private suspend fun logAudit(
+        entityType: String, entityId: Long, action: String,
+        oldValue: String = "", newValue: String = "", reason: String = ""
+    ) {
+        val timestamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(java.util.Date())
+        db.dao().addAuditLog(AuditLog(
+            entityType = entityType, entityId = entityId, action = action,
+            oldValue = oldValue, newValue = newValue, reason = reason, changedAt = timestamp
+        ))
+    }
+
     private fun recordTrend(current: HealthRecord, previous: HealthRecord): String {
         if (current.category.equals("Tekanan darah", ignoreCase = true)) {
             val pattern = Regex("""(\d+(?:[.,]\d+)?)\s*/\s*(\d+(?:[.,]\d+)?)""")
@@ -1587,6 +1605,7 @@ class MainActivity : FragmentActivity() {
                 val v = inputs.map { it.text.toString().trim() }
                 if (v[0].isNotBlank()) lifecycleScope.launch {
                     db.dao().updatePatient(item.copy(name=v[0], phone=v[1], clinic=v[2], notes=v[3]))
+                    logAudit("PATIENT", item.id, "UPDATE", item.name, v[0], "patientId=${item.id}")
                     runOnUiThread { showPatients() }
                 }
             }.show()
@@ -1616,6 +1635,7 @@ class MainActivity : FragmentActivity() {
         if (v[0].isNotBlank()) lifecycleScope.launch {
             val updated = item.copy(name=v[0], dose=v[1], time=v[2], instructions=v[3])
             db.dao().updateMedicine(updated)
+            logAudit("MEDICINE", item.id, "UPDATE", item.name, updated.name, "patientId=${item.patientId}")
             ReminderScheduler.cancelMedicine(this@MainActivity, item.id)
             ReminderScheduler.scheduleMedicine(this@MainActivity, updated)
             runOnUiThread { showMedicines() }
@@ -1629,6 +1649,7 @@ class MainActivity : FragmentActivity() {
         if (v[0].isNotBlank() && v[1].isNotBlank()) lifecycleScope.launch {
             val updated = item.copy(title=v[0], date=v[1], time=v[2], location=v[3], notes=v[4])
             db.dao().updateAppointment(updated)
+            logAudit("APPOINTMENT", item.id, "UPDATE", item.title, updated.title, "patientId=${item.patientId}")
             ReminderScheduler.cancelAppointment(this@MainActivity, item.id)
             ReminderScheduler.scheduleAppointment(this@MainActivity, updated)
             runOnUiThread { showAppointments() }
@@ -1641,6 +1662,7 @@ class MainActivity : FragmentActivity() {
     )) { v ->
         if (v[0].isNotBlank() && v[1].isNotBlank()) lifecycleScope.launch {
             db.dao().updateRecord(item.copy(category=v[0], value=v[1], unit=v[2], recordedAt=v[3], notes=v[4]))
+            logAudit("HEALTH_RECORD", item.id, "UPDATE", "${item.category}: ${item.value}", "${v[0]}: ${v[1]}", "patientId=${item.patientId}")
             runOnUiThread { showRecords() }
         }
     }
