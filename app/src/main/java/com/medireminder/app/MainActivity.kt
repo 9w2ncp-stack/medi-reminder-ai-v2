@@ -169,8 +169,8 @@ class MainActivity : ComponentActivity() {
                 unlockPromptShowing = false
                 if (securityPrefs.getBoolean("biometric_lock_enabled", false)) {
                     appUnlocked = false
-                    Toast.makeText(this@MainActivity, "MYMEDIVIA dikunci. Sahkan identiti untuk meneruskan.", Toast.LENGTH_SHORT).show()
-                    window.decorView.post { if (!isFinishing) showDeviceUnlockPrompt() }
+                    Toast.makeText(this@MainActivity, "MYMEDIVIA dikunci. Buka semula aplikasi dan sahkan identiti.", Toast.LENGTH_LONG).show()
+                    finish()
                 }
             }
             override fun onAuthenticationFailed() {
