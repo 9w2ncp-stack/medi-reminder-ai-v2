@@ -88,7 +88,10 @@ object BackupRestore {
                     put(JSONObject().put("id", doc.id).put("patientId", doc.patientId)
                         .put("category", doc.category).put("title", doc.title)
                         .put("extractedText", doc.extractedText).put("createdAt", doc.createdAt)
-                        .put("imageBase64", imageData))
+                        .put("visitDate", doc.visitDate).put("visitTime", doc.visitTime)
+                        .put("facility", doc.facility).put("clinician", doc.clinician)
+                        .put("importantTime", doc.importantTime).put("followUpDate", doc.followUpDate)
+                        .put("notes", doc.notes).put("imageBase64", imageData))
                 }
             })
             .put("auditLogs", JSONArray().apply {
@@ -181,7 +184,7 @@ object BackupRestore {
             if (bytes.isNotEmpty()) file.writeBytes(bytes)
             HealthDocument(o.getLong("id"), o.getLong("patientId"), o.optString("category"),
                 o.optString("title"), if (bytes.isNotEmpty()) file.absolutePath else "",
-                o.optString("extractedText"), o.optString("createdAt"))
+                o.optString("extractedText"), o.optString("createdAt"), o.optString("visitDate"), o.optString("visitTime"),\n                o.optString("facility"), o.optString("clinician"), o.optString("importantTime"), o.optString("followUpDate"), o.optString("notes"))
         }
         val auditLogs = (0 until arr("auditLogs").length()).map { i ->
             val o = arr("auditLogs").getJSONObject(i)
