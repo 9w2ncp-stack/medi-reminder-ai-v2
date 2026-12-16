@@ -26,7 +26,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.9"
+          gradle-version: "8.13"
 
       - name: Prepare stable signing keystore (when configured)
         id: signing
@@ -111,7 +111,6 @@ jobs:
             app/build/reports/androidTests/connected/debug/
             app/build/outputs/androidTest-results/connected/
 
-
       - name: Preserve Room v1 and v2 schemas in repository
         run: |
           mkdir -p app/schemas/com.medireminder.app.data.AppDatabase
@@ -124,7 +123,6 @@ jobs:
             git commit -m "Store Room database schemas v1 and v2"
             git push origin HEAD:feature/room-v2-migration
           fi
-
 
       - name: Upload Room schema
         uses: actions/upload-artifact@v4
