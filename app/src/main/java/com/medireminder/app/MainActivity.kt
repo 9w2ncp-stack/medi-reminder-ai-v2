@@ -778,12 +778,15 @@ class MainActivity : FragmentActivity() {
             "✓ Kunci aplikasi menggunakan pengesahan peranti",
             "✓ Eksport dan pemulihan backup setempat tersulit"
         ).forEach { card(it) }
-        label("PENAMBAHBAIKAN SETERUSNYA")
+        label("BELUM LENGKAP / BELUM DISAHKAN")
         listOf(
-            "• Ujian menyeluruh pada telefon sebenar dan pemulihan selepas kemas kini",
-            "• Log aktiviti automatik yang konsisten bagi semua modul",
-            "• Pengesahan aksesibiliti, saiz teks dan paparan skrin kecil",
-            "• Semakan keselamatan dan ujian sandaran/pemulihan sebelum keluaran awam"
+            "• Pemindahan data terus antara telefon melalui Wi-Fi setempat belum dibangunkan.",
+            "• Kalendar: aplikasi membuka skrin tambah acara Android; penyegerakan dua hala automatik belum tersedia.",
+            "• Komen bacaan kesihatan automatik dan analisis trend belum lengkap.",
+            "• Log audit belum merangkumi setiap perubahan dalam semua modul.",
+            "• Ujian notifikasi, alarm, bateri dan pemulihan perlu dibuat pada telefon sebenar.",
+            "• Aksesibiliti, saiz teks dan paparan pelbagai skrin masih perlu diuji.",
+            "• Semakan keselamatan dan ujian sandaran/pemulihan akhir diperlukan sebelum keluaran awam."
         ).forEach { card(it) }
         card("Status ini ialah ringkasan pembangunan, bukan pengesahan klinikal atau jaminan semua fungsi telah diuji pada setiap peranti.")
         button("Kembali ke Tetapan") { showSettings() }
