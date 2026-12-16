@@ -28,6 +28,8 @@ import android.graphics.pdf.PdfDocument
 import android.graphics.Paint
 import android.graphics.BitmapFactory
 import android.provider.CalendarContract
+import android.provider.MediaStore
+import androidx.core.content.FileProvider
 import java.text.SimpleDateFormat
 import java.util.Locale
 import android.graphics.Typeface
@@ -66,6 +68,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     private val RESTORE_BACKUP = 8102
     private val CREATE_REPORT_PDF = 8103
     private var pendingReportText: String = ""
+    private var pendingCameraFile: File? = null
     private var pendingBackupPassword: CharArray? = null
     private var stepTrackingActive = false
     private var stepCounterView: TextView? = null
@@ -130,7 +133,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             applicationContext,
             AppDatabase::class.java,
             "medi-reminder-v2.db"
-        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7).build()
+        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8).build()
 
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -1158,9 +1161,10 @@ class MainActivity : FragmentActivity(), SensorEventListener {
 
     private fun showHealthDocuments() {
         if (!requirePatient()) return
-        base("Dokumen Kesihatan")
-        card("Pilih gambar buku temu janji, keputusan makmal atau dokumen bekalan ubat daripada galeri/fail. Pengecaman teks berjalan pada telefon. Semak dan betulkan teks sebelum menyimpan. Gambar dokumen bersaiz melebihi 8 MB mungkin tidak disertakan dalam backup.")
-        button("＋ Pilih Gambar Dokumen") {
+        base("Nota & Arkib Dokumen Kesihatan")
+        card("Simpan gambar arahan doktor, surat klinik, keputusan makmal dan nota kesihatan. Gambar asal serta maklumat lawatan disimpan pada telefon untuk rujukan kemudian.")
+        button("📷 Ambil Gambar Dengan Kamera") { captureHealthDocument() }
+        button("＋ Pilih Gambar Dari Galeri") {
             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = "image/*"
@@ -1168,30 +1172,76 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             }
             startActivityForResult(intent, 8111)
         }
-        label("DOKUMEN DISIMPAN")
-        lifecycleScope.launch {
-            val docs = db.dao().healthDocuments(selectedPatientId).first()
-            runOnUiThread {
-                if (docs.isEmpty()) card("Belum ada dokumen disimpan.")
-                docs.forEach { doc ->
-                    card("${doc.title}\nKategori: ${doc.category}\nTarikh simpan: ${doc.createdAt}")
-                    button("Lihat dokumen & teks") { showHealthDocumentDetail(doc) }
-                    button("Padam dokumen") {
-                        AlertDialog.Builder(this@MainActivity).setTitle("Padam dokumen?")
-                            .setMessage("Fail gambar dan teks dokumen ini akan dipadam daripada telefon.")
-                            .setNegativeButton("Batal", null)
-                            .setPositiveButton("Padam") { _, _ ->
-                                lifecycleScope.launch {
-                                    runCatching { File(doc.filePath).delete() }
-                                    db.dao().deleteHealthDocument(doc)
-                                    runOnUiThread { showHealthDocuments() }
-                                }
-                            }.show()
-                    }
+        val search = EditText(this).apply { hint = "Cari tajuk, klinik, kategori atau nota"; textSize = 14f }
+        body.addView(search, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
+        val listArea = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        body.addView(listArea, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
+        var allDocs: List<HealthDocument> = emptyList()
+        fun renderDocs(query: String = "") {
+            listArea.removeAllViews()
+            val q = query.trim().lowercase(Locale.ROOT)
+            val filtered = allDocs.filter { doc ->
+                q.isBlank() || listOf(doc.title, doc.category, doc.facility, doc.clinician, doc.notes, doc.extractedText, doc.visitDate, doc.visitTime)
+                    .any { it.lowercase(Locale.ROOT).contains(q) }
+            }
+            if (filtered.isEmpty()) {
+                val empty = TextView(this).apply {
+                    text = if (allDocs.isEmpty()) "Belum ada dokumen disimpan." else "Tiada dokumen sepadan dengan carian."
+                    textSize = 14f; setTextColor(muted); setPadding(0, dp(12), 0, dp(12))
+                }
+                listArea.addView(empty)
+            }
+            filtered.forEach { doc ->
+                val summary = buildString {
+                    append(doc.category)
+                    if (doc.visitDate.isNotBlank()) append("\nTarikh lawatan: ${doc.visitDate}")
+                    if (doc.visitTime.isNotBlank()) append("  •  ${doc.visitTime}")
+                    if (doc.facility.isNotBlank()) append("\nTempat: ${doc.facility}")
+                }
+                card("${doc.title}\n$summary")
+                button("Lihat nota & dokumen") { showHealthDocumentDetail(doc) }
+                button("Padam dokumen") {
+                    AlertDialog.Builder(this@MainActivity).setTitle("Padam dokumen?")
+                        .setMessage("Gambar asal dan nota dokumen ini akan dipadam daripada telefon.")
+                        .setNegativeButton("Batal", null)
+                        .setPositiveButton("Padam") { _, _ ->
+                            lifecycleScope.launch {
+                                runCatching { if (doc.filePath.isNotBlank()) File(doc.filePath).delete() }
+                                db.dao().deleteHealthDocument(doc)
+                                runOnUiThread { showHealthDocuments() }
+                            }
+                        }.show()
                 }
             }
         }
+        search.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = renderDocs(s?.toString().orEmpty())
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
+        lifecycleScope.launch {
+            allDocs = db.dao().healthDocuments(selectedPatientId).first()
+            runOnUiThread { renderDocs(search.text.toString()) }
+        }
         button("Kembali") { showSupportHub() }
+    }
+
+    private fun captureHealthDocument() {
+        runCatching {
+            val folder = File(cacheDir, "camera_capture").apply { mkdirs() }
+            val file = File(folder, "health_doc_${System.currentTimeMillis()}.jpg")
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+            val intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
+                putExtra(MediaStore.EXTRA_OUTPUT, uri)
+                clipData = android.content.ClipData.newUri(contentResolver, "Health document photo", uri)
+                addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            pendingCameraFile = file
+            startActivityForResult(intent, 8112)
+        }.onFailure {
+            pendingCameraFile = null
+            Toast.makeText(this, "Kamera tidak dapat dibuka. Sila cuba pilih gambar dari galeri.", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun processHealthDocument(uri: Uri) {
@@ -1230,11 +1280,18 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     }
 
     private fun showHealthDocumentReview(file: File, extracted: String) {
-        val categories = listOf("Buku temu janji", "Keputusan makmal", "Bekalan / preskripsi ubat", "Lain-lain")
+        val categories = listOf("Arahan doktor", "Buku temu janji", "Keputusan makmal", "Preskripsi / ubat", "Surat klinik / hospital", "Lain-lain")
         val category = Spinner(this).apply { adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, categories) }
         val title = EditText(this).apply { hint = "Tajuk dokumen"; setText(categories[0]) }
+        val visitDate = EditText(this).apply { hint = "Tarikh lawatan (YYYY-MM-DD)"; setText(SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())) }
+        val visitTime = EditText(this).apply { hint = "Masa lawatan (contoh 10:30 pagi)" }
+        val facility = EditText(this).apply { hint = "Nama klinik / hospital" }
+        val clinician = EditText(this).apply { hint = "Nama doktor (jika diketahui)" }
+        val importantTime = EditText(this).apply { hint = "Waktu penting dalam arahan (jika ada)" }
+        val followUpDate = EditText(this).apply { hint = "Tarikh susulan (jika dinyatakan)" }
+        val notes = EditText(this).apply { hint = "Nota / ringkasan arahan doktor"; minLines = 3; gravity = Gravity.TOP }
         val textField = EditText(this).apply {
-            hint = "Teks yang dibaca — sila semak"
+            hint = "Teks yang dibaca — sila semak dan betulkan"
             setText(extracted)
             minLines = 6
             maxLines = 14
@@ -1243,11 +1300,12 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(8), dp(18), 0)
-            addView(category)
-            addView(title)
-            addView(textField, LayoutParams(-1, dp(220)))
+            listOf(category, title, visitDate, visitTime, facility, clinician, importantTime, followUpDate, notes).forEach {
+                addView(it, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
+            }
+            addView(textField, LayoutParams(-1, dp(190)))
         }
-        AlertDialog.Builder(this).setTitle("Semak sebelum simpan").setView(layout)
+        AlertDialog.Builder(this).setTitle("Semak nota & simpan dokumen").setView(ScrollView(this).apply { addView(layout) })
             .setNegativeButton("Batal") { _, _ -> file.delete() }
             .setPositiveButton("Simpan") { _, _ ->
                 val now = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(java.util.Date())
@@ -1258,22 +1316,43 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                         title=title.text.toString().trim().ifBlank { "Dokumen kesihatan" },
                         filePath=file.absolutePath,
                         extractedText=textField.text.toString(),
-                        createdAt=now
+                        createdAt=now,
+                        visitDate=visitDate.text.toString().trim(),
+                        visitTime=visitTime.text.toString().trim(),
+                        facility=facility.text.toString().trim(),
+                        clinician=clinician.text.toString().trim(),
+                        importantTime=importantTime.text.toString().trim(),
+                        followUpDate=followUpDate.text.toString().trim(),
+                        notes=notes.text.toString().trim()
                     ))
-                    runOnUiThread { Toast.makeText(this@MainActivity, "Dokumen disimpan pada telefon.", Toast.LENGTH_SHORT).show(); showHealthDocuments() }
+                    runOnUiThread { Toast.makeText(this@MainActivity, "Dokumen dan nota disimpan pada telefon.", Toast.LENGTH_SHORT).show(); showHealthDocuments() }
                 }
             }.show()
     }
 
     private fun showHealthDocumentDetail(doc: HealthDocument) {
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(8)) }
-        val image = ImageView(this).apply {
-            adjustViewBounds = true
-            val options = BitmapFactory.Options().apply { inSampleSize = 3 }
-            setImageBitmap(BitmapFactory.decodeFile(doc.filePath, options))
+        if (doc.filePath.isNotBlank()) {
+            val image = ImageView(this).apply {
+                adjustViewBounds = true
+                val options = BitmapFactory.Options().apply { inSampleSize = 3 }
+                setImageBitmap(BitmapFactory.decodeFile(doc.filePath, options))
+            }
+            layout.addView(image, LayoutParams(-1, dp(220)))
         }
-        layout.addView(image, LayoutParams(-1, dp(220)))
-        val textView = TextView(this).apply { text = doc.extractedText.ifBlank { "Tiada teks berjaya dibaca." }; textSize = 14f; setTextIsSelectable(true); setPadding(0, dp(10), 0, 0) }
+        val metadata = buildString {
+            append("Kategori: ${doc.category}\n")
+            if (doc.visitDate.isNotBlank()) append("Tarikh lawatan: ${doc.visitDate}\n")
+            if (doc.visitTime.isNotBlank()) append("Masa lawatan: ${doc.visitTime}\n")
+            if (doc.facility.isNotBlank()) append("Klinik / hospital: ${doc.facility}\n")
+            if (doc.clinician.isNotBlank()) append("Doktor: ${doc.clinician}\n")
+            if (doc.importantTime.isNotBlank()) append("\nWAKTU PENTING: ${doc.importantTime}\n")
+            if (doc.followUpDate.isNotBlank()) append("TARIKH SUSULAN: ${doc.followUpDate}\n")
+            if (doc.notes.isNotBlank()) append("\nNota: ${doc.notes}\n")
+            append("\nTeks dokumen:\n")
+            append(doc.extractedText.ifBlank { "Tiada teks berjaya dibaca." })
+        }
+        val textView = TextView(this).apply { text = metadata; textSize = 14f; setTextIsSelectable(true); setPadding(0, dp(10), 0, 0) }
         layout.addView(textView)
         AlertDialog.Builder(this).setTitle(doc.title).setView(ScrollView(this).apply { addView(layout) })
             .setPositiveButton("Tutup", null).show()
@@ -2140,6 +2219,18 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     @Deprecated("Use of Activity Result API can be added in a later UI refactor")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 8112) {
+            val captured = pendingCameraFile
+            pendingCameraFile = null
+            if (resultCode == RESULT_OK && captured != null && captured.exists() && captured.length() > 0L) {
+                val capturedUri = FileProvider.getUriForFile(this, "$packageName.fileprovider", captured)
+                processHealthDocument(capturedUri)
+            } else {
+                captured?.delete()
+                if (resultCode == RESULT_OK) Toast.makeText(this, "Gambar kamera tidak berjaya disimpan.", Toast.LENGTH_LONG).show()
+            }
+            return
+        }
         if (resultCode != RESULT_OK) return
         val uri: Uri? = data?.data
         val safeUri = uri ?: return
