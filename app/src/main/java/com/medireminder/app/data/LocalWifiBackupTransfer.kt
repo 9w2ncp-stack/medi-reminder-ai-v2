@@ -54,11 +54,12 @@ object LocalWifiBackupTransfer {
         Thread({
             var temp: File? = null
             try {
-                temp = File.createTempFile("mymedivia-transfer-", ".mrbak", context.cacheDir)
+                val transferFile = File.createTempFile("mymedivia-transfer-", ".mrbak", context.cacheDir)
+                temp = transferFile
                 context.contentResolver.openInputStream(backupUri)?.use { input ->
-                    temp.outputStream().use { output -> input.copyTo(output) }
+                    transferFile.outputStream().use { output -> input.copyTo(output) }
                 } ?: error("Fail backup tidak dapat dibaca.")
-                require(temp.length() in 1..MAX_BACKUP_BYTES) {
+                require(transferFile.length() in 1..MAX_BACKUP_BYTES) {
                     "Saiz backup mesti antara 1 bait hingga 100 MB."
                 }
                 mainHandler.post { onReady(session) }
@@ -73,9 +74,9 @@ object LocalWifiBackupTransfer {
                         error("Kod padanan tidak betul.")
                     }
                     output.writeBoolean(true)
-                    output.writeLong(temp.length())
+                    output.writeLong(transferFile.length())
                     output.flush()
-                    FileInputStream(temp).use { fileInput ->
+                    FileInputStream(transferFile).use { fileInput ->
                         val buffer = ByteArray(8192)
                         while (true) {
                             val count = fileInput.read(buffer)
