@@ -1021,8 +1021,23 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         button(tr("Kembali ke Tetapan", "Back to Settings")) { showSettings() }
     }
 
+    private val FACE_DETECTION_REQUEST = 8104
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == FACE_DETECTION_REQUEST) {
+            if (resultCode == RESULT_OK) {
+                val registration = data?.getBooleanExtra(FaceDetectionActivity.EXTRA_REGISTRATION_MODE, false) == true
+                val message = if (registration) "Semakan wajah berjaya. Anda boleh teruskan pendaftaran profil." else "Pengesanan wajah berjaya."
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+            } else {
+                Toast.makeText(this, "Semakan wajah belum selesai.", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     private fun openFaceDetection(registration: Boolean) {
-        startActivity(Intent(this, FaceDetectionActivity::class.java).putExtra(FaceDetectionActivity.EXTRA_REGISTRATION_MODE, registration))
+        startActivityForResult(Intent(this, FaceDetectionActivity::class.java).putExtra(FaceDetectionActivity.EXTRA_REGISTRATION_MODE, registration), FACE_DETECTION_REQUEST)
     }
 
     private fun showFirstRunRegistration() {
