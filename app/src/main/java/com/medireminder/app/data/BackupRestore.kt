@@ -29,7 +29,7 @@ object BackupRestore {
                 dao.allMedicines().forEach { put(JSONObject()
                     .put("id", it.id).put("patientId", it.patientId).put("name", it.name)
                     .put("dose", it.dose).put("time", it.time).put("instructions", it.instructions)
-                    .put("active", it.active)) }
+                    .put("active", it.active).put("startDate", it.startDate)) }
             })
             .put("appointments", JSONArray().apply {
                 dao.allAppointments().forEach { put(JSONObject()
@@ -118,7 +118,7 @@ object BackupRestore {
         val medicines = (0 until arr("medicines").length()).map { i ->
             val o = arr("medicines").getJSONObject(i)
             Medicine(o.getLong("id"), o.getLong("patientId"), o.getString("name"),
-                o.optString("dose"), o.optString("time"), o.optString("instructions"), o.optBoolean("active", true))
+                o.optString("dose"), o.optString("time"), o.optString("instructions"), o.optBoolean("active", true), o.optString("startDate", ""))
         }
         val appointments = (0 until arr("appointments").length()).map { i ->
             val o = arr("appointments").getJSONObject(i)
