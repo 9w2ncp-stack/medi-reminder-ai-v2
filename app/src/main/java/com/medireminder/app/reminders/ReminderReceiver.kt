@@ -6,8 +6,13 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import java.util.Locale
 
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -17,17 +22,98 @@ class ReminderReceiver : BroadcastReceiver() {
                 CHANNEL_ID, "Peringatan MEDI-REMINDER", NotificationManager.IMPORTANCE_HIGH
             ).apply { description = "Peringatan ubat dan temu janji" })
         }
+        val title = intent.getStringExtra("title") ?: "MEDI-REMINDER"
+        val message = intent.getStringExtra("message") ?: "Peringatan anda"
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle(intent.getStringExtra("title") ?: "MEDI-REMINDER")
-            .setContentText(intent.getStringExtra("message") ?: "Peringatan anda")
-            .setStyle(NotificationCompat.BigTextStyle().bigText(intent.getStringExtra("message") ?: "Peringatan anda"))
+            .setContentTitle(title)
+            .setContentText(message)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .build()
         try { NotificationManagerCompat.from(context).notify((System.currentTimeMillis() % Int.MAX_VALUE).toInt(), notification) }
         catch (_: SecurityException) { }
+
+        val prefs = context.getSharedPreferences("medi_reminder", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("voice_reminders_enabled", false)) {
+            speakReminder(context, title, message, prefs.getString("app_language", "ms") == "ms_perak")
+        }
     }
+
+    private fun speakReminder(context: Context, title: String, message: String, perakStyle: Boolean) {
+        val pending = goAsync()
+        val handler = Handler(Looper.getMainLooper())
+        var finished = false
+        fun finishOnce() {
+            if (!finished) {
+                finished = true
+                pending.finish()
+            }
+        }
+        val timeout = Runnable { finishOnce() }
+        handler.postDelayed(timeout, 12000L)
+
+        try {
+            TextToSpeech(context) { status ->
+                if (status != TextToSpeech.SUCCESS) {
+                    handler.removeCallbacks(timeout)
+                    finishOnce()
+                    return@TextToSpeech
+                }
+                val tts = activeTts
+                if (tts == null) {
+                    handler.removeCallbacks(timeout)
+                    finishOnce()
+                    return@TextToSpeech
+                }
+                val offlineVoice = tts.voices
+                    ?.filter { it.locale.language == "ms" && !it.isNetworkConnectionRequired }
+                    ?.maxByOrNull { it.quality }
+                if (offlineVoice != null) tts.voice = offlineVoice
+                val languageStatus = tts.setLanguage(Locale("ms", "MY"))
+                if (languageStatus == TextToSpeech.LANG_MISSING_DATA ||
+                    languageStatus == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    tts.shutdown()
+                    activeTts = null
+                    handler.removeCallbacks(timeout)
+                    finishOnce()
+                    return@TextToSpeech
+                }
+                tts.setSpeechRate(0.92f)
+                val spokenTitle = when {
+                    title.startsWith("Peringatan ubat:", true) ->
+                        if (perakStyle) "Hoi kome! Dah sampai masa makan ubat." else "Peringatan ubat."
+                    title.startsWith("Temu janji:", true) ->
+                        if (perakStyle) "Hoi kome! Jangan lupa temu janji." else "Peringatan temu janji."
+                    else -> title
+                }
+                val spokenText = "$spokenTitle $message"
+                tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) = Unit
+                    override fun onDone(utteranceId: String?) {
+                        tts.shutdown()
+                        activeTts = null
+                        handler.removeCallbacks(timeout)
+                        finishOnce()
+                    }
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(utteranceId: String?) {
+                        tts.shutdown()
+                        activeTts = null
+                        handler.removeCallbacks(timeout)
+                        finishOnce()
+                    }
+                })
+                tts.speak(spokenText, TextToSpeech.QUEUE_FLUSH, null, "mymedivia_reminder")
+            }
+        } catch (_: Exception) {
+            handler.removeCallbacks(timeout)
+            finishOnce()
+        }
+    }
+
+    @Volatile private var activeTts: TextToSpeech? = null
 
     companion object { const val CHANNEL_ID = "medi_reminder_alerts" }
 }
