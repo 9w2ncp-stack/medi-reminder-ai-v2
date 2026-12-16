@@ -23,7 +23,7 @@ import android.view.WindowInsets
 import android.widget.LinearLayout.LayoutParams
 import android.view.Gravity
 import android.widget.*
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
@@ -38,7 +38,7 @@ import kotlinx.coroutines.withContext
 import java.util.UUID
 import java.util.concurrent.Executor
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
 
     private lateinit var db: AppDatabase
     private lateinit var body: LinearLayout
