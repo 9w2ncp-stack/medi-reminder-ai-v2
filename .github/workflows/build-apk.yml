@@ -118,16 +118,32 @@ jobs:
 
       - name: Preserve Room v1, v2 and v3 schemas in repository
         run: |
-          mkdir -p app/schemas/com.medireminder.app.data.AppDatabase
-          test -s app/schemas/com.medireminder.app.data.AppDatabase/1.json
-          test -s app/schemas/com.medireminder.app.data.AppDatabase/2.json
-          test -s app/schemas/com.medireminder.app.data.AppDatabase/3.json
+          set -euo pipefail
+          SCHEMA_DIR="app/schemas/com.medireminder.app.data.AppDatabase"
+          test -s "$SCHEMA_DIR/1.json"
+          test -s "$SCHEMA_DIR/2.json"
+          test -s "$SCHEMA_DIR/3.json"
+
+          # Keep generated schema files separate from the current feature checkout.
+          SCHEMA_BACKUP="$RUNNER_TEMP/room-schema-baseline"
+          mkdir -p "$SCHEMA_BACKUP"
+          cp "$SCHEMA_DIR/1.json" "$SCHEMA_DIR/2.json" "$SCHEMA_DIR/3.json" "$SCHEMA_BACKUP/"
+
+          # Update only schema baselines on the migration branch, not the feature code.
+          git fetch origin feature/room-v2-migration
+          git checkout -B room-schema-sync origin/feature/room-v2-migration
+          mkdir -p "$SCHEMA_DIR"
+          cp "$SCHEMA_BACKUP/1.json" "$SCHEMA_BACKUP/2.json" "$SCHEMA_BACKUP/3.json" "$SCHEMA_DIR/"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add app/schemas/com.medireminder.app.data.AppDatabase/1.json app/schemas/com.medireminder.app.data.AppDatabase/2.json app/schemas/com.medireminder.app.data.AppDatabase/3.json
+          git add "$SCHEMA_DIR/1.json" "$SCHEMA_DIR/2.json" "$SCHEMA_DIR/3.json"
+
           if ! git diff --cached --quiet; then
             git commit -m "Store Room database schemas v1, v2 and v3"
+            git pull --rebase origin feature/room-v2-migration
             git push origin HEAD:feature/room-v2-migration
+          else
+            echo "Room schema baselines are already up to date."
           fi
 
 
