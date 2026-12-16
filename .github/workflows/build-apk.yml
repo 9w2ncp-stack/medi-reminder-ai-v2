@@ -28,16 +28,8 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      - name: Download Room v1 schema baseline
-        uses: actions/download-artifact@v4
-        with:
-          name: room-schema-baseline-v1
-          path: /tmp/room-schema-v1
-          github-token: ${{ github.token }}
-          repository: ${{ github.repository }}
-          run-id: 49292054185
-
-      - name: Prepare stable signing keystore
+      - name: Prepare stable signing keystore (when configured)
+        id: signing
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -46,8 +38,9 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
-            echo "::error::Stable signing is not configured. Add ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD in GitHub Actions secrets."
-            exit 1
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "Signing secrets are not configured; building an installable debug APK only."
+            exit 0
           fi
           KEYSTORE_PATH="$RUNNER_TEMP/medi-reminder-release.jks"
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
@@ -56,28 +49,37 @@ jobs:
           echo "ANDROID_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
           echo "ANDROID_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
           echo "ANDROID_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+          echo "configured=true" >> "$GITHUB_OUTPUT"
 
-      - name: Build APKs with stable signing key
-        run: gradle :app:assembleDebug :app:assembleRelease
+      - name: Build debug APK
+        run: gradle :app:assembleDebug
 
-      - name: Verify APK signature
+      - name: Build signed release APK
+        if: steps.signing.outputs.configured == 'true'
+        run: gradle :app:assembleRelease
+
+      - name: Verify debug APK
         run: |
           APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
           SDK="${ANDROID_HOME}/build-tools"
           APKSIGNER=$(find "$SDK" -name apksigner -type f | sort -V | tail -n 1)
-          if [ -z "$APKSIGNER" ]; then
-            echo "apksigner not found"
-            exit 1
-          fi
+          test -n "$APKSIGNER"
           "$APKSIGNER" verify --verbose --print-certs "$APK"
+
+      - name: Verify signed release APK
+        if: steps.signing.outputs.configured == 'true'
+        run: |
           RELEASE_APK="app/build/outputs/apk/release/app-release.apk"
           test -s "$RELEASE_APK"
+          SDK="${ANDROID_HOME}/build-tools"
+          APKSIGNER=$(find "$SDK" -name apksigner -type f | sort -V | tail -n 1)
           "$APKSIGNER" verify --verbose --print-certs "$RELEASE_APK"
 
       - name: Upload APKs
         uses: actions/upload-artifact@v4
         with:
-          name: MYMEDI-APKs-${{ github.run_number }}
+          name: MYMEDIVIA-APKs-${{ github.run_number }}
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/apk/release/app-release.apk
@@ -113,7 +115,7 @@ jobs:
       - name: Preserve Room v1 and v2 schemas in repository
         run: |
           mkdir -p app/schemas/com.medireminder.app.data.AppDatabase
-          cp /tmp/room-schema-v1/com.medireminder.app.data.AppDatabase/1.json app/schemas/com.medireminder.app.data.AppDatabase/1.json
+          test -s app/schemas/com.medireminder.app.data.AppDatabase/1.json
           test -s app/schemas/com.medireminder.app.data.AppDatabase/2.json
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
