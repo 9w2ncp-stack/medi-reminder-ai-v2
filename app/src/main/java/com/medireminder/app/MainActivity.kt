@@ -30,6 +30,7 @@ import android.graphics.BitmapFactory
 import android.provider.CalendarContract
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
+import androidx.core.widget.addTextChangedListener
 import java.text.SimpleDateFormat
 import java.util.Locale
 import android.graphics.Typeface
