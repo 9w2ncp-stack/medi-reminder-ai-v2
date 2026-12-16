@@ -958,6 +958,8 @@ class MainActivity : FragmentActivity() {
         menuButton("💉", "Rekod Vaksinasi", "Vaksin, tarikh dan dos") { showVaccinations() }
         label("PENGURUSAN KESIHATAN")
         menuButton("💊", "Senarai Ubat", "Ubat dan peringatan") { showMedicines() }
+        menuButton("📈", "Trend Kesihatan", "Carta ringkas berdasarkan rekod yang disimpan") { showHealthTrends() }
+        menuButton("📦", "Stok & Luput Ubat", "Rekod baki stok dan tarikh luput") { showMedicineStock() }
         menuButton("📅", "Temu Janji", "Jadual klinik dan peringatan") { showAppointments() }
         menuButton("🩺", "Rekod Kesihatan", "Bacaan kesihatan dan sejarah") { showRecords() }
         menuButton("📊", "Laporan Kesihatan", "Ringkasan rekod kesihatan") { showHealthReport() }
@@ -1249,6 +1251,82 @@ class MainActivity : FragmentActivity() {
                             ReminderScheduler.cancelMedicine(this@MainActivity, medicine.id)
                             runOnUiThread { showMedicines() }
                         }
+                    }
+                }
+            }
+        }
+        button("Kembali") { showHome() }
+    }
+
+    private fun showHealthTrends() {
+        if (!requirePatient()) return
+        base("Trend Kesihatan")
+        card("Paparan ini hanya menunjukkan rekod yang dimasukkan. Ia bukan diagnosis dan tidak mengubah rawatan.")
+        lifecycleScope.launch {
+            val records = db.dao().records(selectedPatientId).first()
+            runOnUiThread {
+                if (records.isEmpty()) card("Belum ada rekod untuk membina trend.")
+                records.groupBy { it.category }.toSortedMap().forEach { (category, values) ->
+                    label(category)
+                    values.sortedBy { it.recordedAt }.takeLast(12).forEach { record ->
+                        card("${record.recordedAt}: ${record.value} ${record.unit}")
+                    }
+                    val numeric = values.mapNotNull { it.value.replace(',', '.').toDoubleOrNull() }
+                    if (numeric.size >= 2) {
+                        val change = numeric.last() - numeric.first()
+                        card("Perubahan antara rekod terawal dan terkini: " + String.format(Locale.getDefault(), "%.2f", change) + " (unit ikut rekod).")
+                    }
+                }
+            }
+        }
+        button("Kembali") { showHome() }
+    }
+
+    private fun showMedicineStock() {
+        if (!requirePatient()) return
+        base("Stok & Luput Ubat")
+        lifecycleScope.launch {
+            val medicines = db.dao().medicines(selectedPatientId).first()
+            runOnUiThread {
+                if (medicines.isEmpty()) card("Daftarkan ubat dahulu.")
+                medicines.forEach { medicine ->
+                    label(medicine.name)
+                    button("Tambah rekod stok") {
+                        val qty = EditText(this@MainActivity).apply { hint = "Kuantiti diterima"; inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL }
+                        val unit = EditText(this@MainActivity).apply { hint = "Unit (contoh: tablet)" }
+                        val batch = EditText(this@MainActivity).apply { hint = "Nombor kelompok (pilihan)" }
+                        var expiry = ""
+                        val expiryLabel = TextView(this@MainActivity).apply { text = "Tarikh luput: belum dipilih"; setPadding(8,12,8,12) }
+                        val layout = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL; addView(qty); addView(unit); addView(batch); addView(expiryLabel) }
+                        val dialog = AlertDialog.Builder(this@MainActivity).setTitle("Stok ${medicine.name}").setView(layout)
+                            .setNegativeButton("Batal", null).setPositiveButton("Simpan", null).create()
+                        expiryLabel.setOnClickListener {
+                            val cal = java.util.Calendar.getInstance()
+                            DatePickerDialog(this@MainActivity, { _, y, m, d ->
+                                expiry = String.format(Locale.US, "%04d-%02d-%02d", y, m + 1, d)
+                                expiryLabel.text = "Tarikh luput: " + expiry
+                            }, cal.get(1), cal.get(2), cal.get(5)).show()
+                        }
+                        dialog.setOnShowListener {
+                            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                                val amount = qty.text.toString().toDoubleOrNull()
+                                if (amount == null || amount <= 0 || unit.text.isBlank() || expiry.isBlank()) {
+                                    Toast.makeText(this@MainActivity, "Isi kuantiti, unit dan tarikh luput.", Toast.LENGTH_LONG).show()
+                                    return@setOnClickListener
+                                }
+                                lifecycleScope.launch {
+                                    db.dao().addStockBatch(MedicineStockBatch(medicineId=medicine.id,batchNumber=batch.text.toString(),expiryDate=expiry,quantityRemaining=amount,unit=unit.text.toString(),receivedAt=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(java.util.Date())))
+                                    runOnUiThread { dialog.dismiss(); showMedicineStock() }
+                                }
+                            }
+                        }
+                        dialog.show()
+                    }
+                    val batches = db.dao().stockBatches(medicine.id)
+                    if (batches.isEmpty()) card("Tiada rekod stok.")
+                    batches.forEach { b ->
+                        val warning = if (b.expiryDate < SimpleDateFormat("yyyy-MM-dd",Locale.US).format(java.util.Date())) " · SUDAH LUPUT" else ""
+                        card("${b.quantityRemaining} ${b.unit} · Luput: ${b.expiryDate}${warning}\nKelompok: ${b.batchNumber}")
                     }
                 }
             }
