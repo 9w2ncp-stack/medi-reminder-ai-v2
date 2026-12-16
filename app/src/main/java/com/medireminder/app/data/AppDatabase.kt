@@ -37,7 +37,7 @@ val MIGRATION_1_2: Migration = object : Migration(1, 2) {
     entities = [Patient::class, Medicine::class, Appointment::class, HealthRecord::class, AllergyRecord::class, MedicalHistoryRecord::class, VaccinationRecord::class, HealthDocument::class,
         MedicationSchedule::class, MedicationIntakeLog::class, MedicineStockBatch::class,
         StockMovement::class, CaregiverPermission::class, AuditLog::class],
-    version = 7,
+    version = 8,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -85,5 +85,18 @@ val MIGRATION_6_7: Migration = object : Migration(6, 7) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("CREATE TABLE IF NOT EXISTS health_documents (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, patientId INTEGER NOT NULL, category TEXT NOT NULL, title TEXT NOT NULL, filePath TEXT NOT NULL, extractedText TEXT NOT NULL, createdAt TEXT NOT NULL)")
         db.execSQL("CREATE INDEX IF NOT EXISTS index_health_documents_patientId ON health_documents(patientId)")
+    }
+}
+
+
+val MIGRATION_7_8: Migration = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE health_documents ADD COLUMN visitDate TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE health_documents ADD COLUMN visitTime TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE health_documents ADD COLUMN facility TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE health_documents ADD COLUMN clinician TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE health_documents ADD COLUMN importantTime TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE health_documents ADD COLUMN followUpDate TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE health_documents ADD COLUMN notes TEXT NOT NULL DEFAULT ''")
     }
 }
