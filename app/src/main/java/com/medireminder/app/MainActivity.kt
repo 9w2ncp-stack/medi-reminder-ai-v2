@@ -689,12 +689,18 @@ class MainActivity : FragmentActivity() {
 
         val name = field("Nama ubat")
         val dose = field("Dos seperti pada label/preskripsi")
-        val time = field("Waktu peringatan, contoh 08:00")
+        val time = field("Waktu peringatan (HH:MM; berbilang waktu dipisahkan koma, contoh 08:00, 14:00, 20:00)")
         val instructions = field("Arahan / catatan")
 
         button("Simpan ubat") {
             if (name.text.isBlank()) {
                 name.error = "Masukkan nama ubat"
+                return@button
+            }
+
+            val reminderTimes = time.text.toString().split(',', ';', '\n').map { it.trim() }.filter { it.isNotEmpty() }
+            if (reminderTimes.size > 8 || reminderTimes.any { !it.matches(Regex("""(?:[01]\d|2[0-3]):[0-5]\d""")) }) {
+                time.error = "Gunakan HH:MM yang sah, maksimum 8 waktu dipisahkan koma"
                 return@button
             }
 
@@ -1354,8 +1360,13 @@ class MainActivity : FragmentActivity() {
 
     private fun editMedicineDialog(item: Medicine) = editFields("Edit ubat", listOf(
         "Nama ubat" to item.name, "Dos pada label/preskripsi" to item.dose,
-        "Waktu HH:MM" to item.time, "Arahan/catatan" to item.instructions
+        "Waktu peringatan (HH:MM; berbilang waktu dipisahkan koma)" to item.time, "Arahan/catatan" to item.instructions
     )) { v ->
+        val reminderTimes = v[2].split(',', ';', '\n').map { it.trim() }.filter { it.isNotEmpty() }
+        if (reminderTimes.size > 8 || reminderTimes.any { !it.matches(Regex("""(?:[01]\d|2[0-3]):[0-5]\d""")) }) {
+            Toast.makeText(this, "Gunakan format HH:MM yang sah, maksimum 8 waktu.", Toast.LENGTH_LONG).show()
+            return@editFields
+        }
         if (v[0].isNotBlank()) lifecycleScope.launch {
             val updated = item.copy(name=v[0], dose=v[1], time=v[2], instructions=v[3])
             db.dao().updateMedicine(updated)
