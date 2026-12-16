@@ -1148,10 +1148,18 @@ class MainActivity : FragmentActivity() {
             val list = db.dao().records(selectedPatientId).first()
             runOnUiThread {
                 if (list.isEmpty()) card("Belum ada rekod kesihatan.")
-                list.forEach { record ->
+                list.forEachIndexed { index, record ->
+                    val previous = list.drop(index + 1).firstOrNull {
+                        it.category.equals(record.category, ignoreCase = true) &&
+                            it.unit.equals(record.unit, ignoreCase = true)
+                    }
+                    val comparison = previous?.let { recordTrend(record, it) }
+                        ?: "Belum ada bacaan terdahulu untuk perbandingan."
                     card(
                         "${record.category}: ${record.value} ${record.unit}\n" +
-                        "${record.recordedAt}\n" + record.notes
+                        "${record.recordedAt}\nPerbandingan rekod: $comparison\n" +
+                        (if (record.notes.isBlank()) "" else "Catatan: ${record.notes}\n") +
+                        "Perbandingan ini hanya menunjukkan perubahan berbanding rekod terdahulu, bukan diagnosis."
                     )
                     button("Edit rekod") { editRecordDialog(record) }
                     button("Padam rekod") {
@@ -1530,6 +1538,43 @@ class MainActivity : FragmentActivity() {
     
 
     
+
+    /**
+     * Compares a reading only with the previous saved reading of the same category/unit.
+     * This is a neutral history comparison, not a clinical interpretation.
+     */
+    private fun recordTrend(current: HealthRecord, previous: HealthRecord): String {
+        if (current.category.equals("Tekanan darah", ignoreCase = true)) {
+            val pattern = Regex("""(\d+(?:[.,]\d+)?)\s*/\s*(\d+(?:[.,]\d+)?)""")
+            val now = pattern.find(current.value)
+            val before = pattern.find(previous.value)
+            if (now != null && before != null) {
+                fun number(value: String) = value.replace(',', '.').toDoubleOrNull()
+                val nowSys = number(now.groupValues[1])
+                val oldSys = number(before.groupValues[1])
+                val nowDia = number(now.groupValues[2])
+                val oldDia = number(before.groupValues[2])
+                if (nowSys != null && oldSys != null && nowDia != null && oldDia != null) {
+                    fun direction(a: Double, b: Double) = when {
+                        a > b -> "lebih tinggi"
+                        a < b -> "lebih rendah"
+                        else -> "tidak berubah"
+                    }
+                    return "sistolik ${direction(nowSys, oldSys)}; diastolik ${direction(nowDia, oldDia)} berbanding ${previous.recordedAt}."
+                }
+            }
+        }
+        val numeric = Regex("""-?\d+(?:[.,]\d+)?""")
+        val now = numeric.find(current.value)?.value?.replace(',', '.')?.toDoubleOrNull()
+        val before = numeric.find(previous.value)?.value?.replace(',', '.')?.toDoubleOrNull()
+        if (now == null || before == null) return "Rekod terdahulu: ${previous.value} ${previous.unit} pada ${previous.recordedAt}."
+        val direction = when {
+            now > before -> "lebih tinggi"
+            now < before -> "lebih rendah"
+            else -> "tidak berubah"
+        }
+        return "bacaan $direction berbanding rekod ${previous.recordedAt} (${previous.value} ${previous.unit})."
+    }
 
     private fun editPatientDialog(item: Patient) {
         val fields = listOf("Nama pesakit" to item.name, "Nombor telefon" to item.phone, "Klinik" to item.clinic, "Catatan" to item.notes)
