@@ -758,7 +758,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         }
         label(tr("SUARA PERINGATAN", "VOICE REMINDERS"))
         val voiceEnabled = securityPrefs.getBoolean("voice_reminders_enabled", false)
-        card(if (voiceEnabled) "Suara peringatan diaktifkan. Peringatan akan cuba dibacakan menggunakan suara Bahasa Melayu luar talian yang tersedia." else "Suara peringatan dimatikan. Anda masih menerima notifikasi biasa.")
+        card(if (voiceEnabled) tr("Suara peringatan diaktifkan. Peringatan akan dibacakan dalam Bahasa Melayu.", "Voice reminders are enabled. Reminders will be spoken in English.") else tr("Suara peringatan dimatikan. Anda masih menerima notifikasi biasa.", "Voice reminders are disabled. You will still receive regular notifications."))
         button(if (voiceEnabled) "Matikan Suara Peringatan" else "Aktifkan Suara Peringatan") {
             securityPrefs.edit().putBoolean("voice_reminders_enabled", !voiceEnabled).apply()
             showSettings()
@@ -792,22 +792,24 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 return@TextToSpeech
             }
             val engine = previewTts ?: return@TextToSpeech
-            val locale = Locale("ms", "MY")
+            val languageCode = if (currentLanguage() == "en") "en" else "ms"
+            val locale = if (languageCode == "en") Locale.UK else Locale("ms", "MY")
             val languageStatus = engine.setLanguage(locale)
             val offlineVoice = engine.voices
-                ?.filter { it.locale.language == "ms" && !it.isNetworkConnectionRequired }
+                ?.filter { it.locale.language == languageCode && !it.isNetworkConnectionRequired }
                 ?.maxByOrNull { it.quality }
             if (offlineVoice != null) engine.voice = offlineVoice
             if (languageStatus == TextToSpeech.LANG_MISSING_DATA ||
                 languageStatus == TextToSpeech.LANG_NOT_SUPPORTED) {
-                Toast.makeText(this, "Suara Bahasa Melayu belum tersedia secara luar talian pada telefon ini. Pasang data suara Bahasa Melayu dalam tetapan Text-to-Speech.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, if (languageCode == "en") "English voice data is not available offline on this phone. Install English (UK) voice data in Text-to-Speech settings." else "Suara Bahasa Melayu belum tersedia secara luar talian pada telefon ini. Pasang data suara Bahasa Melayu dalam tetapan Text-to-Speech.", Toast.LENGTH_LONG).show()
                 return@TextToSpeech
             }
             engine.setSpeechRate(0.92f)
-            val phrase = if (currentLanguage() == "ms_perak")
-                "Hoi kome! Dah sampai masa makan ubat. Jangan dok tangguh pulak!"
-            else
-                "Peringatan mesra. Sudah tiba masa untuk mengambil ubat anda."
+            val phrase = when (currentLanguage()) {
+                "en" -> "Friendly reminder. It is time to take your medicine."
+                "ms_perak" -> "Hoi kome! Dah sampai masa makan ubat. Jangan dok tangguh pulak!"
+                else -> "Peringatan mesra. Sudah tiba masa untuk mengambil ubat anda."
+            }
             engine.speak(phrase, TextToSpeech.QUEUE_FLUSH, null, "mymedivia_voice_preview")
         }
     }
