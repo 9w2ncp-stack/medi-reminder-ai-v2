@@ -181,10 +181,15 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             !appUnlocked && !unlockPromptShowing) {
             showDeviceUnlockPrompt()
         }
+        if (stepTrackingActive) {
+            val sensor = (getSystemService(SENSOR_SERVICE) as SensorManager).getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
+            if (sensor != null) (getSystemService(SENSOR_SERVICE) as SensorManager).registerListener(this, sensor, SensorManager.SENSOR_DELAY_NORMAL)
+        }
     }
 
     override fun onPause() {
         if (!unlockPromptShowing) appUnlocked = false
+        if (stepTrackingActive) (getSystemService(SENSOR_SERVICE) as SensorManager).unregisterListener(this)
         super.onPause()
     }
 
@@ -1577,19 +1582,6 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
-
-    override fun onPause() {
-        super.onPause()
-        if (stepTrackingActive) (getSystemService(SENSOR_SERVICE) as SensorManager).unregisterListener(this)
-    }
-
-    override fun onResume() {
-        super.onResume()
-        if (stepTrackingActive) {
-            val sensor = (getSystemService(SENSOR_SERVICE) as SensorManager).getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
-            if (sensor != null) (getSystemService(SENSOR_SERVICE) as SensorManager).registerListener(this, sensor, SensorManager.SENSOR_DELAY_NORMAL)
-        }
-    }
 
     private fun showHealthTrends() {
         if (!requirePatient()) return
