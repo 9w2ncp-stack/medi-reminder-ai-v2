@@ -25,6 +25,7 @@ import com.medireminder.app.reminders.ReminderScheduler
 import android.graphics.Color
 import android.graphics.pdf.PdfDocument
 import android.graphics.Paint
+import android.graphics.BitmapFactory
 import android.provider.CalendarContract
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -48,6 +49,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import java.io.File
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import java.util.concurrent.Executor
 
 class MainActivity : FragmentActivity(), SensorEventListener {
@@ -123,7 +128,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             applicationContext,
             AppDatabase::class.java,
             "medi-reminder-v2.db"
-        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build()
+        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7).build()
 
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -987,6 +992,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         menuButton("📈", "Trend Kesihatan", "Lihat perubahan berdasarkan rekod tersimpan") { showHealthTrends() }
         menuButton("👟", "Aktiviti & Langkah", "Bacaan langkah daripada sensor telefon semasa skrin ini dibuka") { showActivity() }
         menuButton("📊", "Laporan Kesihatan", "Ringkasan rekod kesihatan") { showHealthReport() }
+        menuButton("👟", "Aktiviti & Langkah", "Kiraan sensor langkah semasa skrin dibuka") { showActivity() }
         button("Kembali ke Utama") { showHome() }
     }
 
@@ -1003,6 +1009,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         base("Bantuan Kesihatan & Data")
         menuButton("💬", "Tanya Ubat & Kesihatan", "Soal jawab panduan umum secara offline") { showHealthChat() }
         menuButton("🌦️", "Cuaca Semasa", "Semak cuaca sekitar lokasi apabila diminta") { showWeather() }
+        menuButton("📄", "Dokumen Kesihatan", "Imbas dan simpan dokumen klinik secara setempat") { showHealthDocuments() }
         menuButton("☁️", "Backup / Pulihkan", "Simpan atau pulihkan salinan rekod") { backupInfo() }
         button("Kembali ke Utama") { showHome() }
     }
@@ -1100,6 +1107,129 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 button("Kembali") { showSupportHub() }
             }
         }
+    }
+
+    private fun showHealthDocuments() {
+        if (!requirePatient()) return
+        base("Dokumen Kesihatan")
+        card("Pilih gambar buku temu janji, keputusan makmal atau dokumen bekalan ubat. Pengecaman teks berjalan pada telefon. Semak dan betulkan teks sebelum menyimpan.")
+        button("＋ Imbas / Pilih Gambar Dokumen") {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "image/*"
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivityForResult(intent, 8111)
+        }
+        label("DOKUMEN DISIMPAN")
+        lifecycleScope.launch {
+            val docs = db.dao().healthDocuments(selectedPatientId).first()
+            runOnUiThread {
+                if (docs.isEmpty()) card("Belum ada dokumen disimpan.")
+                docs.forEach { doc ->
+                    card("${doc.title}\nKategori: ${doc.category}\nTarikh simpan: ${doc.createdAt}")
+                    button("Lihat dokumen & teks") { showHealthDocumentDetail(doc) }
+                    button("Padam dokumen") {
+                        AlertDialog.Builder(this@MainActivity).setTitle("Padam dokumen?")
+                            .setMessage("Fail gambar dan teks dokumen ini akan dipadam daripada telefon.")
+                            .setNegativeButton("Batal", null)
+                            .setPositiveButton("Padam") { _, _ ->
+                                lifecycleScope.launch {
+                                    runCatching { File(doc.filePath).delete() }
+                                    db.dao().deleteHealthDocument(doc)
+                                    runOnUiThread { showHealthDocuments() }
+                                }
+                            }.show()
+                    }
+                }
+            }
+        }
+        button("Kembali") { showSupportHub() }
+    }
+
+    private fun processHealthDocument(uri: Uri) {
+        lifecycleScope.launch {
+            val localFile = withContext(Dispatchers.IO) {
+                runCatching {
+                    val folder = File(filesDir, "health_documents").apply { mkdirs() }
+                    val target = File(folder, "doc_${System.currentTimeMillis()}.jpg")
+                    contentResolver.openInputStream(uri)?.use { input -> target.outputStream().use { output -> input.copyTo(output) } }
+                        ?: error("Tidak dapat membaca gambar.")
+                    target
+                }.getOrNull()
+            }
+            if (localFile == null) {
+                Toast.makeText(this@MainActivity, "Gagal menyimpan gambar dokumen.", Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+            try {
+                val image = InputImage.fromFilePath(this@MainActivity, Uri.fromFile(localFile))
+                recognizer.process(image)
+                    .addOnSuccessListener { result ->
+                        showHealthDocumentReview(localFile, result.text)
+                        recognizer.close()
+                    }
+                    .addOnFailureListener {
+                        showHealthDocumentReview(localFile, "")
+                        recognizer.close()
+                        Toast.makeText(this@MainActivity, "Teks tidak dapat dibaca dengan jelas. Anda masih boleh isi teks secara manual.", Toast.LENGTH_LONG).show()
+                    }
+            } catch (e: Exception) {
+                recognizer.close()
+                showHealthDocumentReview(localFile, "")
+            }
+        }
+    }
+
+    private fun showHealthDocumentReview(file: File, extracted: String) {
+        val categories = listOf("Buku temu janji", "Keputusan makmal", "Bekalan / preskripsi ubat", "Lain-lain")
+        val category = Spinner(this).apply { adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, categories) }
+        val title = EditText(this).apply { hint = "Tajuk dokumen"; setText(categories[0]) }
+        val textField = EditText(this).apply {
+            hint = "Teks yang dibaca — sila semak"
+            setText(extracted)
+            minLines = 6
+            maxLines = 14
+            gravity = Gravity.TOP
+        }
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(8), dp(18), 0)
+            addView(category)
+            addView(title)
+            addView(textField, LayoutParams(-1, dp(220)))
+        }
+        AlertDialog.Builder(this).setTitle("Semak sebelum simpan").setView(layout)
+            .setNegativeButton("Batal") { _, _ -> file.delete() }
+            .setPositiveButton("Simpan") { _, _ ->
+                val now = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(java.util.Date())
+                lifecycleScope.launch {
+                    db.dao().addHealthDocument(HealthDocument(
+                        patientId=selectedPatientId,
+                        category=category.selectedItem.toString(),
+                        title=title.text.toString().trim().ifBlank { "Dokumen kesihatan" },
+                        filePath=file.absolutePath,
+                        extractedText=textField.text.toString(),
+                        createdAt=now
+                    ))
+                    runOnUiThread { Toast.makeText(this@MainActivity, "Dokumen disimpan pada telefon.", Toast.LENGTH_SHORT).show(); showHealthDocuments() }
+                }
+            }.show()
+    }
+
+    private fun showHealthDocumentDetail(doc: HealthDocument) {
+        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(8)) }
+        val image = ImageView(this).apply {
+            adjustViewBounds = true
+            val options = BitmapFactory.Options().apply { inSampleSize = 3 }
+            setImageBitmap(BitmapFactory.decodeFile(doc.filePath, options))
+        }
+        layout.addView(image, LayoutParams(-1, dp(220)))
+        val textView = TextView(this).apply { text = doc.extractedText.ifBlank { "Tiada teks berjaya dibaca." }; textSize = 14f; setTextIsSelectable(true); setPadding(0, dp(10), 0, 0) }
+        layout.addView(textView)
+        AlertDialog.Builder(this).setTitle(doc.title).setView(ScrollView(this).apply { addView(layout) })
+            .setPositiveButton("Tutup", null).show()
     }
 
     private fun showPatients() {
@@ -1976,6 +2106,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         if (resultCode != RESULT_OK) return
         val uri: Uri? = data?.data
         val safeUri = uri ?: return
+        if (requestCode == 8111) { processHealthDocument(safeUri); return }
         if (requestCode == CREATE_REPORT_PDF) {
             try {
                 saveReportPdf(safeUri, pendingReportText)
