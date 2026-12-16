@@ -909,14 +909,29 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         card(tr("Pilih bahasa yang hendak digunakan dalam aplikasi.", "Choose the language to use in the app."))
         button(tr("Bahasa Melayu", "Bahasa Melayu") + if (currentLanguage() == "ms") " ✓" else "") {
             getSharedPreferences("medi_reminder", MODE_PRIVATE).edit().putString("app_language", "ms").apply()
+            ReminderScheduler.scheduleDailyHealthTips(this)
             showSettings()
         }
         button("English (UK)" + if (currentLanguage() == "en") " ✓" else "") {
             getSharedPreferences("medi_reminder", MODE_PRIVATE).edit().putString("app_language", "en").apply()
+            ReminderScheduler.scheduleDailyHealthTips(this)
             showSettings()
         }
         button("Loghat Perak – Mod Ceria" + if (currentLanguage() == "ms_perak") " ✓" else "") {
             getSharedPreferences("medi_reminder", MODE_PRIVATE).edit().putString("app_language", "ms_perak").apply()
+            ReminderScheduler.scheduleDailyHealthTips(this)
+            showSettings()
+        }
+        label(tr("TIPS KESIHATAN HARIAN", "DAILY HEALTH TIPS"))
+        val healthTipsEnabled = securityPrefs.getBoolean("health_tips_enabled", true)
+        card(if (healthTipsEnabled) tr(
+            "Empat peringatan tips kesihatan dijadualkan pada 7:00 pagi, 12:30 tengah hari, 6:00 petang dan 9:00 malam. Kandungan asas tersedia tanpa internet.",
+            "Four daily health-tip reminders are scheduled for 7:00 AM, 12:30 PM, 6:00 PM and 9:00 PM. Basic content works offline."
+        ) else tr("Peringatan tips kesihatan dimatikan.", "Health-tip reminders are turned off."))
+        button(if (healthTipsEnabled) tr("Matikan Tips Kesihatan", "Turn Off Health Tips") else tr("Aktifkan Tips Kesihatan", "Turn On Health Tips")) {
+            val enabled = !healthTipsEnabled
+            securityPrefs.edit().putBoolean("health_tips_enabled", enabled).apply()
+            if (enabled) ReminderScheduler.scheduleDailyHealthTips(this) else ReminderScheduler.cancelDailyHealthTips(this)
             showSettings()
         }
         label(tr("SUARA PERINGATAN", "VOICE REMINDERS"))
