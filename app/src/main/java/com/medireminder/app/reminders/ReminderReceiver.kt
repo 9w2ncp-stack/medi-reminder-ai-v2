@@ -67,11 +67,11 @@ class ReminderReceiver : BroadcastReceiver() {
                     finishOnce()
                     return@TextToSpeech
                 }
+                val languageStatus = tts.setLanguage(Locale("ms", "MY"))
                 val offlineVoice = tts.voices
                     ?.filter { it.locale.language == "ms" && !it.isNetworkConnectionRequired }
                     ?.maxByOrNull { it.quality }
                 if (offlineVoice != null) tts.voice = offlineVoice
-                val languageStatus = tts.setLanguage(Locale("ms", "MY"))
                 if (languageStatus == TextToSpeech.LANG_MISSING_DATA ||
                     languageStatus == TextToSpeech.LANG_NOT_SUPPORTED) {
                     tts.shutdown()
