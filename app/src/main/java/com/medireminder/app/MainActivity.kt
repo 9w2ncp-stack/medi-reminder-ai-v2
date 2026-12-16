@@ -2,6 +2,9 @@
 package com.medireminder.app
 
 import android.os.Bundle
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -70,6 +73,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     private var stepCounterView: TextView? = null
     private var unlockPromptShowing = false
     private var appUnlocked = false
+    private var previewTts: TextToSpeech? = null
     private val securityPrefs by lazy { getSharedPreferences("medi_reminder", MODE_PRIVATE) }
     
 
@@ -746,6 +750,18 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             getSharedPreferences("medi_reminder", MODE_PRIVATE).edit().putString("app_language", "en").apply()
             showSettings()
         }
+        button("Loghat Perak – Mod Ceria" + if (currentLanguage() == "ms_perak") " ✓" else "") {
+            getSharedPreferences("medi_reminder", MODE_PRIVATE).edit().putString("app_language", "ms_perak").apply()
+            showSettings()
+        }
+        label(tr("SUARA PERINGATAN", "VOICE REMINDERS"))
+        val voiceEnabled = securityPrefs.getBoolean("voice_reminders_enabled", false)
+        card(if (voiceEnabled) "Suara peringatan diaktifkan. Peringatan akan cuba dibacakan menggunakan suara Bahasa Melayu luar talian yang tersedia." else "Suara peringatan dimatikan. Anda masih menerima notifikasi biasa.")
+        button(if (voiceEnabled) "Matikan Suara Peringatan" else "Aktifkan Suara Peringatan") {
+            securityPrefs.edit().putBoolean("voice_reminders_enabled", !voiceEnabled).apply()
+            showSettings()
+        }
+        button("Dengar Contoh Suara") { playVoicePreview() }
         label(tr("TEMA APLIKASI", "APP THEME"))
         card(tr("Pilih warna paparan MYMEDIVIA. Tema boleh ditukar pada bila-bila masa dan tidak mengubah rekod pesakit.", "Choose the MYMEDIVIA colour style. You can change themes at any time; patient records are not affected."))
         val themes = listOf(
@@ -763,6 +779,35 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             }
         }
         button(tr("Kembali", "Back")) { showHome() }
+    }
+
+    private fun playVoicePreview() {
+        previewTts?.stop()
+        previewTts?.shutdown()
+        previewTts = TextToSpeech(this) { status ->
+            if (status != TextToSpeech.SUCCESS) {
+                Toast.makeText(this, "Enjin suara tidak dapat dimulakan. Semak tetapan Text-to-Speech telefon.", Toast.LENGTH_LONG).show()
+                return@TextToSpeech
+            }
+            val engine = previewTts ?: return@TextToSpeech
+            val locale = Locale("ms", "MY")
+            val offlineVoice = engine.voices
+                ?.filter { it.locale.language == "ms" && !it.isNetworkConnectionRequired }
+                ?.maxByOrNull { it.quality }
+            if (offlineVoice != null) engine.voice = offlineVoice
+            val languageStatus = engine.setLanguage(locale)
+            if (languageStatus == TextToSpeech.LANG_MISSING_DATA ||
+                languageStatus == TextToSpeech.LANG_NOT_SUPPORTED) {
+                Toast.makeText(this, "Suara Bahasa Melayu belum tersedia secara luar talian pada telefon ini. Pasang data suara Bahasa Melayu dalam tetapan Text-to-Speech.", Toast.LENGTH_LONG).show()
+                return@TextToSpeech
+            }
+            engine.setSpeechRate(0.92f)
+            val phrase = if (currentLanguage() == "ms_perak")
+                "Hoi kome! Dah sampai masa makan ubat. Jangan dok tangguh pulak!"
+            else
+                "Peringatan mesra. Sudah tiba masa untuk mengambil ubat anda."
+            engine.speak(phrase, TextToSpeech.QUEUE_FLUSH, null, "mymedivia_voice_preview")
+        }
     }
 
     private fun showAboutApp() {
