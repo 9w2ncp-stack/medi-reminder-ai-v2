@@ -25,6 +25,9 @@ import android.widget.LinearLayout.LayoutParams
 import android.view.Gravity
 import android.widget.*
 import androidx.activity.ComponentActivity
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.core.content.ContextCompat
 import androidx.activity.OnBackPressedCallback
 import androidx.lifecycle.lifecycleScope
 import androidx.room.Room
@@ -34,6 +37,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import java.util.concurrent.Executor
 
 class MainActivity : ComponentActivity() {
 
@@ -46,6 +50,9 @@ class MainActivity : ComponentActivity() {
     private val CREATE_REPORT_PDF = 8103
     private var pendingReportText: String = ""
     private var pendingBackupPassword: CharArray? = null
+    private var unlockPromptShowing = false
+    private var appUnlocked = false
+    private val securityPrefs by lazy { getSharedPreferences("medi_reminder", MODE_PRIVATE) }
     
 
     private val green = Color.rgb(0, 159, 164)
@@ -117,6 +124,90 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+
+
+    override fun onResume() {
+        super.onResume()
+        if (::db.isInitialized && securityPrefs.getBoolean("biometric_lock_enabled", false) &&
+            !appUnlocked && !unlockPromptShowing) {
+            showDeviceUnlockPrompt()
+        }
+    }
+
+    override fun onPause() {
+        if (!unlockPromptShowing) appUnlocked = false
+        super.onPause()
+    }
+
+    private fun biometricAuthenticators(): Int =
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        } else {
+            BiometricManager.Authenticators.BIOMETRIC_WEAK
+        }
+
+    private fun showDeviceUnlockPrompt(onSuccess: (() -> Unit)? = null) {
+        val manager = BiometricManager.from(this)
+        val authenticators = biometricAuthenticators()
+        if (manager.canAuthenticate(authenticators) != BiometricManager.BIOMETRIC_SUCCESS) {
+            unlockPromptShowing = false
+            appUnlocked = true
+            Toast.makeText(this, "Kunci biometrik/peranti tidak tersedia. Aktifkan cap jari, wajah atau kunci skrin telefon dahulu.", Toast.LENGTH_LONG).show()
+            onSuccess?.invoke()
+            return
+        }
+        unlockPromptShowing = true
+        val executor: Executor = ContextCompat.getMainExecutor(this)
+        val prompt = BiometricPrompt(this, executor, object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                unlockPromptShowing = false
+                appUnlocked = true
+                onSuccess?.invoke()
+            }
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                unlockPromptShowing = false
+                if (securityPrefs.getBoolean("biometric_lock_enabled", false)) {
+                    appUnlocked = false
+                    Toast.makeText(this@MainActivity, "MYMEDIVIA dikunci. Sahkan identiti untuk meneruskan.", Toast.LENGTH_SHORT).show()
+                    window.decorView.post { if (!isFinishing) showDeviceUnlockPrompt() }
+                }
+            }
+            override fun onAuthenticationFailed() {
+                Toast.makeText(this@MainActivity, "Pengesahan tidak berjaya. Cuba sekali lagi.", Toast.LENGTH_SHORT).show()
+            }
+        })
+        val info = BiometricPrompt.PromptInfo.Builder()
+            .setTitle("Buka MYMEDIVIA")
+            .setSubtitle("Sahkan menggunakan biometrik atau kunci peranti")
+            .setAllowedAuthenticators(authenticators)
+        if (android.os.Build.VERSION.SDK_INT < 30) info.setNegativeButtonText("Batal")
+        prompt.authenticate(info.build())
+    }
+
+    private fun configureBiometricLock() {
+        val enabled = securityPrefs.getBoolean("biometric_lock_enabled", false)
+        val manager = BiometricManager.from(this)
+        val available = manager.canAuthenticate(biometricAuthenticators()) == BiometricManager.BIOMETRIC_SUCCESS
+        if (!available) {
+            card("Telefon belum menyediakan kaedah pengesahan yang disokong. Tetapkan cap jari/wajah atau kunci skrin telefon dahulu.")
+            return
+        }
+        button(if (enabled) "Matikan Kunci Peranti" else "Aktifkan Kunci Peranti") {
+            if (enabled) {
+                securityPrefs.edit().putBoolean("biometric_lock_enabled", false).apply()
+                appUnlocked = true
+                showSettings()
+            } else {
+                showDeviceUnlockPrompt {
+                    securityPrefs.edit().putBoolean("biometric_lock_enabled", true).apply()
+                    appUnlocked = true
+                    Toast.makeText(this, "Kunci MYMEDIVIA diaktifkan.", Toast.LENGTH_LONG).show()
+                    showSettings()
+                }
+            }
+        }
+    }
 
     private fun base(titleText: String) {
         currentPageTitle = titleText
@@ -386,6 +477,9 @@ class MainActivity : ComponentActivity() {
 
     private fun showSettings() {
         base(tr("Tetapan", "Settings"))
+        label(tr("KESELAMATAN APLIKASI", "APP SECURITY"))
+        card(if (securityPrefs.getBoolean("biometric_lock_enabled", false)) "Kunci peranti aktif. Pengesahan diperlukan apabila aplikasi dibuka semula." else "Kunci peranti pilihan. Tiada akaun atau kata laluan MYMEDIVIA diperlukan.")
+        configureBiometricLock()
         label(tr("BAHASA APLIKASI", "APP LANGUAGE"))
         card(tr("Pilih bahasa yang hendak digunakan dalam aplikasi.", "Choose the language to use in the app."))
         button(tr("Bahasa Melayu", "Bahasa Melayu") + if (currentLanguage() == "ms") " ✓" else "") {
