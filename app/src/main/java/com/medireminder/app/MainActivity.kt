@@ -699,12 +699,16 @@ class MainActivity : FragmentActivity() {
         "Kembali" to "Back",
         "Simpan" to "Save",
         "Batal" to "Cancel"
+    )
+
     private fun ui(text: String): String = if (currentLanguage() == "en") englishUi[text] ?: text else text
 
     private fun showSettings() {
         base(tr("Tetapan", "Settings"))
         label(tr("MAKLUMAT APLIKASI", "APP INFORMATION"))
         button(tr("Tentang MYMEDIVIA", "About MYMEDIVIA")) { showAboutApp() }
+        label(tr("PENGURUSAN PROFIL", "PROFILE MANAGEMENT"))
+        button(tr("Urus Profil Pesakit", "Manage Patient Profiles")) { showPatients() }
         label(tr("KESELAMATAN APLIKASI", "APP SECURITY"))
         card(if (securityPrefs.getBoolean("biometric_lock_enabled", false)) "Kunci peranti aktif. Pengesahan diperlukan apabila aplikasi dibuka semula." else "Kunci peranti pilihan. Tiada akaun atau kata laluan MYMEDIVIA diperlukan.")
         configureBiometricLock()
@@ -939,7 +943,6 @@ class MainActivity : FragmentActivity() {
         })
         body.addView(welcome, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(16) })
         label("PROFIL KELUARGA")
-        menuButton("👥", "Urus Profil Pesakit", "Tambah atau pilih profil ahli keluarga") { showPatients() }
         menuButton("💬", "Tanya Ubat & Kesihatan", "Soal jawab panduan umum secara offline") { showHealthChat() }
         label("PENGURUSAN KESIHATAN")
         menuButton("💊", "Senarai Ubat", "Ubat dan peringatan") { showMedicines() }
