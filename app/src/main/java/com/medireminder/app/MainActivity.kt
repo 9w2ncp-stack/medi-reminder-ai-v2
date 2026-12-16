@@ -950,24 +950,48 @@ class MainActivity : FragmentActivity() {
         })
         body.addView(welcome, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(16) })
         label("PROFIL KELUARGA")
-        menuButton("💬", "Tanya Ubat & Kesihatan", "Soal jawab panduan umum secara offline") { showHealthChat() }
-        label("KESELAMATAN & MAKLUMAT PESAKIT")
+        menuButton("👥", "Urus Profil Keluarga", "Pilih atau tambah profil ahli keluarga") { showPatients() }
+
+        label("KATEGORI FUNGSI")
+        menuButton("💊", "Ubat & Rawatan", "Senarai ubat, waktu pengambilan, stok dan temu janji") { showMedicationHub() }
+        menuButton("🩺", "Rekod & Pemantauan", "Bacaan kesihatan, trend dan laporan") { showHealthHub() }
+        menuButton("🛡️", "Maklumat & Keselamatan Pesakit", "Kad kecemasan, alahan, sejarah dan vaksinasi") { showPatientSafetyHub() }
+        menuButton("💡", "Bantuan Kesihatan & Data", "Panduan offline dan backup/pulihkan data") { showSupportHub() }
+    }
+
+
+    private fun showMedicationHub() {
+        base("Ubat & Rawatan")
+        menuButton("💊", "Senarai Ubat", "Daftar ubat dan tetapkan waktu peringatan") { showMedicines() }
+        menuButton("📦", "Stok & Luput Ubat", "Semak kuantiti dan tarikh luput") { showMedicineStock() }
+        menuButton("📅", "Temu Janji", "Jadual klinik dan peringatan") { showAppointments() }
+        menuButton("📝", "Draf Senarai Ubat", "Susun maklumat ubat untuk disemak") { aiMedicationDraft() }
+        button("Kembali ke Utama") { showHome() }
+    }
+
+    private fun showHealthHub() {
+        base("Rekod & Pemantauan")
+        menuButton("🩺", "Rekod Kesihatan", "Masukkan bacaan kesihatan") { showRecords() }
+        menuButton("📈", "Trend Kesihatan", "Lihat perubahan berdasarkan rekod tersimpan") { showHealthTrends() }
+        menuButton("📊", "Laporan Kesihatan", "Ringkasan rekod kesihatan") { showHealthReport() }
+        button("Kembali ke Utama") { showHome() }
+    }
+
+    private fun showPatientSafetyHub() {
+        base("Maklumat & Keselamatan Pesakit")
         menuButton("🆘", "Kad Kecemasan", "Maklumat penting dan waris untuk dihubungi") { showEmergencyCard() }
         menuButton("⚠️", "Alahan", "Rekod alahan ubat dan makanan") { showAllergies() }
         menuButton("📋", "Sejarah Perubatan", "Keadaan kesihatan dan sejarah rawatan") { showMedicalHistory() }
         menuButton("💉", "Rekod Vaksinasi", "Vaksin, tarikh dan dos") { showVaccinations() }
-        label("PENGURUSAN KESIHATAN")
-        menuButton("💊", "Senarai Ubat", "Ubat dan peringatan") { showMedicines() }
-        menuButton("📈", "Trend Kesihatan", "Carta ringkas berdasarkan rekod yang disimpan") { showHealthTrends() }
-        menuButton("📦", "Stok & Luput Ubat", "Rekod baki stok dan tarikh luput") { showMedicineStock() }
-        menuButton("📅", "Temu Janji", "Jadual klinik dan peringatan") { showAppointments() }
-        menuButton("🩺", "Rekod Kesihatan", "Bacaan kesihatan dan sejarah") { showRecords() }
-        menuButton("📊", "Laporan Kesihatan", "Ringkasan rekod kesihatan") { showHealthReport() }
-        label("SOKONGAN & BACKUP")
-        menuButton("☁️", "Backup / Pulihkan", "Simpan atau pulihkan salinan rekod") { backupInfo() }
-        menuButton("📝", "Draf Senarai Ubat", "Susun maklumat ubat untuk disemak") { aiMedicationDraft() }
+        button("Kembali ke Utama") { showHome() }
     }
 
+    private fun showSupportHub() {
+        base("Bantuan Kesihatan & Data")
+        menuButton("💬", "Tanya Ubat & Kesihatan", "Soal jawab panduan umum secara offline") { showHealthChat() }
+        menuButton("☁️", "Backup / Pulihkan", "Simpan atau pulihkan salinan rekod") { backupInfo() }
+        button("Kembali ke Utama") { showHome() }
+    }
 
             private fun showPatients() {
         base("Profil Keluarga")
