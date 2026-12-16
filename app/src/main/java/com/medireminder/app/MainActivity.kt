@@ -496,20 +496,28 @@ class MainActivity : FragmentActivity() {
 
     private fun showSettings() {
         base(tr("Tetapan", "Settings"))
-        label(tr("KESELAMATAN APLIKASI", "APP SECURITY"))
-        card(if (securityPrefs.getBoolean("biometric_lock_enabled", false)) "Kunci peranti aktif. Pengesahan diperlukan apabila aplikasi dibuka semula." else "Kunci peranti pilihan. Tiada akaun atau kata laluan MYMEDIVIA diperlukan.")
-        configureBiometricLock()
-        label(tr("BAHASA APLIKASI", "APP LANGUAGE"))
-        card(tr("Pilih bahasa yang hendak digunakan dalam aplikasi.", "Choose the language to use in the app."))
-        button(tr("Bahasa Melayu", "Bahasa Melayu") + if (currentLanguage() == "ms") " ✓" else "") {
+        card("Tetapan MYMEDIVIA disusun mengikut kategori supaya lebih mudah dicari.")
+        label("KESELAMATAN")
+        menuButton("🔐", "Kunci Peranti", "Gunakan cap jari, wajah atau kunci skrin telefon") { configureBiometricLock() }
+        card(if (securityPrefs.getBoolean("biometric_lock_enabled", false))
+            "Status: Kunci peranti AKTIF. Pengesahan diperlukan apabila aplikasi dibuka semula."
+        else "Status: Kunci peranti belum diaktifkan. Tiada akaun atau kata laluan MYMEDIVIA diperlukan.")
+        label("BAHASA & PAPARAN")
+        card("Pilih bahasa aplikasi. Tetapan ini disimpan pada telefon.")
+        menuButton("🇲🇾", "Bahasa Melayu", if (currentLanguage() == "ms") "Sedang digunakan ✓" else "Tukar kepada Bahasa Melayu") {
             getSharedPreferences("medi_reminder", MODE_PRIVATE).edit().putString("app_language", "ms").apply()
             showSettings()
         }
-        button("English (UK)" + if (currentLanguage() == "en") " ✓" else "") {
+        menuButton("🇬🇧", "English (UK)", if (currentLanguage() == "en") "Currently selected ✓" else "Switch to English") {
             getSharedPreferences("medi_reminder", MODE_PRIVATE).edit().putString("app_language", "en").apply()
             showSettings()
         }
-        button(tr("Kembali", "Back")) { showHome() }
+        label("DATA & PRIVASI")
+        card("Rekod kesihatan disimpan dalam pangkalan data setempat pada telefon. Tiada login Google atau backup Google Drive digunakan. Eksport backup manual yang disulitkan hanya dilakukan apabila anda memilihnya.")
+        menuButton("📦", "Backup Setempat", "Eksport atau pulihkan fail backup tersulit") { backupInfo() }
+        menuButton("🕘", "Sejarah Aktiviti", "Lihat rekod kesihatan dan perubahan yang direkodkan") { showActivityHistory() }
+        menuButton("ℹ️", "Status Sistem", "Lihat fungsi tersedia dan kerja yang masih dirancang") { showSystemStatus() }
+        button("Kembali ke Utama") { showHome() }
     }
 
     private fun showFirstRunRegistration() {
@@ -683,22 +691,106 @@ class MainActivity : FragmentActivity() {
             setLineSpacing(4f, 1f)
             setPadding(0, 7, 0, 0)
         })
-        body.addView(welcome, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(16) })
-        label("PROFIL KELUARGA")
-        menuButton("👥", "Urus Profil Pesakit", "Tambah atau pilih profil ahli keluarga") { showPatients() }
-        menuButton("💬", "Tanya Ubat & Kesihatan", "Soal jawab panduan umum secara offline") { showHealthChat() }
+        body.addView(welcome, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(14) })
+        lifecycleScope.launch {
+            val activeId = selectedPatientId
+            if (activeId > 0L) {
+                val medicines = db.dao().medicines(activeId).first()
+                val appointments = db.dao().appointments(activeId).first()
+                val records = db.dao().records(activeId).first()
+                runOnUiThread {
+                    if (currentPageTitle == "MYMEDIVIA") {
+                        label("RINGKASAN PROFIL AKTIF")
+                        card("💊  ${medicines.size} ubat aktif     📅  ${appointments.size} temu janji     🩺  ${records.size} rekod kesihatan")
+                    }
+                }
+            } else {
+                runOnUiThread {
+                    if (currentPageTitle == "MYMEDIVIA") card("Pilih profil keluarga untuk melihat ringkasan ubat, temu janji dan rekod kesihatan.")
+                }
+            }
+        }
+        label("PROFIL & BANTUAN")
+        menuButton("👥", "Profil Keluarga", "Urus atau tukar profil ahli keluarga") { showPatients() }
+        menuButton("💬", "Panduan Kesihatan Offline", "Soal jawab maklumat umum berdasarkan rekod") { showHealthChat() }
         label("PENGURUSAN KESIHATAN")
-        menuButton("💊", "Senarai Ubat", "Ubat dan peringatan") { showMedicines() }
+        menuButton("💊", "Ubat & Peringatan", "Senarai ubat, arahan dan jadual peringatan") { showMedicines() }
         menuButton("📅", "Temu Janji", "Jadual klinik dan peringatan") { showAppointments() }
-        menuButton("🩺", "Rekod Kesihatan", "Bacaan kesihatan dan sejarah") { showRecords() }
-        menuButton("📊", "Laporan Kesihatan", "Ringkasan rekod kesihatan") { showHealthReport() }
-        label("SOKONGAN & BACKUP")
-        menuButton("☁️", "Backup / Pulihkan", "Simpan atau pulihkan salinan rekod") { backupInfo() }
-        menuButton("📝", "Draf Senarai Ubat", "Susun maklumat ubat untuk disemak") { aiMedicationDraft() }
+        menuButton("🩺", "Rekod Kesihatan", "Masukkan dan semak bacaan kesihatan") { showRecords() }
+        menuButton("📊", "Laporan Kesihatan", "Ringkasan dan eksport PDF") { showHealthReport() }
+        label("SEJARAH & PENGURUSAN")
+        menuButton("🕘", "Sejarah Aktiviti", "Lihat rekod dan perubahan terdahulu") { showActivityHistory() }
+        menuButton("📈", "Status Sistem", "Semak modul yang tersedia dan dalam perancangan") { showSystemStatus() }
+        menuButton("📝", "Draf Senarai Ubat", "Susun maklumat ubat untuk disemak sebelum simpan") { aiMedicationDraft() }
+        label("DATA & TETAPAN")
+        menuButton("📦", "Backup Setempat", "Eksport atau pulihkan fail backup tersulit") { backupInfo() }
+        menuButton("⚙️", "Tetapan", "Keselamatan, bahasa dan privasi") { showSettings() }
     }
 
 
-            private fun showPatients() {
+            private fun showActivityHistory() {
+        if (!requirePatient()) return
+        base("Sejarah Aktiviti")
+        card("Paparan ini menggabungkan rekod kesihatan, temu janji, ubat aktif dan log audit yang memang tersimpan. Ia tidak mereka-reka aktiviti yang tidak direkodkan.")
+        lifecycleScope.launch {
+            val medicines = db.dao().medicines(selectedPatientId).first()
+            val appointments = db.dao().appointments(selectedPatientId).first()
+            val records = db.dao().records(selectedPatientId).first()
+            val audit = db.dao().allAuditLogs().sortedByDescending { it.changedAt }.take(30)
+            runOnUiThread {
+                label("REKOD KESIHATAN TERKINI")
+                if (records.isEmpty()) card("Belum ada rekod kesihatan untuk profil ini.")
+                else records.take(15).forEach { item ->
+                    card("🩺  ${item.category}\n${item.value} ${item.unit}\n${item.recordedAt}" +
+                        if (item.notes.isBlank()) "" else "\nCatatan: ${item.notes}")
+                }
+                label("TEMU JANJI")
+                if (appointments.isEmpty()) card("Belum ada temu janji direkodkan.")
+                else appointments.forEach { item ->
+                    card("📅  ${item.title}\n${item.date} ${item.time}\n${item.location}")
+                }
+                label("UBAT AKTIF")
+                if (medicines.isEmpty()) card("Belum ada ubat aktif direkodkan.")
+                else medicines.forEach { item ->
+                    card("💊  ${item.name}\n${item.dose}\nPeringatan: ${item.time.ifBlank { "Belum ditetapkan" }}")
+                }
+                label("LOG PERUBAHAN SISTEM")
+                if (audit.isEmpty()) card("Belum ada log audit tersimpan. Log akan dipaparkan apabila tindakan direkodkan oleh modul berkaitan.")
+                else audit.forEach { item ->
+                    card("${item.entityType} · ${item.action}\n${item.changedAt}" +
+                        if (item.reason.isBlank()) "" else "\nSebab: ${item.reason}")
+                }
+            }
+        }
+        button("Kembali ke Utama") { showHome() }
+    }
+
+    private fun showSystemStatus() {
+        base("Status Sistem")
+        card("Papan status ini membezakan fungsi yang sudah wujud dalam kod semasa daripada fungsi yang masih memerlukan pembangunan dan ujian peranti.")
+        label("FUNGSI TERSEDIA DALAM VERSI SEMASA")
+        listOf(
+            "✓ Profil keluarga berbilang pengguna pada satu telefon",
+            "✓ Simpanan rekod setempat menggunakan Room / SQLite",
+            "✓ Senarai ubat dan suntingan rekod ubat",
+            "✓ Peringatan ubat dan temu janji melalui Android",
+            "✓ Rekod kesihatan dan laporan PDF",
+            "✓ Kunci aplikasi menggunakan pengesahan peranti",
+            "✓ Eksport dan pemulihan backup setempat tersulit"
+        ).forEach { card(it) }
+        label("PENAMBAHBAIKAN SETERUSNYA")
+        listOf(
+            "• Ujian menyeluruh pada telefon sebenar dan pemulihan selepas kemas kini",
+            "• Log aktiviti automatik yang konsisten bagi semua modul",
+            "• Pengesahan aksesibiliti, saiz teks dan paparan skrin kecil",
+            "• Semakan keselamatan dan ujian sandaran/pemulihan sebelum keluaran awam"
+        ).forEach { card(it) }
+        card("Status ini ialah ringkasan pembangunan, bukan pengesahan klinikal atau jaminan semua fungsi telah diuji pada setiap peranti.")
+        button("Kembali ke Tetapan") { showSettings() }
+        button("Kembali ke Utama") { showHome() }
+    }
+
+    private fun showPatients() {
         base("Profil Keluarga")
         label("SENARAI PROFIL")
         card("Semua profil keluarga disimpan pada telefon ini. Pilih profil untuk melihat rekod kesihatan ahli keluarga tersebut.")
