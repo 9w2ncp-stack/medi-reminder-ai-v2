@@ -583,11 +583,11 @@ class MainActivity : FragmentActivity() {
         label("BAHASA & PAPARAN")
         card("Pilih bahasa aplikasi. Tetapan ini disimpan pada telefon.")
         menuButton("🇲🇾", "Bahasa Melayu", if (currentLanguage() == "ms") "Sedang digunakan ✓" else "Tukar kepada Bahasa Melayu") {
-            getSharedPreferences("medi_reminder", MODE_PRIVATE).edit().putString("app_language", "ms").apply()
+            getSharedPreferences("medi_reminder", MODE_PRIVATE).edit().putString("app_language", "ms").commit()
             showSettings()
         }
         menuButton("🇬🇧", "English (UK)", if (currentLanguage() == "en") "Currently selected ✓" else "Switch to English") {
-            getSharedPreferences("medi_reminder", MODE_PRIVATE).edit().putString("app_language", "en").apply()
+            getSharedPreferences("medi_reminder", MODE_PRIVATE).edit().putString("app_language", "en").commit()
             showSettings()
         }
         label("DATA & PRIVASI")
