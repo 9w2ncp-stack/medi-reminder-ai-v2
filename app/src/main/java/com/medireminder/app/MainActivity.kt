@@ -47,6 +47,12 @@ class MainActivity : FragmentActivity() {
     private val CREATE_BACKUP = 8101
     private val RESTORE_BACKUP = 8102
     private val CREATE_REPORT_PDF = 8103
+    private val WIFI_SEND_PICK = 8104
+    private val WIFI_RECEIVE_SAVE = 8105
+    private var pendingWifiHost = ""
+    private var pendingWifiPort = 0
+    private var pendingWifiCode = ""
+    private var wifiTransferSession: LocalWifiBackupTransfer.Session? = null
     private val CALENDAR_PERMISSION_REQUEST = 704
     private var pendingReportText: String = ""
     private var pendingBackupPassword: CharArray? = null
@@ -1405,6 +1411,48 @@ class MainActivity : FragmentActivity() {
             }.show()
     }
 
+    private fun showWifiReceiveDialog() {
+        val host = EditText(this).apply { hint = "Alamat IP telefon penghantar (contoh 192.168.1.5)" }
+        val port = EditText(this).apply {
+            hint = "Port"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+        }
+        val code = EditText(this).apply {
+            hint = "Kod padanan 6 digit"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+        }
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(host)
+            addView(port)
+            addView(code)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Terima backup melalui Wi-Fi")
+            .setMessage("Pastikan telefon ini dan telefon penghantar menggunakan rangkaian Wi-Fi yang sama. Minta alamat IP, port dan kod padanan daripada telefon penghantar.")
+            .setView(layout)
+            .setNegativeButton("Batal", null)
+            .setPositiveButton("Pilih lokasi simpan") { _, _ ->
+                val p = port.text.toString().toIntOrNull()
+                val h = host.text.toString().trim()
+                val pin = code.text.toString().trim()
+                if (h.isBlank() || p !in 1..65535 || !pin.matches(Regex("\\d{6}"))) {
+                    Toast.makeText(this, "Semak alamat IP, port dan kod padanan.", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
+                pendingWifiHost = h
+                pendingWifiPort = p!!
+                pendingWifiCode = pin
+                val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "application/octet-stream"
+                    putExtra(Intent.EXTRA_TITLE, "mymedivia-wifi-backup.mrbak")
+                }
+                startActivityForResult(intent, WIFI_RECEIVE_SAVE)
+            }.show()
+    }
+
     private fun backupInfo() {
         base("Backup & Pulihkan Data")
         card("Backup mengandungi profil, ubat, jadual, temu janji, rekod kesihatan, stok, log pengambilan, kebenaran penjaga dan audit. Fail baharu disulitkan dengan kata laluan. Pemulihan menggabungkan rekod dan tidak memadam data sedia ada.")
@@ -1420,6 +1468,16 @@ class MainActivity : FragmentActivity() {
                 startActivityForResult(intent, CREATE_BACKUP)
             }
         }
+        button("Hantar Backup melalui Wi-Fi Setempat") {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivityForResult(intent, WIFI_SEND_PICK)
+        }
+        button("Terima Backup daripada Telefon Lain") { showWifiReceiveDialog() }
+        card("Kedua-dua telefon perlu berada pada rangkaian Wi-Fi yang sama. Hantar hanya fail .mrbak tersulit yang dibuat oleh MYMEDIVIA. Kod padanan diperlukan dan fail kekal disulitkan dengan kata laluan backup.")
         button("Pulihkan daripada Backup") {
             requestBackupPassword("Masukkan kata laluan backup") { password ->
                 pendingBackupPassword?.fill(0.toChar())
@@ -1441,6 +1499,65 @@ class MainActivity : FragmentActivity() {
         if (resultCode != RESULT_OK) return
         val uri: Uri? = data?.data
         val safeUri = uri ?: return
+        if (requestCode == WIFI_SEND_PICK) {
+            wifiTransferSession?.close()
+            try {
+                wifiTransferSession = LocalWifiBackupTransfer.startServer(
+                    this, safeUri,
+                    onReady = { session ->
+                        val addresses = session.hostAddresses.joinToString("\\n").ifBlank { "Alamat IP tidak dikesan. Pastikan Wi-Fi aktif." }
+                        AlertDialog.Builder(this)
+                            .setTitle("Sedia untuk dihantar melalui Wi-Fi")
+                            .setMessage("Pada telefon penerima, masukkan:\\nAlamat IP:\\n$addresses\\nPort: ${session.port}\\nKod padanan: ${session.pairingCode}\\n\\nBiarkan skrin ini terbuka sementara telefon penerima menyambung. Sesi tamat selepas 5 minit atau satu pemindahan.")
+                            .setPositiveButton("Baik", null)
+                            .setOnCancelListener { }
+                            .show()
+                    },
+                    onFinished = { result ->
+                        wifiTransferSession?.close()
+                        wifiTransferSession = null
+                        Toast.makeText(this, if (result.isSuccess) "Fail backup berjaya dihantar." else "Pemindahan gagal: ${result.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+                    }
+                )
+            } catch (e: Exception) {
+                Toast.makeText(this, "Tidak dapat memulakan penghantaran: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+            return
+        }
+        if (requestCode == WIFI_RECEIVE_SAVE) {
+            val host = pendingWifiHost
+            val port = pendingWifiPort
+            val code = pendingWifiCode
+            lifecycleScope.launch {
+                try {
+                    val size = LocalWifiBackupTransfer.receive(this@MainActivity, host, port, code, safeUri)
+                    runOnUiThread {
+                        AlertDialog.Builder(this@MainActivity)
+                            .setTitle("Backup diterima")
+                            .setMessage("Fail tersulit diterima (${size / 1024} KB) dan disimpan. Mahu pulihkan data ke telefon ini sekarang? Data sedia ada akan dikekalkan.")
+                            .setNegativeButton("Kemudian", null)
+                            .setPositiveButton("Pulihkan") { _, _ ->
+                                requestBackupPassword("Kata laluan fail backup") { password ->
+                                    lifecycleScope.launch {
+                                        try {
+                                            BackupRestore.restore(this@MainActivity, safeUri, db, password)
+                                            db.dao().allMedicines().forEach { ReminderScheduler.scheduleMedicine(this@MainActivity, it) }
+                                            db.dao().allAppointments().forEach { ReminderScheduler.scheduleAppointment(this@MainActivity, it) }
+                                            logAudit("BACKUP", selectedPatientId, "RESTORE_WIFI", "", "Pemulihan backup melalui Wi-Fi", "patientId=${selectedPatientId}")
+                                            runOnUiThread { Toast.makeText(this@MainActivity, "Backup berjaya dipulihkan. Data sedia ada tidak dipadam.", Toast.LENGTH_LONG).show(); showHome() }
+                                        } catch (e: Exception) {
+                                            runOnUiThread { Toast.makeText(this@MainActivity, "Pemulihan gagal: ${e.message}", Toast.LENGTH_LONG).show() }
+                                        } finally { password.fill(0.toChar()) }
+                                    }
+                                }
+                            }.show()
+                    }
+                } catch (e: Exception) {
+                    runOnUiThread { Toast.makeText(this@MainActivity, "Penerimaan gagal: ${e.message}", Toast.LENGTH_LONG).show() }
+                }
+            }
+            return
+        }
         if (requestCode == CREATE_REPORT_PDF) {
             try {
                 saveReportPdf(safeUri, pendingReportText)
