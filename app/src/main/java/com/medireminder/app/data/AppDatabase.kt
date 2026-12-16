@@ -34,10 +34,10 @@ val MIGRATION_1_2: Migration = object : Migration(1, 2) {
 }
 
 @Database(
-    entities = [Patient::class, Medicine::class, Appointment::class, HealthRecord::class, AllergyRecord::class, MedicalHistoryRecord::class, VaccinationRecord::class,
+    entities = [Patient::class, Medicine::class, Appointment::class, HealthRecord::class, AllergyRecord::class, MedicalHistoryRecord::class, VaccinationRecord::class, HealthDocument::class,
         MedicationSchedule::class, MedicationIntakeLog::class, MedicineStockBatch::class,
         StockMovement::class, CaregiverPermission::class, AuditLog::class],
-    version = 6,
+    version = 7,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -77,5 +77,13 @@ val MIGRATION_4_5: Migration = object : Migration(4, 5) {
 val MIGRATION_5_6: Migration = object : Migration(5, 6) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE medicines ADD COLUMN startDate TEXT NOT NULL DEFAULT ''")
+    }
+}
+
+
+val MIGRATION_6_7: Migration = object : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS health_documents (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, patientId INTEGER NOT NULL, category TEXT NOT NULL, title TEXT NOT NULL, filePath TEXT NOT NULL, extractedText TEXT NOT NULL, createdAt TEXT NOT NULL)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_health_documents_patientId ON health_documents(patientId)")
     }
 }
