@@ -600,12 +600,15 @@ class MainActivity : FragmentActivity() {
 
     private fun showHealthChat() {
         base("Soal Jawab Kesihatan")
-        card("Pembantu panduan offline MYMEDIVIA. Taip soalan tentang ubat atau rekod kesihatan. Jawapan berdasarkan panduan umum dan data yang tersimpan pada profil ini; ia bukan diagnosis atau pengganti nasihat doktor/farmasi.")
+        card("Pembantu panduan offline MYMEDIVIA. Taip soalan tentang ubat atau rekod kesihatan. Jawapan menggunakan panduan umum dan rekod profil aktif apabila berkaitan. Ini bukan diagnosis atau pengganti nasihat doktor/farmasi.")
+        val profileId = selectedPatientId
+        val messages = OfflineChatStore.load(this, profileId).toMutableList()
         val conversation = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         body.addView(conversation, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
-        fun addMessage(who: String, message: String, fromUser: Boolean) {
+
+        fun renderMessage(who: String, message: String, fromUser: Boolean) {
             val bubble = TextView(this).apply {
-                text = "$who\n$message"
+                text = "$who\\n$message"
                 textSize = 14f
                 setTextColor(if (fromUser) Color.WHITE else ink)
                 setPadding(dp(14), dp(12), dp(14), dp(12))
@@ -616,14 +619,45 @@ class MainActivity : FragmentActivity() {
                     setStroke(dp(1), if (fromUser) Color.rgb(17, 82, 101) else Color.rgb(213, 229, 233))
                 }
             }
-            val params = LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply {
+            conversation.addView(bubble, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = dp(8)
                 leftMargin = if (fromUser) dp(34) else 0
                 rightMargin = if (fromUser) 0 else dp(34)
-            }
-            conversation.addView(bubble, params)
+            })
         }
-        addMessage("MYMEDIVIA", "Contoh soalan: “Apa ubat yang direkodkan?”, “Apa maksud bacaan tekanan darah?”, atau “Apa perlu dibuat jika terlupa ubat?”", false)
+
+        if (messages.isEmpty()) {
+            renderMessage("MYMEDIVIA", "Contoh soalan: “Apa ubat yang direkodkan?”, “Apa maksud bacaan tekanan darah?”, atau “Apa perlu dibuat jika terlupa ubat?”", false)
+        } else {
+            messages.forEach { renderMessage(it.role, it.message, it.role == "Anda") }
+        }
+
+        fun persistChat() {
+            if (profileId <= 0L) return
+            runCatching { OfflineChatStore.save(this, profileId, messages) }
+                .onFailure { Toast.makeText(this, "Sejarah chat tidak dapat disimpan dengan selamat.", Toast.LENGTH_LONG).show() }
+        }
+
+        if (profileId > 0L) {
+            menuButton("🗑️", "Padam Sejarah Chat", "Padam perbualan tersimpan untuk profil ini") {
+                AlertDialog.Builder(this)
+                    .setTitle("Padam sejarah chat?")
+                    .setMessage("Perbualan offline untuk profil aktif akan dipadam daripada telefon ini.")
+                    .setNegativeButton("Batal", null)
+                    .setPositiveButton("Padam") { _, _ ->
+                        runCatching { OfflineChatStore.clear(this, profileId) }
+                            .onSuccess {
+                                messages.clear()
+                                showHealthChat()
+                            }
+                            .onFailure { Toast.makeText(this, "Sejarah chat tidak dapat dipadam.", Toast.LENGTH_LONG).show() }
+                    }.show()
+            }
+            card("Sejarah chat profil ini disimpan secara setempat dalam bentuk tersulit menggunakan Android Keystore. Maksimum 100 mesej terkini.")
+        } else {
+            card("Pilih profil keluarga untuk menyimpan sejarah perbualan. Tanpa profil aktif, perbualan ini tidak disimpan.")
+        }
+
         val question = field("Taip soalan ubat atau kesihatan…").apply {
             minLines = 2
             maxLines = 4
@@ -634,11 +668,18 @@ class MainActivity : FragmentActivity() {
                 question.error = "Taip soalan dahulu"
                 return@button
             }
-            addMessage("Anda", q, true)
+            messages.add(OfflineChatMessage("Anda", q, System.currentTimeMillis()))
+            renderMessage("Anda", q, true)
+            persistChat()
             question.setText("")
             lifecycleScope.launch {
                 val reply = answerOfflineHealthQuestion(q)
-                runOnUiThread { addMessage("MYMEDIVIA", reply, false) }
+                runOnUiThread {
+                    messages.add(OfflineChatMessage("MYMEDIVIA", reply, System.currentTimeMillis()))
+                    while (messages.size > 100) messages.removeAt(0)
+                    renderMessage("MYMEDIVIA", reply, false)
+                    persistChat()
+                }
             }
         }
         card("Nota keselamatan: jangan ubah dos, hentikan ubat atau gandakan dos berdasarkan chat ini. Untuk arahan khusus, semak label/preskripsi dan hubungi doktor atau ahli farmasi. Jika mengalami gejala kecemasan, dapatkan bantuan perubatan segera.")
