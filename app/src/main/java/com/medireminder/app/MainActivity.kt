@@ -358,27 +358,10 @@ class MainActivity : ComponentActivity() {
         })
     }
 
-    private suspend fun bindLocalOwner(uid: String): Boolean {
-        val prefs = getSharedPreferences("medi_reminder", MODE_PRIVATE)
-        val lockedUid = prefs.getString("owner_uid_lock", null)
-        if (!lockedUid.isNullOrBlank() && lockedUid != uid) return false
-        if (lockedUid.isNullOrBlank()) {
-            db.dao().claimUnownedPatients(uid)
-            prefs.edit().putString("owner_uid_lock", uid).apply()
-        }
-        return true
-    }
-
-    private var activeAccountUid: String? = null
+        private var activeAccountUid: String? = null
     private var activeAccountName: String = ""
 
-    private fun passwordHash(password: CharArray, salt: ByteArray): ByteArray {
-        val spec = PBEKeySpec(password, salt, 120000, 256)
-        return try { SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded }
-        finally { spec.clearPassword() }
-    }
-
-                        private suspend fun ensureOfflineProfile(uid: String, name: String): Patient? {
+                            private suspend fun ensureOfflineProfile(uid: String, name: String): Patient? {
         val prefs = getSharedPreferences("medi_reminder", MODE_PRIVATE)
         val key = "offline_profile_patient_id_$uid"
         val patients = db.dao().patients(uid).first()
@@ -516,11 +499,7 @@ class MainActivity : ComponentActivity() {
     }
 
 
-    private fun renderOfflineAccountSection() {
-        card("Mod luar talian aktif. Profil dan rekod disimpan pada peranti ini. Tiada akaun, ID pengguna atau kata laluan aplikasi diperlukan.")
-    }
-
-        private fun showPatients() {
+            private fun showPatients() {
         base("Profil Keluarga")
         label("SENARAI PROFIL")
         card("Semua profil keluarga disimpan pada telefon ini. Pilih profil untuk melihat rekod kesihatan ahli keluarga tersebut.")
@@ -573,22 +552,7 @@ class MainActivity : ComponentActivity() {
         }
         button("Kembali ke Utama") { showHome() }
     }
-    private fun editGoogleProfileDialog(item: Patient) {
-        val fields = listOf("Nombor telefon" to item.phone, "Klinik" to item.clinic, "Catatan" to item.notes)
-        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 8, 24, 0) }
-        val inputs = fields.map { (hint, value) ->
-            EditText(this).apply { this.hint = hint; setText(value); textSize = 16f; layout.addView(this, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 8 }) }
-        }
-        AlertDialog.Builder(this).setTitle("Edit maklumat tambahan").setView(layout)
-            .setNegativeButton("Batal", null).setPositiveButton("Simpan") { _, _ ->
-                val values = inputs.map { it.text.toString().trim() }
-                lifecycleScope.launch {
-                    db.dao().updatePatient(item.copy(phone = values[0], clinic = values[1], notes = values[2]))
-                    runOnUiThread { showPatients() }
-                }
-            }.show()
-    }
-    private fun showPatientMenu(patient: Patient) {
+        private fun showPatientMenu(patient: Patient) {
         base("Butiran Profil Pesakit")
 
         card(
