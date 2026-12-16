@@ -2,6 +2,12 @@
 package com.medireminder.app
 
 import android.os.Bundle
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.os.Looper
+import org.json.JSONObject
+import java.net.URL
 import android.content.Intent
 import android.app.AlertDialog
 import android.app.DatePickerDialog
@@ -989,11 +995,103 @@ class MainActivity : FragmentActivity() {
     private fun showSupportHub() {
         base("Bantuan Kesihatan & Data")
         menuButton("💬", "Tanya Ubat & Kesihatan", "Soal jawab panduan umum secara offline") { showHealthChat() }
+        menuButton("🌦️", "Cuaca Semasa", "Semak cuaca sekitar lokasi apabila diminta") { showWeather() }
         menuButton("☁️", "Backup / Pulihkan", "Simpan atau pulihkan salinan rekod") { backupInfo() }
         button("Kembali ke Utama") { showHome() }
     }
 
-            private fun showPatients() {
+            override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 744) {
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) showWeather()
+            else Toast.makeText(this, "Kebenaran lokasi tidak diberi. Cuaca sekitar tidak dapat disemak.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun showWeather() {
+        base("Cuaca Semasa")
+        card("Lokasi hanya digunakan apabila anda menekan semak cuaca. Aplikasi tidak menjejak lokasi secara berterusan. Sambungan internet diperlukan untuk mendapatkan ramalan.")
+        button("Semak cuaca di lokasi saya") {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), 744)
+                return@button
+            }
+            val manager = getSystemService(LOCATION_SERVICE) as LocationManager
+            val last = runCatching { manager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER) }.getOrNull()
+                ?: runCatching { manager.getLastKnownLocation(LocationManager.GPS_PROVIDER) }.getOrNull()
+            if (last != null) {
+                fetchWeather(last)
+            } else {
+                card("Sedang mendapatkan lokasi anggaran daripada telefon…")
+                val listener = object : LocationListener {
+                    override fun onLocationChanged(location: Location) {
+                        runCatching { manager.removeUpdates(this) }
+                        fetchWeather(location)
+                    }
+                    @Deprecated("Deprecated by Android")
+                    override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
+                    override fun onProviderEnabled(provider: String) {}
+                    override fun onProviderDisabled(provider: String) {}
+                }
+                runCatching {
+                    manager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 0L, 0f, listener, Looper.getMainLooper())
+                }.onFailure {
+                    Toast.makeText(this, "Tidak dapat mendapatkan lokasi. Semak tetapan lokasi telefon.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+        button("Kembali") { showSupportHub() }
+    }
+
+    private fun fetchWeather(location: Location) {
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val url = URL("https://api.open-meteo.com/v1/forecast?latitude=${location.latitude}&longitude=${location.longitude}&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m&daily=precipitation_probability_max&timezone=auto")
+                    val connection = url.openConnection() as java.net.HttpURLConnection
+                    connection.connectTimeout = 12000
+                    connection.readTimeout = 12000
+                    try {
+                        val json = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+                        val current = json.getJSONObject("current")
+                        val temp = current.optDouble("temperature_2m")
+                        val feels = current.optDouble("apparent_temperature")
+                        val humidity = current.optInt("relative_humidity_2m")
+                        val rain = current.optDouble("precipitation")
+                        val wind = current.optDouble("wind_speed_10m")
+                        val code = current.optInt("weather_code")
+                        val rainChance = json.optJSONObject("daily")?.optJSONArray("precipitation_probability_max")?.optInt(0)
+                        val description = when (code) {
+                            0 -> "Cerah"
+                            1,2 -> "Cerah berawan"
+                            3 -> "Mendung"
+                            45,48 -> "Berkabus"
+                            51,53,55,56,57 -> "Renyai"
+                            61,63,65,66,67,80,81,82 -> "Hujan"
+                            71,73,75,77,85,86 -> "Salji"
+                            95,96,99 -> "Ribut petir"
+                            else -> "Keadaan berubah-ubah"
+                        }
+                        listOf(description, String.format(Locale.getDefault(), "%.1f", temp), String.format(Locale.getDefault(), "%.1f", feels), humidity.toString(), String.format(Locale.getDefault(), "%.1f", rain), String.format(Locale.getDefault(), "%.1f", wind), (rainChance?.toString() ?: "—"))
+                    } finally { connection.disconnect() }
+                }.getOrNull()
+            }
+            if (result == null) {
+                card("Maklumat cuaca tidak dapat diperoleh. Semak sambungan internet dan cuba lagi.")
+            } else {
+                base("Cuaca Semasa")
+                label("LOKASI SEMASA")
+                card(String.format(Locale.getDefault(), "Koordinat anggaran: %.3f, %.3f", location.latitude, location.longitude))
+                label("KEADAAN CUACA")
+                card("${result[0]}\nSuhu: ${result[1]} °C\nTerasa seperti: ${result[2]} °C\nKelembapan: ${result[3]}%\nHujan semasa: ${result[4]} mm\nAngin: ${result[5]} km/j\nKebarangkalian hujan maksimum hari ini: ${result[6]}%")
+                card("Sumber: Open-Meteo. Data ramalan boleh berubah dan bukan amaran rasmi cuaca.")
+                button("Semak semula") { fetchWeather(location) }
+                button("Kembali") { showSupportHub() }
+            }
+        }
+    }
+
+    private fun showPatients() {
         base("Profil Keluarga")
         label("SENARAI PROFIL")
         card("Semua profil keluarga disimpan pada telefon ini. Pilih profil untuk melihat rekod kesihatan ahli keluarga tersebut.")
