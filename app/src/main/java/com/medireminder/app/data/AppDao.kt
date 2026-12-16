@@ -20,12 +20,12 @@ interface AppDao {
     @Query("SELECT * FROM medication_schedules") suspend fun allSchedules(): List<MedicationSchedule>
     @Query("SELECT * FROM medicines") suspend fun allMedicines(): List<Medicine>
     @Query("SELECT * FROM appointments") suspend fun allAppointments(): List<Appointment>
-    @Query("SELECT * FROM health_records") suspend fun allRecords(): List<HealthRecord>
+    @Query("SELECT * FROM health_records") suspend fun allRecords(): List<HealthRecord>\n    @Query("SELECT * FROM allergy_records") suspend fun allAllergies(): List<AllergyRecord>\n    @Query("SELECT * FROM medical_history_records") suspend fun allMedicalHistory(): List<MedicalHistoryRecord>\n    @Query("SELECT * FROM vaccination_records") suspend fun allVaccinations(): List<VaccinationRecord>
 
     @Insert suspend fun addPatient(item: Patient): Long
     @Insert suspend fun addMedicine(item: Medicine): Long
     @Insert suspend fun addAppointment(item: Appointment): Long
-    @Insert suspend fun addRecord(item: HealthRecord)
+    @Insert suspend fun addRecord(item: HealthRecord)\n    @Insert suspend fun addAllergy(item: AllergyRecord)\n    @Insert suspend fun addMedicalHistory(item: MedicalHistoryRecord)\n    @Insert suspend fun addVaccination(item: VaccinationRecord)
     @Insert suspend fun insertPatients(items: List<Patient>)
     @Insert suspend fun insertMedicines(items: List<Medicine>)
     @Insert suspend fun insertAppointments(items: List<Appointment>)
@@ -41,7 +41,7 @@ interface AppDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun mergeCaregiverPermissions(items: List<CaregiverPermission>): List<Long>
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun mergeAuditLogs(items: List<AuditLog>): List<Long>
 
-    @Update suspend fun updatePatient(item: Patient)
+    @Update suspend fun updatePatient(item: Patient)\n    @Update suspend fun updateAllergy(item: AllergyRecord)\n    @Update suspend fun updateMedicalHistory(item: MedicalHistoryRecord)\n    @Update suspend fun updateVaccination(item: VaccinationRecord)\n    @Delete suspend fun deleteAllergy(item: AllergyRecord)\n    @Delete suspend fun deleteMedicalHistory(item: MedicalHistoryRecord)\n    @Delete suspend fun deleteVaccination(item: VaccinationRecord)
     @Update suspend fun updateMedicine(item: Medicine)
     @Update suspend fun updateAppointment(item: Appointment)
     @Delete suspend fun deleteAppointment(item: Appointment)
