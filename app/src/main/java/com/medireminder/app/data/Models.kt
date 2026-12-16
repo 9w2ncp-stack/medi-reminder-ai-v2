@@ -6,7 +6,7 @@ import androidx.room.PrimaryKey
 import androidx.room.ForeignKey
 
 @Entity(tableName = "patients", indices = [Index("ownerUid")])
-data class Patient(@PrimaryKey(autoGenerate = true) val id: Long = 0, val name: String, val phone: String = "", val clinic: String = "", val notes: String = "", val archived: Boolean = false, val ownerUid: String = "", val bloodGroup: String = "")
+data class Patient(@PrimaryKey(autoGenerate = true) val id: Long = 0, val name: String, val phone: String = "", val clinic: String = "", val notes: String = "", val archived: Boolean = false, val ownerUid: String = "", val bloodGroup: String = "", val emergencyContactName: String = "", val emergencyContactPhone: String = "")
 
 @Entity(tableName = "medicines", indices = [Index("patientId")])
 data class Medicine(@PrimaryKey(autoGenerate = true) val id: Long = 0, val patientId: Long, val name: String, val dose: String, val time: String, val instructions: String = "", val active: Boolean = true)
