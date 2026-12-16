@@ -789,11 +789,11 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             }
             val engine = previewTts ?: return@TextToSpeech
             val locale = Locale("ms", "MY")
+            val languageStatus = engine.setLanguage(locale)
             val offlineVoice = engine.voices
                 ?.filter { it.locale.language == "ms" && !it.isNetworkConnectionRequired }
                 ?.maxByOrNull { it.quality }
             if (offlineVoice != null) engine.voice = offlineVoice
-            val languageStatus = engine.setLanguage(locale)
             if (languageStatus == TextToSpeech.LANG_MISSING_DATA ||
                 languageStatus == TextToSpeech.LANG_NOT_SUPPORTED) {
                 Toast.makeText(this, "Suara Bahasa Melayu belum tersedia secara luar talian pada telefon ini. Pasang data suara Bahasa Melayu dalam tetapan Text-to-Speech.", Toast.LENGTH_LONG).show()
@@ -2384,4 +2384,10 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     }
 
 
+    override fun onDestroy() {
+        previewTts?.stop()
+        previewTts?.shutdown()
+        previewTts = null
+        super.onDestroy()
+    }
 }
