@@ -1480,14 +1480,14 @@ class MainActivity : FragmentActivity() {
             }
             label("SEMAK SETIAP UBAT SEBELUM SIMPAN")
             drafts.forEachIndexed { index, draft ->
-                card("UBAT \${index + 1} DARIPADA \${drafts.size}")
+                card("UBAT ${index + 1} DARIPADA ${drafts.size}")
                 val nameEdit = field("Nama ubat").apply { setText(draft.name) }
                 val doseEdit = field("Dos & kekerapan seperti sumber").apply { setText(draft.dose) }
                 val mealEdit = field("Waktu makan (contoh: selepas makan)").apply { setText(draft.meal) }
                 val useEdit = field("Kegunaan seperti dinyatakan").apply { setText(draft.use) }
                 val reminderEdit = field("Waktu peringatan tepat HH:MM (pilihan; bukan waktu makan)").apply { setText(draft.reminderTime) }
                 val noteEdit = field("Catatan tambahan").apply { setText(draft.note) }
-                button("Sahkan & simpan ubat \${index + 1}") {
+                button("Sahkan & simpan ubat ${index + 1}") {
                     val medName = nameEdit.text.toString().trim()
                     if (medName.isBlank()) {
                         nameEdit.error = "Nama ubat diperlukan"
@@ -1499,8 +1499,8 @@ class MainActivity : FragmentActivity() {
                         return@button
                     }
                     val instructionParts = listOf(
-                        if (mealEdit.text.isNotBlank()) "Waktu makan: \${mealEdit.text.toString().trim()}" else "",
-                        if (useEdit.text.isNotBlank()) "Kegunaan: \${useEdit.text.toString().trim()}" else "",
+                        if (mealEdit.text.isNotBlank()) "Waktu makan: ${mealEdit.text.toString().trim()}" else "",
+                        if (useEdit.text.isNotBlank()) "Kegunaan: ${useEdit.text.toString().trim()}" else "",
                         noteEdit.text.toString().trim()
                     ).filter { it.isNotBlank() }
                     val confirmedMedicine = Medicine(
@@ -1514,7 +1514,7 @@ class MainActivity : FragmentActivity() {
                         val newId = db.dao().addMedicine(confirmedMedicine)
                         if (clock.isNotBlank()) ReminderScheduler.scheduleMedicine(this@MainActivity, confirmedMedicine.copy(id = newId))
                         runOnUiThread {
-                            Toast.makeText(this@MainActivity, "Ubat \${index + 1} disimpan. Semak rekod ubat.", Toast.LENGTH_LONG).show()
+                            Toast.makeText(this@MainActivity, "Ubat ${index + 1} disimpan. Semak rekod ubat.", Toast.LENGTH_LONG).show()
                         }
                     }
                 }
