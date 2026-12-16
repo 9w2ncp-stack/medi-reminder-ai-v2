@@ -1244,6 +1244,7 @@ class MainActivity : FragmentActivity() {
                 list.forEach { medicine ->
                     val shownDate = medicine.startDate.ifBlank { "Tarikh mula: tidak ditetapkan (rekod lama)" }
                     card("${medicine.name}\n${medicine.dose}\nTarikh mula: ${shownDate}\nWaktu: ${medicine.time}\n${medicine.instructions}")
+                    button("Rekod pengambilan: ${medicine.name}") { showMedicineIntake(medicine) }
                     button("Edit ubat: ${medicine.name}") { editMedicineDialog(medicine) }
                     button("Nyahaktif ubat: ${medicine.name}") {
                         lifecycleScope.launch {
@@ -1332,6 +1333,42 @@ class MainActivity : FragmentActivity() {
             }
         }
         button("Kembali") { showHome() }
+    }
+
+    private fun showMedicineIntake(medicine: Medicine) {
+        base("Pengambilan Ubat")
+        card("${medicine.name}\nDos: ${medicine.dose}\nWaktu berjadual: ${medicine.time}")
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
+        val times = medicine.time.split(',', ';').map { it.trim() }.filter { it.matches(Regex("""(?:[01]\\d|2[0-3]):[0-5]\\d""")) }
+        label("PILIH WAKTU YANG TELAH DIAMBIL")
+        times.forEach { timeValue ->
+            button("Saya telah mengambil ubat · $timeValue") {
+                val key = "${medicine.id}_${today}_${timeValue}"
+                lifecycleScope.launch {
+                    val exists = db.dao().intakeLogs(medicine.id).any { it.occurrenceKey == key }
+                    if (exists) {
+                        runOnUiThread { Toast.makeText(this@MainActivity, "Pengambilan waktu ini telah direkodkan.", Toast.LENGTH_LONG).show() }
+                    } else {
+                        val now = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(java.util.Date())
+                        db.dao().addIntakeLog(MedicationIntakeLog(
+                            medicineId=medicine.id, occurrenceKey=key,
+                            scheduledAt="$today $timeValue", confirmedAt=now,
+                            status="CONFIRMED", quantity=1.0
+                        ))
+                        runOnUiThread { Toast.makeText(this@MainActivity, "Pengambilan direkodkan.", Toast.LENGTH_SHORT).show(); showMedicineIntake(medicine) }
+                    }
+                }
+            }
+        }
+        label("SEJARAH PENGAMBILAN")
+        lifecycleScope.launch {
+            val logs = db.dao().intakeLogs(medicine.id)
+            runOnUiThread {
+                if (logs.isEmpty()) card("Belum ada pengambilan disahkan.")
+                logs.forEach { log -> card("${log.scheduledAt}\nStatus: ${log.status}\nDirekod pada: ${log.confirmedAt}") }
+            }
+        }
+        button("Kembali ke Senarai Ubat") { showMedicines() }
     }
 
     private fun showAppointments() {
