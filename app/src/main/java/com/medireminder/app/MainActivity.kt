@@ -252,7 +252,7 @@ class MainActivity : FragmentActivity() {
             textSize = 23f
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            contentDescription = "Tetapan"
+            contentDescription = ui("Tetapan")
             setPadding(dp(12), dp(5), dp(12), dp(5))
             background = GradientDrawable().apply {
                 setColor(Color.argb(45, 255, 255, 255))
@@ -300,7 +300,7 @@ class MainActivity : FragmentActivity() {
                     selectedPatientId = 0L
                     getSharedPreferences("medi_reminder", MODE_PRIVATE)
                         .edit().remove("selected_patient_id").apply()
-                    activeProfileLabel.text = "👤  PROFIL AKTIF: BELUM DIPILIH  ·  Tekan untuk pilih"
+                    activeProfileLabel.text = "👤  ${ui("PROFIL AKTIF: BELUM DIPILIH  ·  Tekan untuk pilih")}"
                 }
             }
         }
@@ -644,8 +644,30 @@ class MainActivity : FragmentActivity() {
         "Edit ubat" to "Edit medicine",
         "Dos pada label/preskripsi" to "Dose on label/prescription",
         "Tujuan/klinik" to "Purpose/clinic",
-        "Edit rekod kesihatan" to "Edit health record"
-    )
+        "Edit rekod kesihatan" to "Edit health record",
+        "Tetapan" to "Settings",
+        "Profil aktif: Memuatkan..." to "Active profile: Loading...",
+        "PROFIL AKTIF: BELUM DIPILIH  ·  Tekan untuk pilih" to "ACTIVE PROFILE: NONE SELECTED · Tap to choose",
+        "Kunci peranti aktif. Pengesahan diperlukan apabila aplikasi dibuka semula." to "Device lock is active. Authentication is required whenever the app is reopened.",
+        "Kunci peranti pilihan. Tiada akaun atau kata laluan MYMEDIVIA diperlukan." to "Device lock is optional. No MYMEDIVIA account or password is required.",
+        "Pengesahan peranti tidak tersedia. MYMEDIVIA tidak dapat dibuka dengan selamat. Semak tetapan kunci skrin telefon." to "Device authentication is unavailable. MYMEDIVIA cannot be opened securely. Check your phone's screen-lock settings.",
+        "MYMEDIVIA dikunci. Buka semula aplikasi dan sahkan identiti." to "MYMEDIVIA is locked. Reopen the app and verify your identity.",
+        "Pengesahan tidak berjaya. Cuba sekali lagi." to "Authentication failed. Please try again.",
+        "Buka MYMEDIVIA" to "Unlock MYMEDIVIA",
+        "Sahkan menggunakan biometrik atau kunci peranti" to "Authenticate using biometrics or your device lock",
+        "Telefon belum menyediakan kaedah pengesahan yang disokong. Tetapkan cap jari/wajah atau kunci skrin telefon dahulu." to "This phone has no supported authentication method configured. Set up fingerprint, face, or a screen lock first.",
+        "Matikan Kunci Peranti" to "Turn Off Device Lock",
+        "Aktifkan Kunci Peranti" to "Enable Device Lock",
+        "Kunci MYMEDIVIA diaktifkan." to "MYMEDIVIA device lock enabled.",
+        "Contoh soalan: “Apa ubat yang direkodkan?”, “Apa maksud bacaan tekanan darah?”, atau “Apa perlu dibuat jika terlupa ubat?”" to "Example questions: “Which medicines are recorded?”, “What does this blood pressure reading mean?”, or “What should I do if I forget a dose?”",
+        "Nota keselamatan: jangan ubah dos, hentikan ubat atau gandakan dos berdasarkan chat ini. Untuk arahan khusus, semak label/preskripsi dan hubungi doktor atau ahli farmasi. Jika mengalami gejala kecemasan, dapatkan bantuan perubatan segera." to "Safety note: do not change, stop, or double a dose based on this chat. For specific instructions, check the label/prescription and contact a doctor or pharmacist. Seek urgent medical help for emergency symptoms.",
+        "Pilih kategori rekod dahulu." to "Select a record category first.",
+        "Masukkan bacaan nadi bersama tekanan darah" to "Enter the pulse reading with blood pressure",
+        "Direkodkan bersama bacaan tekanan darah." to "Recorded together with the blood pressure reading.",
+        "Belum ada rekod kesihatan." to "No health records yet.",
+        "Kembali" to "Back",
+        "Simpan" to "Save",
+        "Batal" to "Cancel"
     private fun ui(text: String): String = if (currentLanguage() == "en") englishUi[text] ?: text else text
 
     private fun showSettings() {
@@ -741,7 +763,7 @@ class MainActivity : FragmentActivity() {
         body.addView(conversation, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
         fun addMessage(who: String, message: String, fromUser: Boolean) {
             val bubble = TextView(this).apply {
-                text = "$who\n$message"
+                text = "${ui(who)}\n${ui(message)}"
                 textSize = 14f
                 setTextColor(if (fromUser) Color.WHITE else ink)
                 setPadding(dp(14), dp(12), dp(14), dp(12))
@@ -1644,7 +1666,7 @@ class MainActivity : FragmentActivity() {
         val inputs = fields.map { (hint, value) ->
             EditText(this).apply { this.hint = hint; setText(value); textSize = 16f; layout.addView(this, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 8 }) }
         }
-        AlertDialog.Builder(this).setTitle(title).setView(layout)
+        AlertDialog.Builder(this).setTitle(ui(title)).setView(layout)
             .setNegativeButton("Batal", null)
             .setPositiveButton("Simpan") { _, _ -> save(inputs.map { it.text.toString().trim() }) }.show()
     }
