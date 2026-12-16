@@ -43,6 +43,7 @@ class ReminderBootReceiver : BroadcastReceiver() {
                 db.dao().allAppointments().forEach {
                     ReminderScheduler.scheduleAppointment(context.applicationContext, it)
                 }
+                ReminderScheduler.scheduleDailyHealthTips(context.applicationContext)
                 db.close()
             } finally {
                 pending.finish()
