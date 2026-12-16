@@ -55,7 +55,7 @@ class ReminderReceiver : BroadcastReceiver() {
         handler.postDelayed(timeout, 12000L)
 
         try {
-            TextToSpeech(context) { status ->
+            activeTts = TextToSpeech(context) { status ->
                 if (status != TextToSpeech.SUCCESS) {
                     handler.removeCallbacks(timeout)
                     finishOnce()
