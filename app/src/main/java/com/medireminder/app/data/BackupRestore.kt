@@ -83,7 +83,7 @@ object BackupRestore {
             .put("healthDocuments", JSONArray().apply {
                 dao.allHealthDocuments().forEach { doc ->
                     val file = File(doc.filePath)
-                    val imageData = if (file.exists() && file.length() <= 8L * 1024L * 1024L)
+                    val imageData = if (file.exists() && file.isFile)
                         Base64.encodeToString(file.readBytes(), Base64.NO_WRAP) else ""
                     put(JSONObject().put("id", doc.id).put("patientId", doc.patientId)
                         .put("category", doc.category).put("title", doc.title)
@@ -184,7 +184,8 @@ object BackupRestore {
             if (bytes.isNotEmpty()) file.writeBytes(bytes)
             HealthDocument(o.getLong("id"), o.getLong("patientId"), o.optString("category"),
                 o.optString("title"), if (bytes.isNotEmpty()) file.absolutePath else "",
-                o.optString("extractedText"), o.optString("createdAt"), o.optString("visitDate"), o.optString("visitTime"),\n                o.optString("facility"), o.optString("clinician"), o.optString("importantTime"), o.optString("followUpDate"), o.optString("notes"))
+                o.optString("extractedText"), o.optString("createdAt"), o.optString("visitDate"), o.optString("visitTime"),
+                o.optString("facility"), o.optString("clinician"), o.optString("importantTime"), o.optString("followUpDate"), o.optString("notes"))
         }
         val auditLogs = (0 until arr("auditLogs").length()).map { i ->
             val o = arr("auditLogs").getJSONObject(i)
