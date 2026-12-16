@@ -22,6 +22,7 @@ interface AppDao {
     @Query("SELECT * FROM health_documents WHERE patientId=:patientId ORDER BY createdAt DESC")
     fun healthDocuments(patientId: Long): Flow<List<HealthDocument>>
     @Insert suspend fun addHealthDocument(item: HealthDocument): Long
+    @Delete suspend fun deleteHealthDocument(item: HealthDocument)
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun mergeHealthDocuments(items: List<HealthDocument>): List<Long>
     @Query("SELECT * FROM medication_intake_logs WHERE medicineId=:medicineId ORDER BY scheduledAt DESC")
     suspend fun intakeLogs(medicineId: Long): List<MedicationIntakeLog>
