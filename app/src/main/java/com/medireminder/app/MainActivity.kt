@@ -3,8 +3,6 @@ package com.medireminder.app
 
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
-import android.speech.tts.Voice
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
