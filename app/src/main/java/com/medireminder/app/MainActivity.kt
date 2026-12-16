@@ -498,7 +498,7 @@ class MainActivity : FragmentActivity() {
         base(tr("Tetapan", "Settings"))
         card("Tetapan MYMEDIVIA disusun mengikut kategori supaya lebih mudah dicari.")
         label("KESELAMATAN")
-        menuButton("🔐", "Kunci Peranti", "Gunakan cap jari, wajah atau kunci skrin telefon") { configureBiometricLock() }
+        configureBiometricLock()
         card(if (securityPrefs.getBoolean("biometric_lock_enabled", false))
             "Status: Kunci peranti AKTIF. Pengesahan diperlukan apabila aplikasi dibuka semula."
         else "Status: Kunci peranti belum diaktifkan. Tiada akaun atau kata laluan MYMEDIVIA diperlukan.")
