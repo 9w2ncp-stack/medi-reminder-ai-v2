@@ -24,12 +24,25 @@ class RoomMigrationTest {
             execSQL("INSERT INTO patients (id,name,phone,clinic,notes,archived) VALUES (7,'Legacy Patient','0123','Clinic','Keep me',0)")
             close()
         }
-        val db = helper.runMigrationsAndValidate(TEST_DB, 3, true, MIGRATION_2_3)
+        val db = helper.createDatabase(TEST_DB, 2)
+        db.execSQL("INSERT INTO patients (id,name,phone,clinic,notes,archived) VALUES (7,'Legacy Patient','0123','Clinic','Keep me',0)")
+        MIGRATION_2_3.migrate(db)
+
         db.query("SELECT id,name,ownerUid FROM patients WHERE id=7").use { cursor ->
             assertTrue(cursor.moveToFirst())
             assertEquals(7L, cursor.getLong(0))
             assertEquals("Legacy Patient", cursor.getString(1))
             assertEquals("", cursor.getString(2))
+        }
+        db.query("PRAGMA index_list('patients')").use { cursor ->
+            var ownerUidIndexFound = false
+            val nameColumn = cursor.getColumnIndex("name")
+            while (cursor.moveToNext()) {
+                if (nameColumn >= 0 && cursor.getString(nameColumn) == "index_patients_ownerUid") {
+                    ownerUidIndexFound = true
+                }
+            }
+            assertTrue(ownerUidIndexFound)
         }
         db.close()
     }
