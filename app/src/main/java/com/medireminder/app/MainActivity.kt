@@ -5,6 +5,10 @@ import android.os.Bundle
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.os.Looper
 import org.json.JSONObject
 import java.net.URL
@@ -46,7 +50,7 @@ import kotlinx.coroutines.withContext
 import java.util.UUID
 import java.util.concurrent.Executor
 
-class MainActivity : FragmentActivity() {
+class MainActivity : FragmentActivity(), SensorEventListener {
 
     private lateinit var db: AppDatabase
     private lateinit var body: LinearLayout
@@ -57,6 +61,8 @@ class MainActivity : FragmentActivity() {
     private val CREATE_REPORT_PDF = 8103
     private var pendingReportText: String = ""
     private var pendingBackupPassword: CharArray? = null
+    private var stepTrackingActive = false
+    private var stepCounterView: TextView? = null
     private var unlockPromptShowing = false
     private var appUnlocked = false
     private val securityPrefs by lazy { getSharedPreferences("medi_reminder", MODE_PRIVATE) }
@@ -979,6 +985,7 @@ class MainActivity : FragmentActivity() {
         base("Rekod & Pemantauan")
         menuButton("🩺", "Rekod Kesihatan", "Masukkan bacaan kesihatan") { showRecords() }
         menuButton("📈", "Trend Kesihatan", "Lihat perubahan berdasarkan rekod tersimpan") { showHealthTrends() }
+        menuButton("👟", "Aktiviti & Langkah", "Bacaan langkah daripada sensor telefon semasa skrin ini dibuka") { showActivity() }
         menuButton("📊", "Laporan Kesihatan", "Ringkasan rekod kesihatan") { showHealthReport() }
         button("Kembali ke Utama") { showHome() }
     }
@@ -1002,6 +1009,10 @@ class MainActivity : FragmentActivity() {
 
             override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 745) {
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) showActivity()
+            else Toast.makeText(this, "Kebenaran aktiviti tidak diberi.", Toast.LENGTH_LONG).show()
+        }
         if (requestCode == 744) {
             if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) showWeather()
             else Toast.makeText(this, "Kebenaran lokasi tidak diberi. Cuaca sekitar tidak dapat disemak.", Toast.LENGTH_LONG).show()
@@ -1379,6 +1390,75 @@ class MainActivity : FragmentActivity() {
             }
         }
         button("Kembali") { showHome() }
+    }
+
+    private fun showActivity() {
+        base("Aktiviti & Langkah")
+        card("Kiraan menggunakan sensor langkah telefon. Untuk peringkat ini, bacaan dikemas kini ketika skrin aktiviti dibuka sahaja; ia bukan pemantauan latar belakang sepanjang hari.")
+        stepCounterView = TextView(this).apply {
+            text = "Sedang menunggu sensor langkah…"
+            textSize = 22f
+            gravity = Gravity.CENTER
+            setTextColor(darkGreen)
+            setPadding(dp(16), dp(22), dp(16), dp(22))
+            background = rounded(Color.WHITE, dp(16).toFloat())
+        }
+        body.addView(stepCounterView, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
+        if (android.os.Build.VERSION.SDK_INT >= 29 && ContextCompat.checkSelfPermission(this, Manifest.permission.ACTIVITY_RECOGNITION) != PackageManager.PERMISSION_GRANTED) {
+            button("Benarkan akses aktiviti") {
+                ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.ACTIVITY_RECOGNITION), 745)
+            }
+        } else {
+            startStepTracking()
+        }
+        button("Kembali") { stopStepTracking(); showHealthHub() }
+    }
+
+    private fun startStepTracking() {
+        val manager = getSystemService(SENSOR_SERVICE) as SensorManager
+        val sensor = manager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
+        if (sensor == null) {
+            stepCounterView?.text = "Telefon ini tidak mempunyai sensor kiraan langkah."
+            return
+        }
+        stepTrackingActive = true
+        manager.registerListener(this, sensor, SensorManager.SENSOR_DELAY_NORMAL)
+    }
+
+    private fun stopStepTracking() {
+        stepTrackingActive = false
+        (getSystemService(SENSOR_SERVICE) as SensorManager).unregisterListener(this)
+        stepCounterView = null
+    }
+
+    override fun onSensorChanged(event: SensorEvent?) {
+        if (!stepTrackingActive || event?.sensor?.type != Sensor.TYPE_STEP_COUNTER) return
+        val totalSinceBoot = event.values.firstOrNull()?.toLong() ?: return
+        val prefs = getSharedPreferences("medi_reminder_steps", MODE_PRIVATE)
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
+        var baseline = prefs.getLong("baseline_$today", -1L)
+        if (baseline < 0 || totalSinceBoot < baseline) {
+            baseline = totalSinceBoot
+            prefs.edit().putLong("baseline_$today", baseline).apply()
+        }
+        val dailySteps = (totalSinceBoot - baseline).coerceAtLeast(0)
+        prefs.edit().putLong("steps_$today", dailySteps).apply()
+        stepCounterView?.text = "👟  $dailySteps langkah hari ini"
+    }
+
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+
+    override fun onPause() {
+        super.onPause()
+        if (stepTrackingActive) (getSystemService(SENSOR_SERVICE) as SensorManager).unregisterListener(this)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (stepTrackingActive) {
+            val sensor = (getSystemService(SENSOR_SERVICE) as SensorManager).getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
+            if (sensor != null) (getSystemService(SENSOR_SERVICE) as SensorManager).registerListener(this, sensor, SensorManager.SENSOR_DELAY_NORMAL)
+        }
     }
 
     private fun showHealthTrends() {
