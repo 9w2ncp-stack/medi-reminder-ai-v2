@@ -47,6 +47,7 @@ class MainActivity : FragmentActivity() {
     private val CREATE_BACKUP = 8101
     private val RESTORE_BACKUP = 8102
     private val CREATE_REPORT_PDF = 8103
+    private val CALENDAR_PERMISSION_REQUEST = 704
     private var pendingReportText: String = ""
     private var pendingBackupPassword: CharArray? = null
     private var unlockPromptShowing = false
@@ -737,7 +738,7 @@ class MainActivity : FragmentActivity() {
             val medicines = db.dao().medicines(selectedPatientId).first()
             val appointments = db.dao().appointments(selectedPatientId).first()
             val records = db.dao().records(selectedPatientId).first()
-            val audit = db.dao().allAuditLogs().sortedByDescending { it.changedAt }.take(30)
+            val audit = db.dao().allAuditLogs().filter { it.reason.contains("patientId=$selectedPatientId") }.sortedByDescending { it.changedAt }.take(50)
             runOnUiThread {
                 label("REKOD KESIHATAN TERKINI")
                 if (records.isEmpty()) card("Belum ada rekod kesihatan untuk profil ini.")
@@ -782,7 +783,7 @@ class MainActivity : FragmentActivity() {
         label("BELUM LENGKAP / BELUM DISAHKAN")
         listOf(
             "• Pemindahan data terus antara telefon melalui Wi-Fi setempat belum dibangunkan.",
-            "• Kalendar: aplikasi membuka skrin tambah acara Android; penyegerakan dua hala automatik belum tersedia.",
+            "• Kalendar menyokong import manual acara daripada kalendar telefon dan eksport melalui skrin tambah acara; bukan sync masa nyata.",
             "• Komen bacaan kesihatan automatik dan analisis trend belum lengkap.",
             "• Log audit belum merangkumi setiap perubahan dalam semua modul.",
             "• Ujian notifikasi, alarm, bateri dan pemulihan perlu dibuat pada telefon sebenar.",
@@ -972,6 +973,8 @@ class MainActivity : FragmentActivity() {
         val time = field("Masa (HH:MM)")
         val location = field("Lokasi")
         val notes = field("Catatan")
+
+        button("Import Temu Janji daripada Kalendar Telefon") { importCalendarAppointments() }
 
         button("Simpan temu janji") {
             if (title.text.isBlank() || date.text.isBlank()) {
@@ -1256,6 +1259,68 @@ class MainActivity : FragmentActivity() {
             startActivityForResult(intent, CREATE_REPORT_PDF)
         }
         button("Kembali") { showHome() }
+    }
+
+    private fun importCalendarAppointments() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) {
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.READ_CALENDAR), CALENDAR_PERMISSION_REQUEST)
+            Toast.makeText(this, "Benarkan akses kalendar, kemudian tekan Import sekali lagi.", Toast.LENGTH_LONG).show()
+            return
+        }
+        lifecycleScope.launch {
+            try {
+                val existing = db.dao().appointments(selectedPatientId).first()
+                val now = System.currentTimeMillis()
+                val startRange = now - 365L * 24 * 60 * 60 * 1000
+                val endRange = now + 730L * 24 * 60 * 60 * 1000
+                val projection = arrayOf(
+                    CalendarContract.Events._ID, CalendarContract.Events.TITLE,
+                    CalendarContract.Events.DTSTART, CalendarContract.Events.DTEND,
+                    CalendarContract.Events.EVENT_LOCATION, CalendarContract.Events.DESCRIPTION
+                )
+                var imported = 0
+                contentResolver.query(
+                    CalendarContract.Events.CONTENT_URI, projection,
+                    "${CalendarContract.Events.DELETED}=0 AND ${CalendarContract.Events.DTSTART}>=? AND ${CalendarContract.Events.DTSTART}<=?",
+                    arrayOf(startRange.toString(), endRange.toString()),
+                    "${CalendarContract.Events.DTSTART} ASC"
+                )?.use { cursor ->
+                    val titleCol = cursor.getColumnIndex(CalendarContract.Events.TITLE)
+                    val startCol = cursor.getColumnIndex(CalendarContract.Events.DTSTART)
+                    val locationCol = cursor.getColumnIndex(CalendarContract.Events.EVENT_LOCATION)
+                    val descriptionCol = cursor.getColumnIndex(CalendarContract.Events.DESCRIPTION)
+                    while (cursor.moveToNext()) {
+                        val eventTitle = if (titleCol >= 0) cursor.getString(titleCol).orEmpty().trim() else ""
+                        val start = if (startCol >= 0) cursor.getLong(startCol) else 0L
+                        if (eventTitle.isBlank() || start <= 0L) continue
+                        val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date(start))
+                        val time = SimpleDateFormat("HH:mm", Locale.US).format(java.util.Date(start))
+                        val location = if (locationCol >= 0) cursor.getString(locationCol).orEmpty() else ""
+                        val description = if (descriptionCol >= 0) cursor.getString(descriptionCol).orEmpty() else ""
+                        val duplicate = existing.any {
+                            it.title.equals(eventTitle, true) && it.date == date && it.time == time &&
+                                it.location.equals(location, true)
+                        }
+                        if (!duplicate) {
+                            val item = Appointment(
+                                patientId = selectedPatientId, title = eventTitle,
+                                date = date, time = time, location = location, notes = description
+                            )
+                            val id = db.dao().addAppointment(item)
+                            logAudit("APPOINTMENT", id, "IMPORT_CALENDAR", "", eventTitle, "patientId=$selectedPatientId")
+                            ReminderScheduler.scheduleAppointment(this@MainActivity, item.copy(id = id))
+                            imported++
+                        }
+                    }
+                }
+                runOnUiThread {
+                    Toast.makeText(this@MainActivity, "$imported temu janji baharu diimport. Rekod pendua dilangkau.", Toast.LENGTH_LONG).show()
+                    showAppointments()
+                }
+            } catch (e: Exception) {
+                runOnUiThread { Toast.makeText(this@MainActivity, "Import kalendar gagal: ${e.message}", Toast.LENGTH_LONG).show() }
+            }
+        }
     }
 
     private fun addAppointmentToCalendar(item: Appointment) {
