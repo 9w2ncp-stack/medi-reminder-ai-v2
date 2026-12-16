@@ -459,7 +459,7 @@ class MainActivity : FragmentActivity() {
     private fun card(text: String) {
         val displayText = ui(text)
         body.addView(TextView(this).apply {
-            this.text = text
+            this.text = displayText
             textSize = 15f
             setTextColor(ink)
             setLineSpacing(dp(4).toFloat(), 1.04f)
