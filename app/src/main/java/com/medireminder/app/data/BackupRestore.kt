@@ -5,6 +5,8 @@ import android.net.Uri
 import androidx.room.withTransaction
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import android.util.Base64
 
 /**
  * Encrypted, additive backups. Restore never clears the live database:
@@ -78,6 +80,17 @@ object BackupRestore {
             .put("allergies", JSONArray().apply { dao.allAllergies().forEach { put(JSONObject().put("id",it.id).put("patientId",it.patientId).put("allergen",it.allergen).put("reaction",it.reaction).put("severity",it.severity).put("notes",it.notes)) } })
             .put("medicalHistory", JSONArray().apply { dao.allMedicalHistory().forEach { put(JSONObject().put("id",it.id).put("patientId",it.patientId).put("condition",it.condition).put("diagnosedAt",it.diagnosedAt).put("notes",it.notes)) } })
             .put("vaccinations", JSONArray().apply { dao.allVaccinations().forEach { put(JSONObject().put("id",it.id).put("patientId",it.patientId).put("vaccineName",it.vaccineName).put("dateGiven",it.dateGiven).put("dose",it.dose).put("nextDue",it.nextDue).put("notes",it.notes)) } })
+            .put("healthDocuments", JSONArray().apply {
+                dao.allHealthDocuments().forEach { doc ->
+                    val file = File(doc.filePath)
+                    val imageData = if (file.exists() && file.length() <= 8L * 1024L * 1024L)
+                        Base64.encodeToString(file.readBytes(), Base64.NO_WRAP) else ""
+                    put(JSONObject().put("id", doc.id).put("patientId", doc.patientId)
+                        .put("category", doc.category).put("title", doc.title)
+                        .put("extractedText", doc.extractedText).put("createdAt", doc.createdAt)
+                        .put("imageBase64", imageData))
+                }
+            })
             .put("auditLogs", JSONArray().apply {
                 dao.allAuditLogs().forEach { put(JSONObject()
                     .put("id", it.id).put("entityType", it.entityType).put("entityId", it.entityId)
@@ -160,6 +173,16 @@ object BackupRestore {
         val allergies = (0 until arr("allergies").length()).map { i -> val o=arr("allergies").getJSONObject(i); AllergyRecord(o.getLong("id"),o.getLong("patientId"),o.getString("allergen"),o.optString("reaction"),o.optString("severity"),o.optString("notes")) }
         val medicalHistory = (0 until arr("medicalHistory").length()).map { i -> val o=arr("medicalHistory").getJSONObject(i); MedicalHistoryRecord(o.getLong("id"),o.getLong("patientId"),o.getString("condition"),o.optString("diagnosedAt"),o.optString("notes")) }
         val vaccinations = (0 until arr("vaccinations").length()).map { i -> val o=arr("vaccinations").getJSONObject(i); VaccinationRecord(o.getLong("id"),o.getLong("patientId"),o.getString("vaccineName"),o.getString("dateGiven"),o.optString("dose"),o.optString("nextDue"),o.optString("notes")) }
+        val healthDocuments = (0 until arr("healthDocuments").length()).map { i ->
+            val o = arr("healthDocuments").getJSONObject(i)
+            val bytes = runCatching { Base64.decode(o.optString("imageBase64"), Base64.DEFAULT) }.getOrDefault(ByteArray(0))
+            val folder = File(context.filesDir, "health_documents").apply { mkdirs() }
+            val file = File(folder, "restored_${o.getLong("id")}_${System.currentTimeMillis()}.jpg")
+            if (bytes.isNotEmpty()) file.writeBytes(bytes)
+            HealthDocument(o.getLong("id"), o.getLong("patientId"), o.optString("category"),
+                o.optString("title"), if (bytes.isNotEmpty()) file.absolutePath else "",
+                o.optString("extractedText"), o.optString("createdAt"))
+        }
         val auditLogs = (0 until arr("auditLogs").length()).map { i ->
             val o = arr("auditLogs").getJSONObject(i)
             AuditLog(o.getLong("id"), o.getString("entityType"), o.getLong("entityId"),
@@ -179,6 +202,7 @@ object BackupRestore {
             if (allergies.isNotEmpty()) dao.mergeAllergies(allergies)
             if (medicalHistory.isNotEmpty()) dao.mergeMedicalHistory(medicalHistory)
             if (vaccinations.isNotEmpty()) dao.mergeVaccinations(vaccinations)
+            if (healthDocuments.isNotEmpty()) dao.mergeHealthDocuments(healthDocuments)
             if (intakeLogs.isNotEmpty()) dao.mergeIntakeLogs(intakeLogs)
             if (movements.isNotEmpty()) dao.mergeStockMovements(movements)
             if (permissions.isNotEmpty()) dao.mergeCaregiverPermissions(permissions)
