@@ -8,7 +8,6 @@ import android.net.Uri
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.core.app.ActivityCompat
-import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import com.medireminder.app.reminders.ReminderScheduler
 import android.graphics.Color
