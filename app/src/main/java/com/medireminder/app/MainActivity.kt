@@ -558,8 +558,10 @@ class MainActivity : FragmentActivity() {
                     logAudit("PATIENT", existing.id, "UPDATE", existing.name, fullName, "patientId=${existing.id}")
                     existing.id
                 } else {
-                    db.dao().addPatient(Patient(name=fullName, phone=phone.text.toString().trim(),
+                    val newPatientId = db.dao().addPatient(Patient(name=fullName, phone=phone.text.toString().trim(),
                         clinic=clinic.text.toString().trim(), notes=notes.text.toString().trim(), ownerUid=uid))
+                    logAudit("PATIENT", newPatientId, "CREATE", "", fullName, "patientId=$newPatientId")
+                    newPatientId
                 }
                 activeAccountUid = uid
                 activeAccountName = fullName
@@ -854,8 +856,9 @@ class MainActivity : FragmentActivity() {
                             if (fullName.isBlank()) {
                                 Toast.makeText(this@MainActivity, "Nama diperlukan.", Toast.LENGTH_LONG).show()
                             } else lifecycleScope.launch {
-                                db.dao().addPatient(Patient(name=fullName, phone=phone.text.toString().trim(),
+                                val newPatientId = db.dao().addPatient(Patient(name=fullName, phone=phone.text.toString().trim(),
                                     clinic=clinic.text.toString().trim(), notes=notes.text.toString().trim(), ownerUid=uid))
+                                logAudit("PATIENT", newPatientId, "CREATE", "", fullName, "patientId=$newPatientId")
                                 runOnUiThread { showPatients() }
                             }
                         }.show()
@@ -1163,6 +1166,7 @@ class MainActivity : FragmentActivity() {
                             notes = "Direkodkan bersama bacaan tekanan darah."
                         )
                     )
+                    logAudit("HEALTH_RECORD", selectedPatientId, "CREATE", "", "Nadi: ${pulseValue.text.toString().trim()} bpm", "patientId=${selectedPatientId}")
                 }
                 runOnUiThread { showRecords() }
             }
@@ -1769,6 +1773,7 @@ class MainActivity : FragmentActivity() {
                     )
                     lifecycleScope.launch {
                         val newId = db.dao().addMedicine(confirmedMedicine)
+                        logAudit("MEDICINE", newId, "CREATE_DRAFT_CONFIRMED", "", confirmedMedicine.name, "patientId=${selectedPatientId}")
                         if (clock.isNotBlank()) ReminderScheduler.scheduleMedicine(this@MainActivity, confirmedMedicine.copy(id = newId))
                         runOnUiThread {
                             Toast.makeText(this@MainActivity, "Ubat ${index + 1} disimpan. Semak rekod ubat.", Toast.LENGTH_LONG).show()
