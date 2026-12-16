@@ -1117,8 +1117,8 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     private fun showHealthDocuments() {
         if (!requirePatient()) return
         base("Dokumen Kesihatan")
-        card("Pilih gambar buku temu janji, keputusan makmal atau dokumen bekalan ubat. Pengecaman teks berjalan pada telefon. Semak dan betulkan teks sebelum menyimpan.")
-        button("＋ Imbas / Pilih Gambar Dokumen") {
+        card("Pilih gambar buku temu janji, keputusan makmal atau dokumen bekalan ubat daripada galeri/fail. Pengecaman teks berjalan pada telefon. Semak dan betulkan teks sebelum menyimpan. Gambar dokumen bersaiz melebihi 8 MB mungkin tidak disertakan dalam backup.")
+        button("＋ Pilih Gambar Dokumen") {
             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = "image/*"
@@ -1529,7 +1529,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
 
     private fun showActivity() {
         base("Aktiviti & Langkah")
-        card("Kiraan menggunakan sensor langkah telefon. Untuk peringkat ini, bacaan dikemas kini ketika skrin aktiviti dibuka sahaja; ia bukan pemantauan latar belakang sepanjang hari.")
+        card("Kiraan menggunakan sensor langkah telefon. Untuk peringkat ini, bacaan dikemas kini ketika skrin aktiviti dibuka sahaja; ia bukan pemantauan latar belakang sepanjang hari. Bacaan bermula apabila pemantauan kali pertama diaktifkan pada hari tersebut.")
         stepCounterView = TextView(this).apply {
             text = "Sedang menunggu sensor langkah…"
             textSize = 22f
@@ -1578,7 +1578,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         }
         val dailySteps = (totalSinceBoot - baseline).coerceAtLeast(0)
         prefs.edit().putLong("steps_$today", dailySteps).apply()
-        stepCounterView?.text = "👟  $dailySteps langkah hari ini"
+        stepCounterView?.text = "👟  $dailySteps langkah sejak pemantauan diaktifkan hari ini"
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
