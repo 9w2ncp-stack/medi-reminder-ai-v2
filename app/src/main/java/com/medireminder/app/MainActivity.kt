@@ -53,6 +53,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import java.util.ArrayDeque
 import java.io.File
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
@@ -65,6 +66,9 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     private lateinit var body: LinearLayout
     private var selectedPatientId: Long = 0
     private var currentPageTitle: String = "Utama"
+    private var currentPageKey: String = ""
+    private var currentRootView: View? = null
+    private val pageHistory = ArrayDeque<Pair<View, String>>()
     private val CREATE_BACKUP = 8101
     private val RESTORE_BACKUP = 8102
     private val CREATE_REPORT_PDF = 8103
@@ -139,15 +143,8 @@ class MainActivity : FragmentActivity(), SensorEventListener {
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                when (currentPageTitle) {
-                    "Profil Pesakit" -> showHome()
-                    "Senarai Ubat", "Temu Janji", "Rekod Kesihatan", "Laporan Kesihatan", "Backup & Pulihkan Data", "Draf Senarai Ubat" -> showHome()
-                    "Butiran Profil Pesakit" -> showPatients()
-                    else -> {
-                        isEnabled = false
-                        onBackPressedDispatcher.onBackPressed()
-                        isEnabled = true
-                    }
+                if (!goBack()) {
+                    if (currentPageKey != "MYMEDIVIA") showHome() else finish()
                 }
             }
         })
@@ -271,6 +268,8 @@ class MainActivity : FragmentActivity(), SensorEventListener {
 
     private fun base(titleText: String) {
         val displayTitle = ui(titleText)
+        if (currentRootView != null && currentPageKey != titleText) pageHistory.addLast(currentRootView!! to currentPageTitle)
+        currentPageKey = titleText
         currentPageTitle = displayTitle
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -323,6 +322,19 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             isFocusable = true
             setOnClickListener { showSettings() }
         }, LinearLayout.LayoutParams(dp(46), dp(42)))
+        if (titleText != "MYMEDIVIA") {
+            titleRow.addView(TextView(this).apply {
+                text = "‹"
+                textSize = 30f
+                gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+                contentDescription = tr("Kembali", "Back")
+                isClickable = true
+                isFocusable = true
+                setPadding(0, 0, dp(10), 0)
+                setOnClickListener { goBack() }
+            }, LinearLayout.LayoutParams(dp(38), dp(42)))
+        }
         header.addView(titleRow)
         header.addView(TextView(this).apply {
             text = "SMART HEALTHCARE  ·  $displayTitle"
@@ -381,6 +393,17 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         root.addView(header)
         root.addView(scroll, LayoutParams(-1, 0, 1f))
         setContentView(root)
+        currentRootView = root
+    }
+
+    private fun goBack(): Boolean {
+        if (pageHistory.isEmpty()) return false
+        val previous = pageHistory.removeLast()
+        currentRootView = previous.first
+        currentPageTitle = previous.second
+        currentPageKey = previous.second
+        setContentView(previous.first)
+        return true
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
@@ -780,7 +803,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 showSettings()
             }
         }
-        button(tr("Kembali", "Back")) { showHome() }
+        button(tr("Kembali", "Back")) { goBack() }
     }
 
     private fun playVoicePreview() {
@@ -1111,7 +1134,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 }
             }
         }
-        button("Kembali") { showSupportHub() }
+        button("Kembali") { goBack() }
     }
 
     private fun fetchWeather(location: Location) {
@@ -1441,7 +1464,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             }
         }
 
-        button("Kembali") { showPatients() }
+        button("Kembali") { goBack() }
     }
 
     private fun requirePatient(): Boolean {
@@ -1470,7 +1493,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 }
             }
         }
-        button("Kembali") { showHome() }
+        button("Kembali") { goBack() }
     }
 
     private fun showAllergies() {
