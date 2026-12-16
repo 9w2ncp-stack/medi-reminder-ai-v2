@@ -155,6 +155,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         lifecycleScope.launch {
             db.dao().allMedicines().forEach { ReminderScheduler.scheduleMedicine(this@MainActivity, it) }
             db.dao().allAppointments().forEach { ReminderScheduler.scheduleAppointment(this@MainActivity, it) }
+            ReminderScheduler.scheduleDailyHealthTips(this@MainActivity)
             val prefs = getSharedPreferences("medi_reminder", MODE_PRIVATE)
             val allProfiles = db.dao().allPatients()
             val recoveredUid = prefs.getString("owner_uid_lock", null)?.takeIf { it.isNotBlank() }
