@@ -4,6 +4,8 @@ package com.medireminder.app
 import android.os.Bundle
 import android.content.Intent
 import android.app.AlertDialog
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
 import android.net.Uri
 import android.Manifest
 import android.content.pm.PackageManager
@@ -109,7 +111,7 @@ class MainActivity : FragmentActivity() {
             applicationContext,
             AppDatabase::class.java,
             "medi-reminder-v2.db"
-        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build()
+        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build()
 
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -1142,64 +1144,104 @@ class MainActivity : FragmentActivity() {
 
     private fun showMedicines() {
         if (!requirePatient()) return
-
         base("Senarai Ubat")
 
         val name = field("Nama ubat")
         val dose = field("Dos seperti pada label/preskripsi")
-        val time = field("Waktu peringatan (HH:MM; berbilang waktu dipisahkan koma, contoh 08:00, 14:00, 20:00)")
-        val instructions = field("Arahan / catatan")
+        var startDate = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
+        val dateLabel = TextView(this).apply {
+            text = "Tarikh mula: " + java.text.SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(java.util.Date())
+            textSize = 15f
+            setTextColor(darkGreen)
+            setPadding(dp(4), dp(8), dp(4), dp(8))
+        }
+        body.addView(dateLabel, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
+        button("Pilih tarikh mula") {
+            val cal = java.util.Calendar.getInstance()
+            DatePickerDialog(this, { _, year, month, day ->
+                startDate = String.format(Locale.US, "%04d-%02d-%02d", year, month + 1, day)
+                dateLabel.text = "Tarikh mula: " + String.format(Locale.getDefault(), "%02d/%02d/%04d", day, month + 1, year)
+            }, cal.get(java.util.Calendar.YEAR), cal.get(java.util.Calendar.MONTH), cal.get(java.util.Calendar.DAY_OF_MONTH)).show()
+        }
+
+        val selectedTimes = linkedSetOf<String>()
+        val timeLabel = TextView(this).apply {
+            text = "Waktu dipilih: Belum ditetapkan"
+            textSize = 15f
+            setTextColor(darkGreen)
+            setPadding(dp(4), dp(8), dp(4), dp(8))
+        }
+        body.addView(timeLabel, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
+        fun refreshTimes() {
+            timeLabel.text = "Waktu dipilih: " + if (selectedTimes.isEmpty()) "Belum ditetapkan" else selectedTimes.sorted().joinToString(", ")
+        }
+        label("PILIH WAKTU PANTAS")
+        val quickTimes = listOf("Pagi" to "08:00", "Tengah hari" to "12:00", "Petang" to "18:00", "Malam" to "21:00")
+        quickTimes.chunked(2).forEach { group ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            group.forEach { (caption, value) ->
+                val chip = TextView(this).apply {
+                    text = "$caption\n$value"
+                    gravity = Gravity.CENTER
+                    textSize = 14f
+                    setTextColor(darkGreen)
+                    setPadding(dp(8), dp(12), dp(8), dp(12))
+                    background = rounded(Color.WHITE, dp(12).toFloat())
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener {
+                        if (value in selectedTimes) selectedTimes.remove(value) else if (selectedTimes.size < 8) selectedTimes.add(value)
+                        refreshTimes()
+                    }
+                }
+                row.addView(chip, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(6); bottomMargin = dp(6) })
+            }
+            body.addView(row, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
+        }
+        button("Pilih masa lain") {
+            val now = java.util.Calendar.getInstance()
+            TimePickerDialog(this, { _, hour, minute ->
+                if (selectedTimes.size < 8) selectedTimes.add(String.format(Locale.US, "%02d:%02d", hour, minute))
+                refreshTimes()
+            }, now.get(java.util.Calendar.HOUR_OF_DAY), now.get(java.util.Calendar.MINUTE), true).show()
+        }
+        val instructions = field("Arahan makan (contoh: sebelum makan / selepas makan) dan catatan")
 
         button("Simpan ubat") {
             if (name.text.isBlank()) {
                 name.error = "Masukkan nama ubat"
                 return@button
             }
-
-            val reminderTimes = time.text.toString().split(',', ';', '\n').map { it.trim() }.filter { it.isNotEmpty() }
-            if (reminderTimes.size > 8 || reminderTimes.any { !it.matches(Regex("""(?:[01]\d|2[0-3]):[0-5]\d""")) }) {
-                time.error = "Gunakan HH:MM yang sah, maksimum 8 waktu dipisahkan koma"
+            if (selectedTimes.isEmpty()) {
+                Toast.makeText(this, "Pilih sekurang-kurangnya satu waktu peringatan.", Toast.LENGTH_LONG).show()
                 return@button
             }
-
             lifecycleScope.launch {
                 val newMedicine = Medicine(
-                        patientId = selectedPatientId,
-                        name = name.text.toString(),
-                        dose = dose.text.toString(),
-                        time = time.text.toString(),
-                        instructions = instructions.text.toString()
-                    )
+                    patientId = selectedPatientId,
+                    name = name.text.toString().trim(),
+                    dose = dose.text.toString().trim(),
+                    time = selectedTimes.sorted().joinToString(","),
+                    instructions = instructions.text.toString().trim(),
+                    startDate = startDate
+                )
                 val newId = db.dao().addMedicine(newMedicine)
                 ReminderScheduler.scheduleMedicine(this@MainActivity, newMedicine.copy(id = newId))
-
                 runOnUiThread {
-                    Toast.makeText(
-                        this@MainActivity,
-                        "Ubat disimpan",
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    Toast.makeText(this@MainActivity, "Ubat disimpan", Toast.LENGTH_SHORT).show()
                     showMedicines()
                 }
             }
         }
 
         label("Ubat direkodkan")
-
         lifecycleScope.launch {
             val list = db.dao().medicines(selectedPatientId).first()
-
             runOnUiThread {
                 if (list.isEmpty()) card("Belum ada ubat.")
-
                 list.forEach { medicine ->
-                    card(
-                        "${medicine.name}\n" +
-                        "${medicine.dose}\n" +
-                        "${medicine.time}\n" +
-                        medicine.instructions
-                    )
-
+                    val shownDate = medicine.startDate.ifBlank { "Tarikh mula: tidak ditetapkan (rekod lama)" }
+                    card("${medicine.name}\n${medicine.dose}\nTarikh mula: ${shownDate}\nWaktu: ${medicine.time}\n${medicine.instructions}")
                     button("Edit ubat: ${medicine.name}") { editMedicineDialog(medicine) }
                     button("Nyahaktif ubat: ${medicine.name}") {
                         lifecycleScope.launch {
@@ -1211,7 +1253,6 @@ class MainActivity : FragmentActivity() {
                 }
             }
         }
-
         button("Kembali") { showHome() }
     }
 
@@ -1818,7 +1859,7 @@ class MainActivity : FragmentActivity() {
 
     private fun editMedicineDialog(item: Medicine) = editFields("Edit ubat", listOf(
         "Nama ubat" to item.name, "Dos pada label/preskripsi" to item.dose,
-        "Waktu peringatan (HH:MM; berbilang waktu dipisahkan koma)" to item.time, "Arahan/catatan" to item.instructions
+        "Waktu peringatan (HH:MM; berbilang waktu dipisahkan koma)" to item.time, "Tarikh mula (YYYY-MM-DD)" to item.startDate, "Arahan/catatan" to item.instructions
     )) { v ->
         val reminderTimes = v[2].split(',', ';', '\n').map { it.trim() }.filter { it.isNotEmpty() }
         if (reminderTimes.size > 8 || reminderTimes.any { !it.matches(Regex("""(?:[01]\d|2[0-3]):[0-5]\d""")) }) {
@@ -1826,7 +1867,7 @@ class MainActivity : FragmentActivity() {
             return@editFields
         }
         if (v[0].isNotBlank()) lifecycleScope.launch {
-            val updated = item.copy(name=v[0], dose=v[1], time=v[2], instructions=v[3])
+            val updated = item.copy(name=v[0], dose=v[1], time=v[2], startDate=v[3], instructions=v[4])
             db.dao().updateMedicine(updated)
             ReminderScheduler.cancelMedicine(this@MainActivity, item.id)
             ReminderScheduler.scheduleMedicine(this@MainActivity, updated)
