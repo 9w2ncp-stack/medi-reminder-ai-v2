@@ -109,7 +109,7 @@ class MainActivity : FragmentActivity() {
             applicationContext,
             AppDatabase::class.java,
             "medi-reminder-v2.db"
-        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
+        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build()
 
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -949,6 +949,11 @@ class MainActivity : FragmentActivity() {
         body.addView(welcome, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(16) })
         label("PROFIL KELUARGA")
         menuButton("💬", "Tanya Ubat & Kesihatan", "Soal jawab panduan umum secara offline") { showHealthChat() }
+        label("KESELAMATAN & MAKLUMAT PESAKIT")
+        menuButton("🆘", "Kad Kecemasan", "Maklumat penting dan waris untuk dihubungi") { showEmergencyCard() }
+        menuButton("⚠️", "Alahan", "Rekod alahan ubat dan makanan") { showAllergies() }
+        menuButton("📋", "Sejarah Perubatan", "Keadaan kesihatan dan sejarah rawatan") { showMedicalHistory() }
+        menuButton("💉", "Rekod Vaksinasi", "Vaksin, tarikh dan dos") { showVaccinations() }
         label("PENGURUSAN KESIHATAN")
         menuButton("💊", "Senarai Ubat", "Ubat dan peringatan") { showMedicines() }
         menuButton("📅", "Temu Janji", "Jadual klinik dan peringatan") { showAppointments() }
@@ -1050,6 +1055,89 @@ class MainActivity : FragmentActivity() {
             return false
         }
         return true
+    }
+
+    private fun showEmergencyCard() {
+        if (!requirePatient()) return
+        base("Kad Kecemasan")
+        lifecycleScope.launch {
+            val p = db.dao().allPatients().firstOrNull { it.id == selectedPatientId } ?: return@launch
+            runOnUiThread {
+                card("Nama: " + p.name + "\nJenis darah: " + p.bloodGroup.ifBlank { "Belum dinyatakan" } + " (isytihar pengguna; belum disahkan)\nWaris: " + p.emergencyContactName.ifBlank { "Belum diisi" } + "\nTelefon waris: " + p.emergencyContactPhone.ifBlank { "Belum diisi" })
+                button("Kemaskini Maklumat Kecemasan") {
+                    val n = EditText(this@MainActivity).apply { hint = "Nama waris"; setText(p.emergencyContactName) }
+                    val t = EditText(this@MainActivity).apply { hint = "Telefon waris"; setText(p.emergencyContactPhone); inputType = android.text.InputType.TYPE_CLASS_PHONE }
+                    val box = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL; setPadding(24,8,24,0); addView(n); addView(t) }
+                    AlertDialog.Builder(this@MainActivity).setTitle("Maklumat waris").setView(box).setNegativeButton("Batal",null).setPositiveButton("Simpan") { _,_ ->
+                        lifecycleScope.launch { db.dao().updatePatient(p.copy(emergencyContactName=n.text.toString().trim(), emergencyContactPhone=t.text.toString().trim())); runOnUiThread { showEmergencyCard() } }
+                    }.show()
+                }
+            }
+        }
+        button("Kembali") { showHome() }
+    }
+
+    private fun showAllergies() {
+        if (!requirePatient()) return
+        base("Rekod Alahan")
+        lifecycleScope.launch {
+            val items = db.dao().allAllergies().filter { it.patientId == selectedPatientId }
+            runOnUiThread {
+                if (items.isEmpty()) card("Belum ada alahan direkodkan. Rekodkan alahan yang diketahui; jangan anggap kosong sebagai tiada alahan.")
+                items.forEach { a -> card(a.allergen + "\nReaksi: " + a.reaction.ifBlank { "Tidak dinyatakan" } + "\nTahap: " + a.severity.ifBlank { "Tidak dinyatakan" } + "\n" + a.notes) }
+                button("＋ Tambah Alahan") {
+                    val es = listOf("Alahan (ubat/makanan/bahan)","Reaksi","Tahap (ringan/sederhana/teruk/tidak pasti)","Catatan").map { EditText(this@MainActivity).apply { hint=it } }
+                    val box = LinearLayout(this@MainActivity).apply { orientation=LinearLayout.VERTICAL; setPadding(24,8,24,0); es.forEach { addView(it) } }
+                    AlertDialog.Builder(this@MainActivity).setTitle("Tambah alahan").setView(box).setNegativeButton("Batal",null).setPositiveButton("Simpan") { _,_ ->
+                        val v = es.map { it.text.toString().trim() }
+                        if (v[0].isNotBlank()) lifecycleScope.launch { db.dao().addAllergy(AllergyRecord(patientId=selectedPatientId,allergen=v[0],reaction=v[1],severity=v[2],notes=v[3])); runOnUiThread { showAllergies() } }
+                    }.show()
+                }
+            }
+        }
+        button("Kembali") { showHome() }
+    }
+
+    private fun showMedicalHistory() {
+        if (!requirePatient()) return
+        base("Sejarah Perubatan")
+        lifecycleScope.launch {
+            val items = db.dao().medicalHistory(selectedPatientId)
+            runOnUiThread {
+                if (items.isEmpty()) card("Belum ada sejarah perubatan direkodkan.")
+                items.forEach { a -> card(a.condition + "\nTarikh: " + a.diagnosedAt.ifBlank { "Tidak dinyatakan" } + "\n" + a.notes) }
+                button("＋ Tambah Sejarah") {
+                    val es = listOf("Keadaan/penyakit","Tarikh diagnosis (pilihan)","Catatan").map { EditText(this@MainActivity).apply { hint=it } }
+                    val box = LinearLayout(this@MainActivity).apply { orientation=LinearLayout.VERTICAL; setPadding(24,8,24,0); es.forEach { addView(it) } }
+                    AlertDialog.Builder(this@MainActivity).setTitle("Tambah sejarah perubatan").setView(box).setNegativeButton("Batal",null).setPositiveButton("Simpan") { _,_ ->
+                        val v = es.map { it.text.toString().trim() }
+                        if (v[0].isNotBlank()) lifecycleScope.launch { db.dao().addMedicalHistory(MedicalHistoryRecord(patientId=selectedPatientId,condition=v[0],diagnosedAt=v[1],notes=v[2])); runOnUiThread { showMedicalHistory() } }
+                    }.show()
+                }
+            }
+        }
+        button("Kembali") { showHome() }
+    }
+
+    private fun showVaccinations() {
+        if (!requirePatient()) return
+        base("Rekod Vaksinasi")
+        lifecycleScope.launch {
+            val items = db.dao().vaccinations(selectedPatientId)
+            runOnUiThread {
+                if (items.isEmpty()) card("Belum ada rekod vaksinasi.")
+                items.forEach { a -> card(a.vaccineName + "\nTarikh: " + a.dateGiven + " · Dos: " + a.dose.ifBlank { "Tidak dinyatakan" } + "\nDos seterusnya: " + a.nextDue.ifBlank { "Tidak dinyatakan" } + "\n" + a.notes) }
+                button("＋ Tambah Vaksin") {
+                    val es = listOf("Nama vaksin","Tarikh diberi","Dos (pilihan)","Tarikh dos seterusnya (pilihan)","Catatan").map { EditText(this@MainActivity).apply { hint=it } }
+                    val box = LinearLayout(this@MainActivity).apply { orientation=LinearLayout.VERTICAL; setPadding(24,8,24,0); es.forEach { addView(it) } }
+                    AlertDialog.Builder(this@MainActivity).setTitle("Tambah vaksinasi").setView(box).setNegativeButton("Batal",null).setPositiveButton("Simpan") { _,_ ->
+                        val v = es.map { it.text.toString().trim() }
+                        if (v[0].isNotBlank() && v[1].isNotBlank()) lifecycleScope.launch { db.dao().addVaccination(VaccinationRecord(patientId=selectedPatientId,vaccineName=v[0],dateGiven=v[1],dose=v[2],nextDue=v[3],notes=v[4])); runOnUiThread { showVaccinations() } }
+                    }.show()
+                }
+            }
+        }
+        button("Kembali") { showHome() }
     }
 
     private fun showMedicines() {
