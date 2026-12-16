@@ -1363,7 +1363,7 @@ class MainActivity : FragmentActivity() {
         base("Pengambilan Ubat")
         card("${medicine.name}\nDos: ${medicine.dose}\nWaktu berjadual: ${medicine.time}")
         val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
-        val times = medicine.time.split(',', ';').map { it.trim() }.filter { it.matches(Regex("""(?:[01]\\d|2[0-3]):[0-5]\\d""")) }
+        val times = medicine.time.split(',', ';').map { it.trim() }.filter { it.matches(Regex("""(?:[01]\d|2[0-3]):[0-5]\d""")) }
         label("PILIH WAKTU YANG TELAH DIAMBIL")
         times.forEach { timeValue ->
             button("Saya telah mengambil ubat · $timeValue") {
