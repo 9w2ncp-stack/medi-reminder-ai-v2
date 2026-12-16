@@ -1,25 +1,32 @@
-# MEDI-REMINDER AI V2.0 — Native Android source
+# MYMEDIVIA — Android health and medication companion
 
-Package: `com.medireminder.app` | Version: `2.0`
+Package: `com.medireminder.app`  
+Current source version: `2.0`  
+Database: Room / SQLite, schema version 3.
 
-Included:
-- Native Android Kotlin app shell and launcher icon (Medical Shield).
-- Room/SQLite entities and DAO for patients, medicines, appointments, health records.
-- Basic offline create/list/delete screens for these records.
-- GitHub Actions debug APK workflow.
+## Available in the current source
+- Offline family/patient profiles stored locally on the phone.
+- Medicine records with editable name, dose, instructions and up to eight daily reminder times.
+- Android alarm/notification scheduling for medicine reminders and one-time appointment reminders; reminders are rescheduled after device reboot or time/time-zone changes.
+- Appointment records, editing, deletion and hand-off to the phone calendar app.
+- Health records including blood glucose, blood pressure, pulse and other configurable categories.
+- Health history and PDF report export/share.
+- Device biometric/device-credential app lock.
+- Password-encrypted local backup export and additive restore.
+- Dashboard, settings, activity history and system-status navigation.
 
-Not yet implemented/tested:
-- Edit forms for all records, alarm scheduling and notification receiver.
-- Encrypted export/restore, multi-user/caregiver permissions.
-- Gemini server integration and image/PDF upload.
-- Full accessibility, data validation, backup testing and device testing.
+## Important gaps before a production release
+- Cross-phone Wi-Fi local transfer is not implemented or verified.
+- Calendar integration currently opens the Android calendar insert screen; it is not a two-way automatic calendar sync.
+- Reminder delivery, exact-alarm behavior, notification permission and battery-optimization behavior require testing on real devices, including TECNO devices.
+- Audit history coverage is partial; not every edit/delete operation currently writes an audit event.
+- Health comments are informational only and must not be treated as diagnosis or treatment instructions.
+- Full accessibility, input validation, data recovery, security review and end-to-end device testing remain required.
 
-This is a functional development milestone, not a clinically validated or production-ready health app. Use dummy data during testing. Verify medicine details with the medicine label or qualified health professional.
+## Data safety
+The app uses a local Room database. Do not uninstall the app or clear its storage before exporting and verifying a backup. Encrypted backups require the password chosen during export; the app cannot recover a forgotten backup password.
 
+Medication details must be checked against the current medicine label or prescription and confirmed with a qualified healthcare professional. The app is not clinically validated and does not replace professional care.
 
-## Dashboard and navigation refresh
-- Dashboard sections are grouped by profile, health management, history, and data/settings.
-- The selected profile summary shows counts for active medicines, appointments, and health records.
-- Settings are grouped into security, language/display, and data/privacy.
-- Activity History surfaces existing records and audit entries without fabricating missing events.
-- System Status distinguishes implemented modules from follow-up testing and hardening work.
+## Build and test
+Use the GitHub Actions workflow **Build MEDI-REMINDER AI V2.0 APK**. A successful APK build alone does not mean instrumentation tests or real-device testing have passed.
