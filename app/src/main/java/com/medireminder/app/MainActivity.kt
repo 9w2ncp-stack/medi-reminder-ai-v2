@@ -54,12 +54,43 @@ class MainActivity : FragmentActivity() {
     private val securityPrefs by lazy { getSharedPreferences("medi_reminder", MODE_PRIVATE) }
     
 
-    private val green = Color.rgb(0, 159, 164)
-    private val darkGreen = Color.rgb(13, 35, 73)
+    private val themeId: String
+        get() = securityPrefs.getString("app_theme", "ocean") ?: "ocean"
+    private val green: Int get() = when (themeId) {
+        "lavender" -> Color.rgb(130, 98, 190)
+        "emerald" -> Color.rgb(28, 145, 105)
+        "midnight" -> Color.rgb(75, 125, 190)
+        else -> Color.rgb(0, 159, 164)
+    }
+    private val darkGreen: Int get() = when (themeId) {
+        "lavender" -> Color.rgb(54, 39, 86)
+        "emerald" -> Color.rgb(20, 66, 52)
+        "midnight" -> Color.rgb(20, 31, 53)
+        else -> Color.rgb(13, 35, 73)
+    }
     private val ink = Color.rgb(20, 39, 76)
     private val muted = Color.rgb(103, 122, 145)
     private val canvas = Color.rgb(242, 247, 252)
     private val accent = Color.rgb(220, 246, 245)
+    private val themeHeaderEnd: Int get() = green
+    private val themeSoft: Int get() = when (themeId) {
+        "lavender" -> Color.rgb(239, 233, 249)
+        "emerald" -> Color.rgb(229, 244, 235)
+        "midnight" -> Color.rgb(229, 236, 247)
+        else -> Color.rgb(220, 239, 242)
+    }
+    private val themeBorder: Int get() = when (themeId) {
+        "lavender" -> Color.rgb(220, 210, 237)
+        "emerald" -> Color.rgb(204, 229, 213)
+        "midnight" -> Color.rgb(204, 216, 235)
+        else -> Color.rgb(213, 229, 233)
+    }
+    private val themeButtonStart: Int get() = when (themeId) {
+        "lavender" -> Color.rgb(91, 65, 145)
+        "emerald" -> Color.rgb(24, 104, 75)
+        "midnight" -> Color.rgb(31, 55, 91)
+        else -> Color.rgb(17, 82, 101)
+    }
 
     private fun rounded(color: Int, radius: Float = 18f): GradientDrawable =
         GradientDrawable().apply { setColor(color); cornerRadius = radius; setStroke(1, Color.rgb(213, 229, 233)) }
@@ -68,8 +99,8 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         // Keep app content below Android status bar; prevent title overlapping system clock/icons.
         WindowCompat.setDecorFitsSystemWindows(window, true)
-        window.statusBarColor = Color.rgb(13, 35, 73)
-        window.navigationBarColor = Color.rgb(13, 35, 73)
+        window.statusBarColor = darkGreen
+        window.navigationBarColor = darkGreen
         if (android.os.Build.VERSION.SDK_INT >= 26) {
             window.decorView.systemUiVisibility = 0
         }
@@ -214,7 +245,7 @@ class MainActivity : FragmentActivity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.rgb(228, 242, 246), Color.rgb(247, 250, 252), Color.rgb(231, 243, 246)))
+                intArrayOf(themeSoft, Color.rgb(247, 250, 252), themeSoft))
             // Explicitly reserve Android status-bar space on devices using edge-to-edge layout.
             setOnApplyWindowInsetsListener { view, insets ->
                 val topInset = if (android.os.Build.VERSION.SDK_INT >= 30) {
@@ -231,7 +262,7 @@ class MainActivity : FragmentActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(18), dp(20), dp(17))
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.rgb(13, 35, 73), Color.rgb(0, 159, 164))).apply {
+                intArrayOf(darkGreen, themeHeaderEnd)).apply {
                 cornerRadii = floatArrayOf(0f,0f,0f,0f,30f,30f,30f,30f)
             }
             elevation = 5f
@@ -314,7 +345,7 @@ class MainActivity : FragmentActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(16), dp(14), dp(28))
             background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Color.rgb(240, 247, 250), Color.rgb(250, 252, 253)))
+                intArrayOf(themeSoft, Color.rgb(250, 252, 253)))
         }
         scroll.addView(body, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
         root.addView(header)
@@ -339,7 +370,7 @@ class MainActivity : FragmentActivity() {
             setTextColor(darkGreen)
             setPadding(dp(12), dp(8), dp(12), dp(8))
             background = GradientDrawable().apply {
-                setColor(Color.rgb(220, 239, 242))
+                setColor(themeSoft)
                 cornerRadius = dp(10).toFloat()
             }
         }
@@ -358,9 +389,9 @@ class MainActivity : FragmentActivity() {
             setPadding(dp(18), dp(15), dp(18), dp(15))
             minHeight = dp(56)
             background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(Color.rgb(17, 82, 101), Color.rgb(18, 139, 145))).apply {
+                intArrayOf(themeButtonStart, green)).apply {
                 cornerRadius = dp(16).toFloat()
-                setStroke(dp(1), Color.rgb(15, 118, 130))
+                setStroke(dp(1), green)
             }
             elevation = dp(2).toFloat()
             isClickable = true
@@ -383,7 +414,7 @@ class MainActivity : FragmentActivity() {
             background = GradientDrawable().apply {
                 setColor(Color.WHITE)
                 cornerRadius = dp(18).toFloat()
-                setStroke(dp(1), Color.rgb(207, 226, 233))
+                setStroke(dp(1), themeBorder)
             }
             elevation = dp(2).toFloat()
             isClickable = true
@@ -395,7 +426,7 @@ class MainActivity : FragmentActivity() {
             textSize = 25f
             gravity = Gravity.CENTER
             background = GradientDrawable().apply {
-                setColor(Color.rgb(225, 241, 245))
+                setColor(themeSoft)
                 cornerRadius = dp(15).toFloat()
             }
         }
@@ -444,7 +475,7 @@ class MainActivity : FragmentActivity() {
             background = GradientDrawable().apply {
                 setColor(Color.WHITE)
                 cornerRadius = dp(14).toFloat()
-                setStroke(dp(1), Color.rgb(207, 226, 233))
+                setStroke(dp(1), themeBorder)
             }
             if (android.os.Build.VERSION.SDK_INT >= 21) {
                 elevation = dp(1).toFloat()
@@ -467,7 +498,7 @@ class MainActivity : FragmentActivity() {
             background = GradientDrawable().apply {
                 setColor(Color.WHITE)
                 cornerRadius = dp(16).toFloat()
-                setStroke(dp(1), Color.rgb(213, 229, 233))
+                setStroke(dp(1), themeBorder)
             }
             elevation = dp(1).toFloat()
         }, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply {
@@ -686,6 +717,22 @@ class MainActivity : FragmentActivity() {
         button("English (UK)" + if (currentLanguage() == "en") " ✓" else "") {
             getSharedPreferences("medi_reminder", MODE_PRIVATE).edit().putString("app_language", "en").apply()
             showSettings()
+        }
+        label(tr("TEMA APLIKASI", "APP THEME"))
+        card(tr("Pilih warna paparan MYMEDIVIA. Tema boleh ditukar pada bila-bila masa dan tidak mengubah rekod pesakit.", "Choose the MYMEDIVIA colour style. You can change themes at any time; patient records are not affected."))
+        val themes = listOf(
+            Triple("ocean", tr("Biru Laut", "Ocean Blue"), Color.rgb(0, 159, 164)),
+            Triple("lavender", tr("Lavender", "Lavender"), Color.rgb(130, 98, 190)),
+            Triple("emerald", tr("Hijau Zamrud", "Emerald Green"), Color.rgb(28, 145, 105)),
+            Triple("midnight", tr("Biru Malam", "Midnight Blue"), Color.rgb(75, 125, 190))
+        )
+        themes.forEach { (key, title, swatch) ->
+            button((if (themeId == key) "✓  " else "○  ") + "●  " + title) {
+                securityPrefs.edit().putString("app_theme", key).apply()
+                window.statusBarColor = darkGreen
+                window.navigationBarColor = darkGreen
+                showSettings()
+            }
         }
         button(tr("Kembali", "Back")) { showHome() }
     }
