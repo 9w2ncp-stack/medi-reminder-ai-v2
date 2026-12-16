@@ -1335,6 +1335,16 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun addAppointmentToCalendar(item: Appointment) {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_CALENDAR) != PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) {
+            ActivityCompat.requestPermissions(
+                this,
+                arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR),
+                CALENDAR_PERMISSION_REQUEST
+            )
+            Toast.makeText(this, "Benarkan akses kalendar, kemudian tekan butang tambah sekali lagi.", Toast.LENGTH_LONG).show()
+            return
+        }
         val start = try {
             SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).apply { isLenient = false }
                 .parse("${item.date} ${item.time}")?.time
@@ -1343,16 +1353,51 @@ class MainActivity : FragmentActivity() {
             Toast.makeText(this, "Sila semak tarikh dan masa temu janji.", Toast.LENGTH_LONG).show()
             return
         }
-        val intent = Intent(Intent.ACTION_INSERT).setData(CalendarContract.Events.CONTENT_URI).apply {
-            putExtra(CalendarContract.Events.TITLE, item.title)
-            putExtra(CalendarContract.Events.EVENT_LOCATION, item.location)
-            putExtra(CalendarContract.Events.DESCRIPTION, item.notes)
-            putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, start)
-            putExtra(CalendarContract.EXTRA_EVENT_END_TIME, start + 60 * 60 * 1000L)
-        }
-        try { startActivity(intent) }
-        catch (_: android.content.ActivityNotFoundException) {
-            Toast.makeText(this, "Aplikasi kalendar tidak ditemui pada telefon.", Toast.LENGTH_LONG).show()
+        lifecycleScope.launch {
+            try {
+                val calendarProjection = arrayOf(
+                    CalendarContract.Calendars._ID,
+                    CalendarContract.Calendars.IS_PRIMARY
+                )
+                var calendarId: Long? = null
+                contentResolver.query(
+                    CalendarContract.Calendars.CONTENT_URI,
+                    calendarProjection,
+                    "${CalendarContract.Calendars.VISIBLE}=1",
+                    null,
+                    "${CalendarContract.Calendars.IS_PRIMARY} DESC"
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) calendarId = cursor.getLong(0)
+                }
+                val selectedCalendar = calendarId ?: error("Tiada kalendar yang boleh digunakan pada telefon.")
+                val duplicateProjection = arrayOf(CalendarContract.Events._ID)
+                val duplicate = contentResolver.query(
+                    CalendarContract.Events.CONTENT_URI,
+                    duplicateProjection,
+                    "${CalendarContract.Events.DELETED}=0 AND ${CalendarContract.Events.TITLE}=? AND ${CalendarContract.Events.DTSTART}=?",
+                    arrayOf(item.title, start.toString()),
+                    null
+                )?.use { it.moveToFirst() } ?: false
+                if (duplicate) {
+                    runOnUiThread { Toast.makeText(this@MainActivity, "Acara yang sama sudah ada dalam kalendar.", Toast.LENGTH_LONG).show() }
+                    return@launch
+                }
+                val values = android.content.ContentValues().apply {
+                    put(CalendarContract.Events.CALENDAR_ID, selectedCalendar)
+                    put(CalendarContract.Events.TITLE, item.title)
+                    put(CalendarContract.Events.DTSTART, start)
+                    put(CalendarContract.Events.DTEND, start + 60 * 60 * 1000L)
+                    put(CalendarContract.Events.EVENT_TIMEZONE, java.util.TimeZone.getDefault().id)
+                    put(CalendarContract.Events.EVENT_LOCATION, item.location)
+                    put(CalendarContract.Events.DESCRIPTION, item.notes)
+                }
+                val inserted = contentResolver.insert(CalendarContract.Events.CONTENT_URI, values)
+                    ?: error("Telefon tidak dapat menyimpan acara kalendar.")
+                logAudit("APPOINTMENT", item.id, "EXPORT_CALENDAR", "", inserted.toString(), "patientId=${item.patientId}")
+                runOnUiThread { Toast.makeText(this@MainActivity, "Temu janji berjaya ditambah ke kalendar telefon.", Toast.LENGTH_LONG).show() }
+            } catch (e: Exception) {
+                runOnUiThread { Toast.makeText(this@MainActivity, "Tambah ke kalendar gagal: ${e.message}", Toast.LENGTH_LONG).show() }
+            }
         }
     }
 
