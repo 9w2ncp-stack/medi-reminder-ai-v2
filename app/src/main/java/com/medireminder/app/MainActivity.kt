@@ -529,8 +529,33 @@ class MainActivity : FragmentActivity() {
         card("Rekod kesihatan disimpan dalam pangkalan data setempat pada telefon. Tiada login Google atau backup Google Drive digunakan. Eksport backup manual yang disulitkan hanya dilakukan apabila anda memilihnya.")
         menuButton("📦", "Backup Setempat", "Eksport atau pulihkan fail backup tersulit") { backupInfo() }
         menuButton("🕘", "Sejarah Aktiviti", "Lihat rekod kesihatan dan perubahan yang direkodkan") { showActivityHistory() }
-        menuButton("ℹ️", "Status Sistem", "Lihat fungsi tersedia dan kerja yang masih dirancang") { showSystemStatus() }
+        menuButton("ℹ️", "Status & Kemajuan", "Lihat fungsi tersedia dan enam fasa pembangunan") { showSystemStatus() }
+        menuButton("ⓘ", "Tentang MYMEDIVIA", "Maklumat aplikasi, versi dan privasi") { showAbout() }
         button("Kembali ke Utama") { showHome() }
+    }
+
+    private fun showAbout() {
+        base("Tentang MYMEDIVIA")
+        val packageInfo = if (android.os.Build.VERSION.SDK_INT >= 33) {
+            packageManager.getPackageInfo(packageName, android.content.pm.PackageManager.PackageInfoFlags.of(0))
+        } else {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageInfo(packageName, 0)
+        }
+        val version = packageInfo.versionName ?: "Tidak diketahui"
+        val buildNumber = if (android.os.Build.VERSION.SDK_INT >= 28) packageInfo.longVersionCode else {
+            @Suppress("DEPRECATION")
+            packageInfo.versionCode.toLong()
+        }
+        card("MYMEDIVIA")
+        card("Aplikasi pengurusan ubat, peringatan, temu janji dan rekod kesihatan keluarga.")
+        label("VERSI APLIKASI")
+        card("Versi: $version\\nBuild: $buildNumber\\nPlatform: Android")
+        label("PRIVASI & SIMPANAN DATA")
+        card("Data utama disimpan secara setempat pada telefon. Aplikasi ini tidak memerlukan login Google dan tidak menggunakan backup Google Drive. Backup manual disulitkan apabila pengguna memilih untuk mengeksportnya.")
+        label("PENAFIAN")
+        card("MYMEDIVIA ialah alat rekod dan peringatan. Maklumat serta perbandingan bacaan bukan diagnosis atau pengganti nasihat profesional kesihatan. Jangan ubah ubat atau rawatan berdasarkan aplikasi ini.")
+        button("Kembali ke Tetapan") { showSettings() }
     }
 
     private fun showFirstRunRegistration() {
