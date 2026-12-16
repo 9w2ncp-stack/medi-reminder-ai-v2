@@ -818,7 +818,9 @@ class MainActivity : FragmentActivity() {
             val medicines = db.dao().medicines(selectedPatientId).first()
             val appointments = db.dao().appointments(selectedPatientId).first()
             val records = db.dao().records(selectedPatientId).first()
-            val audit = db.dao().allAuditLogs().filter { it.reason.contains("patientId=$selectedPatientId") }.sortedByDescending { it.changedAt }.take(50)
+            val audit = db.dao().allAuditLogs().filter { log ->
+                log.reason.substringAfter("patientId=", "").substringBefore(Regex("[^0-9]")).toLongOrNull() == selectedPatientId
+            }.sortedByDescending { it.changedAt }.take(50)
             runOnUiThread {
                 label("REKOD KESIHATAN TERKINI")
                 if (records.isEmpty()) card("Belum ada rekod kesihatan untuk profil ini.")
@@ -864,6 +866,8 @@ class MainActivity : FragmentActivity() {
         listOf(
             "✓ Pemindahan fail backup tersulit antara dua telefon melalui Wi-Fi setempat dengan kod padanan sekali guna.",
             "✓ Import acara kalendar telefon ke dalam temu janji MYMEDIVIA; eksport temu janji melalui kalendar Android.",
+            "✓ Sejarah chat AI Offline disimpan secara setempat dalam bentuk tersulit bagi setiap profil (maksimum 100 mesej).",
+            "✓ Pembantu kesihatan offline berasaskan peraturan/kata kunci; bukan model AI generatif penuh dan jawapan terhad kepada topik yang disokong.",
             "✓ Log audit untuk penambahan, suntingan dan pemadaman utama profil, ubat, temu janji serta rekod kesihatan."
         ).forEach { card(it) }
         label("MASIH PERLU PENGESAHAN")
