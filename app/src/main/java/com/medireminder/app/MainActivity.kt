@@ -521,48 +521,53 @@ class MainActivity : ComponentActivity() {
     }
 
         private fun showPatients() {
+        base("Profil Keluarga")
+        label("SENARAI PROFIL")
+        card("Semua profil keluarga disimpan pada telefon ini. Pilih profil untuk melihat rekod kesihatan ahli keluarga tersebut.")
         val uid = activeAccountUid
         if (uid.isNullOrBlank()) {
-            Toast.makeText(this, "Sila log masuk ke MYMEDI dahulu.", Toast.LENGTH_LONG).show()
-            showHome()
+            card("Profil pemilik belum tersedia. Lengkapkan pendaftaran profil pertama dahulu.")
+            button("Daftar Profil Pertama") { showFirstRunRegistration() }
             return
         }
-        val lockedUid = getSharedPreferences("medi_reminder", MODE_PRIVATE).getString("owner_uid_lock", null)
-        if (lockedUid != uid) {
-            Toast.makeText(this, "Data peranti ini dipautkan kepada akaun lain.", Toast.LENGTH_LONG).show()
-            showHome()
-            return
-        }
-
-        base("Profil Akaun")
         lifecycleScope.launch {
-            val prefs = getSharedPreferences("medi_reminder", MODE_PRIVATE)
-            val profileKey = "offline_profile_patient_id_$uid"
-            var profileId = prefs.getLong(profileKey, 0L)
-            var profile = db.dao().patients(uid).first().firstOrNull { it.id == profileId }
-            if (profile == null) {
-                val existing = db.dao().patients(uid).first().firstOrNull()
-                if (existing != null) {
-                    profile = existing
-                    profileId = existing.id
-                } else {
-                    val defaultName = activeAccountName.ifBlank { "Profil Saya" }
-                    profileId = db.dao().addPatient(Patient(name = defaultName, ownerUid = uid))
-                    profile = db.dao().allPatients().firstOrNull { it.id == profileId }
-                }
-                prefs.edit().putLong(profileKey, profileId).apply()
-            }
+            val profiles = db.dao().patients(uid).first().filter { !it.archived }
             runOnUiThread {
-                profile?.let { item ->
-                    card("AKAUN MYMEDI\n$activeAccountName\nID: ${getSharedPreferences("medi_reminder", MODE_PRIVATE).getString("offline_account_id", "")}")
-                    label("PROFIL ANDA")
-                    card("${item.name}\n${item.phone.ifBlank { "Telefon belum diisi" }}\n${item.clinic.ifBlank { "Klinik belum diisi" }}\n${item.notes}")
-                    button("Edit maklumat profil") { editPatientDialog(item) }
-                    button("Gunakan profil ini") {
-                        selectedPatientId = item.id
-                        prefs.edit().putLong("selected_patient_id", item.id).apply()
-                        showHome()
+                if (profiles.isEmpty()) {
+                    card("Belum ada profil pesakit.")
+                } else {
+                    profiles.forEach { patient ->
+                        menuButton("👤", patient.name,
+                            listOf(patient.phone, patient.clinic).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "Profil keluarga" }) {
+                            selectedPatientId = patient.id
+                            getSharedPreferences("medi_reminder", MODE_PRIVATE).edit()
+                                .putLong("selected_patient_id", patient.id).apply()
+                            showPatientMenu(patient)
+                        }
                     }
+                }
+                button("＋ Tambah Profil Ahli Keluarga") {
+                    val name = EditText(this@MainActivity).apply { hint = "Nama penuh"; textSize = 16f }
+                    val phone = EditText(this@MainActivity).apply { hint = "Nombor telefon (pilihan)"; textSize = 16f }
+                    val clinic = EditText(this@MainActivity).apply { hint = "Klinik (pilihan)"; textSize = 16f }
+                    val notes = EditText(this@MainActivity).apply { hint = "Alamat / catatan (pilihan)"; textSize = 16f }
+                    val layout = LinearLayout(this@MainActivity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(20), dp(8), dp(20), 0)
+                        listOf(name, phone, clinic, notes).forEach { addView(it, LayoutParams(-1, LayoutParams.WRAP_CONTENT)) }
+                    }
+                    AlertDialog.Builder(this@MainActivity).setTitle("Tambah profil keluarga").setView(layout)
+                        .setNegativeButton("Batal", null)
+                        .setPositiveButton("Simpan") { _, _ ->
+                            val fullName = name.text.toString().trim()
+                            if (fullName.isBlank()) {
+                                Toast.makeText(this@MainActivity, "Nama diperlukan.", Toast.LENGTH_LONG).show()
+                            } else lifecycleScope.launch {
+                                db.dao().addPatient(Patient(name=fullName, phone=phone.text.toString().trim(),
+                                    clinic=clinic.text.toString().trim(), notes=notes.text.toString().trim(), ownerUid=uid))
+                                runOnUiThread { showPatients() }
+                            }
+                        }.show()
                 }
             }
         }
