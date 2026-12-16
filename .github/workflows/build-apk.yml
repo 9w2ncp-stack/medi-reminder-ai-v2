@@ -1,10 +1,13 @@
-
 name: Build MEDI-REMINDER AI V2.0 APK
 
 on:
   workflow_dispatch:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "feature/full-v2-upgrade", "feature/room-v2-migration", "feature/mymedi-account-ui", "feature/mymedivia-rebrand-security" ]
+
+permissions:
+  contents: write
+  actions: read
 
 jobs:
   build:
@@ -25,22 +28,117 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      - name: Build APK
+      - name: Prepare stable signing keystore (when configured)
+        id: signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "Signing secrets are not configured; building an installable debug APK only."
+            exit 0
+          fi
+          KEYSTORE_PATH="$RUNNER_TEMP/medi-reminder-release.jks"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          test -s "$KEYSTORE_PATH"
+          echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          echo "ANDROID_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "ANDROID_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "ANDROID_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+
+      - name: Build debug APK
         run: gradle :app:assembleDebug
 
-      - name: Verify APK signature
+      - name: Build signed release APK
+        if: steps.signing.outputs.configured == 'true'
+        run: gradle :app:assembleRelease
+
+      - name: Verify debug APK
         run: |
           APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
           SDK="${ANDROID_HOME}/build-tools"
           APKSIGNER=$(find "$SDK" -name apksigner -type f | sort -V | tail -n 1)
-          if [ -z "$APKSIGNER" ]; then
-            echo "apksigner not found"
-            exit 1
-          fi
+          test -n "$APKSIGNER"
           "$APKSIGNER" verify --verbose --print-certs "$APK"
 
-      - name: Upload APK
+      - name: Verify signed release APK
+        if: steps.signing.outputs.configured == 'true'
+        run: |
+          RELEASE_APK="app/build/outputs/apk/release/app-release.apk"
+          test -s "$RELEASE_APK"
+          SDK="${ANDROID_HOME}/build-tools"
+          APKSIGNER=$(find "$SDK" -name apksigner -type f | sort -V | tail -n 1)
+          "$APKSIGNER" verify --verbose --print-certs "$RELEASE_APK"
+
+      - name: Upload APKs
         uses: actions/upload-artifact@v4
         with:
-          name: MEDI-REMINDER-AI-V2.0-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: MYMEDIVIA-APKs-${{ github.run_number }}
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Run Room migration instrumentation tests
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          profile: pixel_2
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -memory 4096 -cores 2
+          disable-animations: true
+          script: |
+            bash -c 'mkdir -p app/build/diagnostics; adb logcat -c || true; adb shell settings put global package_verifier_enable 0 || true; adb shell settings put global verifier_verify_adb_installs 0 || true; adb shell settings put global package_verifier_user_consent -1 || true; set +e; gradle :app:connectedDebugAndroidTest; test_status=$?; adb logcat -d -t 3000 > app/build/diagnostics/emulator-logcat.txt || true; exit "$test_status"'
+
+      - name: Upload Android test diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-test-diagnostics
+          path: |
+            app/build/diagnostics/
+            app/build/reports/androidTests/connected/debug/
+            app/build/outputs/androidTest-results/connected/
+
+
+      - name: Preserve Room v1 and v2 schemas in repository
+        run: |
+          mkdir -p app/schemas/com.medireminder.app.data.AppDatabase
+          test -s app/schemas/com.medireminder.app.data.AppDatabase/1.json
+          test -s app/schemas/com.medireminder.app.data.AppDatabase/2.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/schemas/com.medireminder.app.data.AppDatabase/1.json app/schemas/com.medireminder.app.data.AppDatabase/2.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Store Room database schemas v1 and v2"
+            git push origin HEAD:feature/room-v2-migration
+          fi
+
+
+      - name: Upload Room schema
+        uses: actions/upload-artifact@v4
+        with:
+          name: room-schema-baseline-v1
+          path: app/schemas
+
+      - name: Publish MYMEDI APK download (final)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MYMEDI-APK-build-${{ github.run_number }}
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: warn
+          retention-days: 30

@@ -1,0 +1,179 @@
+package com.medireminder.app.data
+
+import android.content.Context
+import android.net.Uri
+import androidx.room.withTransaction
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Encrypted, additive backups. Restore never clears the live database:
+ * rows are merged by primary key so an imported file cannot erase newer local data.
+ * Legacy v1 JSON backups remain importable for backwards compatibility.
+ */
+object BackupRestore {
+    private const val PAYLOAD_FORMAT = "MEDI-REMINDER-BACKUP"
+    private const val PAYLOAD_VERSION = 2
+
+    suspend fun export(context: Context, uri: Uri, db: AppDatabase, password: CharArray) {
+        val dao = db.dao()
+        val root = JSONObject()
+            .put("format", PAYLOAD_FORMAT)
+            .put("version", PAYLOAD_VERSION)
+            .put("patients", JSONArray().apply {
+                dao.allPatients().forEach { put(JSONObject()
+                    .put("id", it.id).put("name", it.name).put("phone", it.phone)
+                    .put("clinic", it.clinic).put("notes", it.notes).put("archived", it.archived).put("ownerUid", it.ownerUid)) }
+            })
+            .put("medicines", JSONArray().apply {
+                dao.allMedicines().forEach { put(JSONObject()
+                    .put("id", it.id).put("patientId", it.patientId).put("name", it.name)
+                    .put("dose", it.dose).put("time", it.time).put("instructions", it.instructions)
+                    .put("active", it.active)) }
+            })
+            .put("appointments", JSONArray().apply {
+                dao.allAppointments().forEach { put(JSONObject()
+                    .put("id", it.id).put("patientId", it.patientId).put("title", it.title)
+                    .put("date", it.date).put("time", it.time).put("location", it.location)
+                    .put("notes", it.notes)) }
+            })
+            .put("records", JSONArray().apply {
+                dao.allRecords().forEach { put(JSONObject()
+                    .put("id", it.id).put("patientId", it.patientId).put("category", it.category)
+                    .put("value", it.value).put("unit", it.unit).put("recordedAt", it.recordedAt)
+                    .put("notes", it.notes)) }
+            })
+            .put("schedules", JSONArray().apply {
+                dao.allSchedules().forEach { put(JSONObject()
+                    .put("id", it.id).put("medicineId", it.medicineId).put("time", it.time)
+                    .put("repeatDays", it.repeatDays).put("enabled", it.enabled).put("source", it.source)) }
+            })
+            .put("stockBatches", JSONArray().apply {
+                dao.allStockBatches().forEach { put(JSONObject()
+                    .put("id", it.id).put("medicineId", it.medicineId).put("batchNumber", it.batchNumber)
+                    .put("expiryDate", it.expiryDate).put("quantityRemaining", it.quantityRemaining)
+                    .put("unit", it.unit).put("receivedAt", it.receivedAt)) }
+            })
+            .put("intakeLogs", JSONArray().apply {
+                dao.allIntakeLogs().forEach { put(JSONObject()
+                    .put("id", it.id).put("medicineId", it.medicineId)
+                    .put("scheduleId", it.scheduleId ?: JSONObject.NULL)
+                    .put("occurrenceKey", it.occurrenceKey).put("scheduledAt", it.scheduledAt)
+                    .put("confirmedAt", it.confirmedAt).put("status", it.status)
+                    .put("quantity", it.quantity).put("note", it.note)) }
+            })
+            .put("stockMovements", JSONArray().apply {
+                dao.allStockMovements().forEach { put(JSONObject()
+                    .put("id", it.id).put("batchId", it.batchId).put("medicineId", it.medicineId)
+                    .put("movementType", it.movementType).put("quantity", it.quantity)
+                    .put("occurredAt", it.occurredAt).put("note", it.note)
+                    .put("intakeLogId", it.intakeLogId ?: JSONObject.NULL)) }
+            })
+            .put("caregiverPermissions", JSONArray().apply {
+                dao.allCaregiverPermissions().forEach { put(JSONObject()
+                    .put("id", it.id).put("patientId", it.patientId).put("caregiverUid", it.caregiverUid)
+                    .put("canView", it.canView).put("canConfirmIntake", it.canConfirmIntake)
+                    .put("createdAt", it.createdAt)) }
+            })
+            .put("auditLogs", JSONArray().apply {
+                dao.allAuditLogs().forEach { put(JSONObject()
+                    .put("id", it.id).put("entityType", it.entityType).put("entityId", it.entityId)
+                    .put("action", it.action).put("oldValue", it.oldValue).put("newValue", it.newValue)
+                    .put("reason", it.reason).put("changedAt", it.changedAt)) }
+            })
+
+        val encrypted = BackupCrypto.encrypt(root.toString(), password)
+        context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(encrypted) }
+            ?: error("Tidak dapat membuka fail untuk simpanan")
+    }
+
+    suspend fun restore(context: Context, uri: Uri, db: AppDatabase, password: CharArray) {
+        val fileText = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+            ?: error("Tidak dapat membaca fail backup")
+
+        // Accept encrypted v2 backups and legacy unencrypted v1 backups.
+        val payload = if (fileText.trimStart().startsWith("{") &&
+            runCatching { JSONObject(fileText).optString("format") == "MEDI-REMINDER-BACKUP" }.getOrDefault(false)) {
+            fileText
+        } else {
+            BackupCrypto.decrypt(fileText, password)
+        }
+        val root = JSONObject(payload)
+        require(root.optString("format") == PAYLOAD_FORMAT) { "Format fail bukan backup MEDI-REMINDER." }
+        val version = root.optInt("version")
+        require(version == 1 || version == PAYLOAD_VERSION) { "Versi backup tidak disokong." }
+
+        fun arr(name: String) = root.optJSONArray(name) ?: JSONArray()
+        fun nullableLong(o: JSONObject, key: String): Long? =
+            if (o.isNull(key) || !o.has(key)) null else o.getLong(key)
+
+        val patients = (0 until arr("patients").length()).map { i ->
+            val o = arr("patients").getJSONObject(i)
+            Patient(o.getLong("id"), o.getString("name"), o.optString("phone"),
+                o.optString("clinic"), o.optString("notes"), o.optBoolean("archived", false), o.optString("ownerUid", ""))
+        }
+        val medicines = (0 until arr("medicines").length()).map { i ->
+            val o = arr("medicines").getJSONObject(i)
+            Medicine(o.getLong("id"), o.getLong("patientId"), o.getString("name"),
+                o.optString("dose"), o.optString("time"), o.optString("instructions"), o.optBoolean("active", true))
+        }
+        val appointments = (0 until arr("appointments").length()).map { i ->
+            val o = arr("appointments").getJSONObject(i)
+            Appointment(o.getLong("id"), o.getLong("patientId"), o.getString("title"),
+                o.getString("date"), o.optString("time"), o.optString("location"), o.optString("notes"))
+        }
+        val records = (0 until arr("records").length()).map { i ->
+            val o = arr("records").getJSONObject(i)
+            HealthRecord(o.getLong("id"), o.getLong("patientId"), o.getString("category"),
+                o.getString("value"), o.optString("unit"), o.optString("recordedAt"), o.optString("notes"))
+        }
+        val schedules = (0 until arr("schedules").length()).map { i ->
+            val o = arr("schedules").getJSONObject(i)
+            MedicationSchedule(o.getLong("id"), o.getLong("medicineId"), o.getString("time"),
+                o.optString("repeatDays", "DAILY"), o.optBoolean("enabled", true), o.optString("source", "USER"))
+        }
+        val batches = (0 until arr("stockBatches").length()).map { i ->
+            val o = arr("stockBatches").getJSONObject(i)
+            MedicineStockBatch(o.getLong("id"), o.getLong("medicineId"), o.optString("batchNumber"),
+                o.optString("expiryDate"), o.optDouble("quantityRemaining"), o.optString("unit"), o.optString("receivedAt"))
+        }
+        val intakeLogs = (0 until arr("intakeLogs").length()).map { i ->
+            val o = arr("intakeLogs").getJSONObject(i)
+            MedicationIntakeLog(o.getLong("id"), o.getLong("medicineId"), nullableLong(o, "scheduleId"),
+                o.getString("occurrenceKey"), o.getString("scheduledAt"), o.getString("confirmedAt"),
+                o.optString("status", "CONFIRMED"), o.optDouble("quantity", 1.0), o.optString("note"))
+        }
+        val movements = (0 until arr("stockMovements").length()).map { i ->
+            val o = arr("stockMovements").getJSONObject(i)
+            StockMovement(o.getLong("id"), o.getLong("batchId"), o.getLong("medicineId"),
+                o.getString("movementType"), o.optDouble("quantity"), o.optString("occurredAt"),
+                o.optString("note"), nullableLong(o, "intakeLogId"))
+        }
+        val permissions = (0 until arr("caregiverPermissions").length()).map { i ->
+            val o = arr("caregiverPermissions").getJSONObject(i)
+            CaregiverPermission(o.getLong("id"), o.getLong("patientId"), o.getString("caregiverUid"),
+                o.optBoolean("canView"), o.optBoolean("canConfirmIntake"), o.optString("createdAt"))
+        }
+        val auditLogs = (0 until arr("auditLogs").length()).map { i ->
+            val o = arr("auditLogs").getJSONObject(i)
+            AuditLog(o.getLong("id"), o.getString("entityType"), o.getLong("entityId"),
+                o.getString("action"), o.optString("oldValue"), o.optString("newValue"),
+                o.optString("reason"), o.optString("changedAt"))
+        }
+
+        val dao = db.dao()
+        // Parent rows are merged before child rows to satisfy foreign-key constraints.
+        db.withTransaction {
+            if (patients.isNotEmpty()) dao.mergePatients(patients)
+            if (medicines.isNotEmpty()) dao.mergeMedicines(medicines)
+            if (schedules.isNotEmpty()) dao.mergeSchedules(schedules)
+            if (batches.isNotEmpty()) dao.mergeStockBatches(batches)
+            if (appointments.isNotEmpty()) dao.mergeAppointments(appointments)
+            if (records.isNotEmpty()) dao.mergeRecords(records)
+            if (intakeLogs.isNotEmpty()) dao.mergeIntakeLogs(intakeLogs)
+            if (movements.isNotEmpty()) dao.mergeStockMovements(movements)
+            if (permissions.isNotEmpty()) dao.mergeCaregiverPermissions(permissions)
+            if (auditLogs.isNotEmpty()) dao.mergeAuditLogs(auditLogs)
+        }
+    }
+}

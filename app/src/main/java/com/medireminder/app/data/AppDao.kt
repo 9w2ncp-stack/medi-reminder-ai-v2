@@ -1,4 +1,3 @@
-
 package com.medireminder.app.data
 
 import androidx.room.*
@@ -6,45 +5,76 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface AppDao {
-    @Query("SELECT * FROM patients ORDER BY name")
-    fun patients(): Flow<List<Patient>>
-
-    @Query("SELECT * FROM medicines WHERE patientId=:patientId ORDER BY name")
+    @Query("SELECT * FROM patients WHERE ownerUid = :ownerUid AND archived = 0 ORDER BY name")
+    fun patients(ownerUid: String): Flow<List<Patient>>
+    @Query("UPDATE patients SET ownerUid = :ownerUid WHERE ownerUid = ''")
+    suspend fun claimUnownedPatients(ownerUid: String): Int
+    @Query("SELECT * FROM medicines WHERE patientId=:patientId AND active = 1 ORDER BY name")
     fun medicines(patientId: Long): Flow<List<Medicine>>
-
     @Query("SELECT * FROM appointments WHERE patientId=:patientId ORDER BY date,time")
     fun appointments(patientId: Long): Flow<List<Appointment>>
-
     @Query("SELECT * FROM health_records WHERE patientId=:patientId ORDER BY recordedAt DESC")
     fun records(patientId: Long): Flow<List<HealthRecord>>
 
+    @Query("SELECT * FROM patients") suspend fun allPatients(): List<Patient>
+    @Query("SELECT * FROM medication_schedules") suspend fun allSchedules(): List<MedicationSchedule>
+    @Query("SELECT * FROM medicines") suspend fun allMedicines(): List<Medicine>
+    @Query("SELECT * FROM appointments") suspend fun allAppointments(): List<Appointment>
+    @Query("SELECT * FROM health_records") suspend fun allRecords(): List<HealthRecord>
+
     @Insert suspend fun addPatient(item: Patient): Long
+    @Insert suspend fun addMedicine(item: Medicine): Long
+    @Insert suspend fun addAppointment(item: Appointment): Long
+    @Insert suspend fun addRecord(item: HealthRecord)
+    @Insert suspend fun insertPatients(items: List<Patient>)
+    @Insert suspend fun insertMedicines(items: List<Medicine>)
+    @Insert suspend fun insertAppointments(items: List<Appointment>)
+    @Insert suspend fun insertRecords(items: List<HealthRecord>)
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun mergePatients(items: List<Patient>): List<Long>
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun mergeMedicines(items: List<Medicine>): List<Long>
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun mergeAppointments(items: List<Appointment>): List<Long>
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun mergeRecords(items: List<HealthRecord>): List<Long>
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun mergeSchedules(items: List<MedicationSchedule>): List<Long>
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun mergeStockBatches(items: List<MedicineStockBatch>): List<Long>
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun mergeIntakeLogs(items: List<MedicationIntakeLog>): List<Long>
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun mergeStockMovements(items: List<StockMovement>): List<Long>
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun mergeCaregiverPermissions(items: List<CaregiverPermission>): List<Long>
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun mergeAuditLogs(items: List<AuditLog>): List<Long>
+
     @Update suspend fun updatePatient(item: Patient)
-    @Delete suspend fun deletePatient(item: Patient)
-
-    @Insert suspend fun addMedicine(item: Medicine)
     @Update suspend fun updateMedicine(item: Medicine)
-    @Delete suspend fun deleteMedicine(item: Medicine)
-
-    @Insert suspend fun addAppointment(item: Appointment)
     @Update suspend fun updateAppointment(item: Appointment)
     @Delete suspend fun deleteAppointment(item: Appointment)
-
-    @Insert suspend fun addRecord(item: HealthRecord)
     @Update suspend fun updateRecord(item: HealthRecord)
     @Delete suspend fun deleteRecord(item: HealthRecord)
-}
 
-@Database(
-    entities = [
-        Patient::class,
-        Medicine::class,
-        Appointment::class,
-        HealthRecord::class
-    ],
-    version = 1,
-    exportSchema = false
-)
-abstract class AppDatabase : RoomDatabase() {
-    abstract fun dao(): AppDao
+    @Query("UPDATE patients SET archived = 1 WHERE id = :patientId")
+    suspend fun archivePatient(patientId: Long)
+    @Query("UPDATE medicines SET active = 0 WHERE id = :medicineId")
+    suspend fun archiveMedicine(medicineId: Long)
+
+    @Query("SELECT * FROM medication_schedules WHERE enabled = 1") suspend fun activeSchedules(): List<MedicationSchedule>
+    @Query("SELECT * FROM medication_intake_logs") suspend fun allIntakeLogs(): List<MedicationIntakeLog>
+    @Query("SELECT * FROM medicine_stock_batches") suspend fun allStockBatches(): List<MedicineStockBatch>
+    @Query("SELECT * FROM stock_movements") suspend fun allStockMovements(): List<StockMovement>
+    @Query("SELECT * FROM caregiver_permissions") suspend fun allCaregiverPermissions(): List<CaregiverPermission>
+    @Query("SELECT * FROM audit_logs ORDER BY changedAt") suspend fun allAuditLogs(): List<AuditLog>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun addSchedule(item: MedicationSchedule): Long
+    @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun addIntakeLog(item: MedicationIntakeLog): Long
+    @Insert suspend fun addStockBatch(item: MedicineStockBatch): Long
+    @Insert suspend fun addStockMovement(item: StockMovement): Long
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun saveCaregiverPermission(item: CaregiverPermission)
+    @Insert suspend fun addAuditLog(item: AuditLog)
+
+    @Query("DELETE FROM audit_logs") suspend fun clearAuditLogs()
+    @Query("DELETE FROM caregiver_permissions") suspend fun clearCaregiverPermissions()
+    @Query("DELETE FROM stock_movements") suspend fun clearStockMovements()
+    @Query("DELETE FROM medication_intake_logs") suspend fun clearIntakeLogs()
+    @Query("DELETE FROM medicine_stock_batches") suspend fun clearStockBatches()
+    @Query("DELETE FROM medication_schedules") suspend fun clearSchedules()
+    @Query("DELETE FROM health_records") suspend fun clearRecords()
+    @Query("DELETE FROM appointments") suspend fun clearAppointments()
+    @Query("DELETE FROM medicines") suspend fun clearMedicines()
+    @Query("DELETE FROM patients") suspend fun clearPatients()
 }

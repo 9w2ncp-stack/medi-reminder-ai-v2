@@ -1,4 +1,4 @@
-
+ 
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -9,12 +9,36 @@ android {
     namespace = "com.medireminder.app"
     compileSdk = 35
 
+    sourceSets {
+        getByName("androidTest") {
+            assets.srcDir("$projectDir/schemas")
+        }
+    }
+
     defaultConfig {
         applicationId = "com.medireminder.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 200
+        versionCode = 201
         versionName = "2.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    val stableKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
+    if (!stableKeystorePath.isNullOrBlank()) {
+        signingConfigs.create("stable") {
+            storeFile = file(stableKeystorePath)
+            storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+            keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+        }
+        buildTypes.getByName("debug") {
+            signingConfig = signingConfigs.getByName("stable")
+        }
+        buildTypes.getByName("release") {
+            signingConfig = signingConfigs.getByName("stable")
+            isMinifyEnabled = false
+        }
     }
 
     compileOptions {
@@ -27,9 +51,16 @@ android {
     }
 }
 
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.activity:activity-ktx:1.9.3")
+    implementation("androidx.biometric:biometric:1.1.0")
+    implementation("androidx.fragment:fragment-ktx:1.8.5")
+    implementation("com.google.android.gms:play-services-auth:21.2.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
 
     implementation("androidx.room:room-runtime:2.6.1")
@@ -37,4 +68,10 @@ dependencies {
     ksp("androidx.room:room-compiler:2.6.1")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+
+
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test:rules:1.6.1")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.room:room-testing:2.6.1")
 }

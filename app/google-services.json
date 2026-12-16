@@ -1,0 +1,63 @@
+{
+  "project_info": {
+    "project_number": "255163967418",
+    "project_id": "medi-reminder-7cb8f",
+    "storage_bucket": "medi-reminder-7cb8f.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:255163967418:android:e493441d8617b573c0df83",
+        "android_client_info": {
+          "package_name": "com.medireminder.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "255163967418-8d4ek2v6dc4fectnb55lnmiue1udb67f.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.medireminder.app",
+            "certificate_hash": "4c9d0ca8165948f6b3b37a24f87ba18b341b110d"
+          }
+        },
+        {
+          "client_id": "255163967418-ch933ne851r75te8865ncev4p59h3u6u.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.medireminder.app",
+            "certificate_hash": "757442d902feab76fa4aa8efc3b05050743a4f54"
+          }
+        },
+        {
+          "client_id": "255163967418-lv262bi2cc1iev4tgo3mromu6amhrtj9.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.medireminder.app",
+            "certificate_hash": "78e9711e38a2d95dfb71812fa78c1917d7c38748"
+          }
+        },
+        {
+          "client_id": "255163967418-o9amdth9k2ohdh6bhtvennqv76uvg27o.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD87yWb1vP5gDWWIzdXthH0tJa1DZKe9os"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "255163967418-o9amdth9k2ohdh6bhtvennqv76uvg27o.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
