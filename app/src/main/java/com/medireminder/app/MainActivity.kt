@@ -97,7 +97,7 @@ class MainActivity : FragmentActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 when (currentPageTitle) {
-                    "Profil Pesakit" -> showHome()
+                    "Profil Pesakit", "Tetapan", "Settings" -> showHome()
                     "Senarai Ubat", "Temu Janji", "Rekod Kesihatan", "Laporan Kesihatan", "Backup & Pulihkan Data", "Draf Senarai Ubat" -> showHome()
                     "Butiran Profil Pesakit" -> showPatients()
                     else -> {
@@ -264,7 +264,7 @@ class MainActivity : FragmentActivity() {
             textSize = 23f
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            contentDescription = "Tetapan"
+            contentDescription = displayText("Tetapan")
             setPadding(dp(12), dp(5), dp(12), dp(5))
             background = GradientDrawable().apply {
                 setColor(Color.argb(45, 255, 255, 255))
@@ -276,14 +276,14 @@ class MainActivity : FragmentActivity() {
         }, LinearLayout.LayoutParams(dp(46), dp(42)))
         header.addView(titleRow)
         header.addView(TextView(this).apply {
-            text = "SMART HEALTHCARE  ·  $titleText"
+            text = "SMART HEALTHCARE  ·  ${displayText(titleText)}"
             textSize = 14f
             setTextColor(Color.rgb(220, 246, 247))
             setPadding(0, dp(5), 0, 0)
         })
 
         val activeProfileLabel = TextView(this).apply {
-            text = "👤  Profil aktif: Memuatkan..."
+            text = "👤  ${displayText("Profil aktif: Memuatkan...")}"
             textSize = 14f
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             setTextColor(Color.WHITE)
@@ -307,12 +307,12 @@ class MainActivity : FragmentActivity() {
 
             runOnUiThread {
                 if (activePatient != null) {
-                    activeProfileLabel.text = "👤  PROFIL AKTIF: ${activePatient.name}"
+                    activeProfileLabel.text = "👤  ${displayText("PROFIL AKTIF:")} ${activePatient.name}"
                 } else {
                     selectedPatientId = 0L
                     getSharedPreferences("medi_reminder", MODE_PRIVATE)
                         .edit().remove("selected_patient_id").apply()
-                    activeProfileLabel.text = "👤  PROFIL AKTIF: BELUM DIPILIH  ·  Tekan untuk pilih"
+                    activeProfileLabel.text = "👤  ${displayText("PROFIL AKTIF: BELUM DIPILIH  ·  Tekan untuk pilih")}"
                 }
             }
         }
@@ -343,7 +343,7 @@ class MainActivity : FragmentActivity() {
             setPadding(dp(2), dp(13), dp(2), dp(9))
         }
         val title = TextView(this).apply {
-            this.text = text.uppercase()
+            this.text = displayText(text).uppercase()
             textSize = 13f
             letterSpacing = 0.06f
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
@@ -360,7 +360,7 @@ class MainActivity : FragmentActivity() {
 
     private fun button(text: String, action: () -> Unit) {
         val b = TextView(this).apply {
-            this.text = text
+            this.text = displayText(text)
             textSize = 16f
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             setTextColor(Color.WHITE)
@@ -415,14 +415,14 @@ class MainActivity : FragmentActivity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         textColumn.addView(TextView(this).apply {
-            text = title
+            text = displayText(title)
             textSize = 17f
             maxLines = 2
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
             setTextColor(darkGreen)
         })
         textColumn.addView(TextView(this).apply {
-            text = subtitle
+            text = displayText(subtitle)
             textSize = 12f
             maxLines = 2
             setTextColor(muted)
@@ -442,7 +442,7 @@ class MainActivity : FragmentActivity() {
 
     private fun field(hint: String): EditText {
         val edit = EditText(this).apply {
-            this.hint = hint
+            this.hint = displayText(hint)
             textSize = 16f
             setTextColor(ink)
             setHintTextColor(muted)
@@ -465,7 +465,7 @@ class MainActivity : FragmentActivity() {
 
     private fun card(text: String) {
         body.addView(TextView(this).apply {
-            this.text = text
+            this.text = displayText(text)
             textSize = 15f
             setTextColor(ink)
             setLineSpacing(dp(4).toFloat(), 1.04f)
@@ -506,6 +506,71 @@ class MainActivity : FragmentActivity() {
         getSharedPreferences("medi_reminder", MODE_PRIVATE).getString("app_language", "ms") ?: "ms"
 
     private fun tr(ms: String, en: String): String = if (currentLanguage() == "en") en else ms
+
+    // Central UI translation layer. The selected language is read from persistent
+    // SharedPreferences every time a screen is rendered.
+    private val uiTranslations: Map<String, String> by lazy {
+        mapOf(
+            "Tetapan" to "Settings",
+            "KESELAMATAN" to "SECURITY",
+            "BAHASA & PAPARAN" to "LANGUAGE & DISPLAY",
+            "DATA & PRIVASI" to "DATA & PRIVACY",
+            "Profil Keluarga" to "Family Profiles",
+            "Urus atau tukar profil ahli keluarga" to "Manage or switch family profiles",
+            "Panduan Kesihatan Offline" to "Offline Health Guide",
+            "Soal jawab maklumat umum berdasarkan rekod" to "General health questions based on saved records",
+            "PENGURUSAN KESIHATAN" to "HEALTH MANAGEMENT",
+            "Ubat & Peringatan" to "Medicines & Reminders",
+            "Senarai ubat, arahan dan jadual peringatan" to "Medicine list, instructions and reminder schedule",
+            "Temu Janji" to "Appointments",
+            "Jadual klinik dan peringatan" to "Clinic schedule and reminders",
+            "Rekod Kesihatan" to "Health Records",
+            "Masukkan dan semak bacaan kesihatan" to "Enter and review health readings",
+            "Laporan Kesihatan" to "Health Reports",
+            "Ringkasan dan eksport PDF" to "Summary and PDF export",
+            "SEJARAH & PENGURUSAN" to "HISTORY & MANAGEMENT",
+            "Sejarah Aktiviti" to "Activity History",
+            "Lihat rekod dan perubahan terdahulu" to "View previous records and changes",
+            "Status Sistem" to "System Status",
+            "Semak modul yang tersedia dan dalam perancangan" to "Check available modules and planned features",
+            "Status & Kemajuan" to "Status & Progress",
+            "Lihat fungsi tersedia dan enam fasa pembangunan" to "View available features and the six development phases",
+            "Draf Senarai Ubat" to "Medicine List Draft",
+            "Susun maklumat ubat untuk disemak sebelum simpan" to "Organise medicine details for review before saving",
+            "DATA & TETAPAN" to "DATA & SETTINGS",
+            "Backup Setempat" to "Local Backup",
+            "Eksport atau pulihkan fail backup tersulit" to "Export or restore an encrypted backup file",
+            "Tetapan" to "Settings",
+            "Keselamatan, bahasa dan privasi" to "Security, language and privacy",
+            "Kembali ke Utama" to "Back to Home",
+            "Tetapan MYMEDIVIA disusun mengikut kategori supaya lebih mudah dicari." to "MYMEDIVIA settings are organised into categories for easier navigation.",
+            "Pilih bahasa aplikasi. Tetapan ini disimpan pada telefon." to "Choose the app language. This preference is saved on this phone.",
+            "Status: Kunci peranti AKTIF. Pengesahan diperlukan apabila aplikasi dibuka semula." to "Status: Device lock is ON. Authentication is required when the app is reopened.",
+            "Status: Kunci peranti belum diaktifkan. Tiada akaun atau kata laluan MYMEDIVIA diperlukan." to "Status: Device lock is not enabled. No MYMEDIVIA account or password is required.",
+            "Sedang digunakan ✓" to "Currently selected ✓",
+            "Tukar kepada Bahasa Melayu" to "Switch to Malay",
+            "Currently selected ✓" to "Currently selected ✓",
+            "Switch to English" to "Switch to English",
+            "Rekod kesihatan disimpan dalam pangkalan data setempat pada telefon. Tiada login Google atau backup Google Drive digunakan. Eksport backup manual yang disulitkan hanya dilakukan apabila anda memilihnya." to "Health records are stored locally on this phone. Google sign-in and Google Drive backup are not used. Encrypted manual backups are created only when you choose to export them.",
+            "Selamat datang ke MYMEDIVIA" to "Welcome to MYMEDIVIA",
+            "Urus profil keluarga, ubat, peringatan, temu janji dan rekod kesihatan dalam satu aplikasi." to "Manage family profiles, medicines, reminders, appointments and health records in one app.",
+            "RINGKASAN PROFIL AKTIF" to "ACTIVE PROFILE SUMMARY",
+            "Pilih profil keluarga untuk melihat ringkasan ubat, temu janji dan rekod kesihatan." to "Select a family profile to view its medicine, appointment and health record summary.",
+            "PROFIL & BANTUAN" to "PROFILES & HELP",
+            "Profil aktif: Memuatkan..." to "Active profile: Loading...",
+            "PROFIL AKTIF: BELUM DIPILIH  ·  Tekan untuk pilih" to "ACTIVE PROFILE: NONE SELECTED · Tap to choose",
+            "PROFIL AKTIF:" to "ACTIVE PROFILE:"
+        )
+    }
+
+    private fun displayText(value: String): String {
+        if (currentLanguage() != "en") return value
+        var translated = value
+        uiTranslations.entries
+            .sortedByDescending { it.key.length }
+            .forEach { (ms, en) -> translated = translated.replace(ms, en) }
+        return translated
+    }
 
     private fun showSettings() {
         base(tr("Tetapan", "Settings"))
