@@ -550,7 +550,7 @@ class MainActivity : FragmentActivity() {
         card("MYMEDIVIA")
         card("Aplikasi pengurusan ubat, peringatan, temu janji dan rekod kesihatan keluarga.")
         label("VERSI APLIKASI")
-        card("Versi: $version\\nBuild: $buildNumber\\nPlatform: Android")
+        card("Versi: $version\nBuild: $buildNumber\nPlatform: Android")
         label("PRIVASI & SIMPANAN DATA")
         card("Data utama disimpan secara setempat pada telefon. Aplikasi ini tidak memerlukan login Google dan tidak menggunakan backup Google Drive. Backup manual disulitkan apabila pengguna memilih untuk mengeksportnya.")
         label("PENAFIAN")
