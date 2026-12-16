@@ -14,6 +14,7 @@ import com.medireminder.app.data.Appointment
 object ReminderScheduler {
     private const val MEDICINE_BASE = 100000
     private const val APPOINTMENT_BASE = 200000
+    private const val MEDICINE_EXTRA_BASE = 1000000
     private const val MAX_DAILY_TIMES = 8
 
     /**
@@ -67,7 +68,8 @@ object ReminderScheduler {
     }
 
     private fun medicineRequestCode(id: Long, index: Int): Int =
-        MEDICINE_BASE + (id.toInt() * MAX_DAILY_TIMES) + index + 1
+        if (index == 0) MEDICINE_BASE + id.toInt()
+        else MEDICINE_EXTRA_BASE + (id.toInt() * (MAX_DAILY_TIMES - 1)) + index
 
     fun scheduleAppointment(context: Context, appointment: Appointment) {
         val parsed = try {
