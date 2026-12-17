@@ -109,25 +109,45 @@ jobs:
           disable-animations: true
           script: |
             set -euo pipefail
-            adb start-server
-            for attempt in $(seq 1 60); do
-              STATE="$(adb get-state 2>/dev/null || true)"
-              BOOT="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
-              if [ "$STATE" = "device" ] && [ "$BOOT" = "1" ]; then
-                break
-              fi
-              adb reconnect offline >/dev/null 2>&1 || true
-              sleep 5
-            done
-            STATE="$(adb get-state 2>/dev/null || true)"
-            BOOT="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
-            if [ "$STATE" != "device" ] || [ "$BOOT" != "1" ]; then
-              echo "Android emulator did not become ready; refusing to report migration tests as passed."
-              adb devices -l || true
-              exit 1
-            fi
-            adb shell cmd package list packages >/dev/null
-            adb logcat -c
+            python3 - <<'PY'
+            import subprocess
+            import sys
+            import time
+
+            def adb(*args):
+                return subprocess.run(
+                    ["adb", *args],
+                    text=True,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    timeout=20,
+                )
+
+            subprocess.run(["adb", "start-server"], check=True, timeout=30)
+            deadline = time.monotonic() + 300
+            ready = False
+
+            while time.monotonic() < deadline:
+                state = adb("get-state")
+                boot = adb("shell", "getprop", "sys.boot_completed")
+                if state.returncode == 0 and state.stdout.strip() == "device" and boot.returncode == 0 and boot.stdout.strip() == "1":
+                    ready = True
+                    break
+                subprocess.run(["adb", "reconnect", "offline"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
+                time.sleep(5)
+
+            if not ready:
+                subprocess.run(["adb", "devices", "-l"], check=False)
+                print("Android emulator did not become ready within 300 seconds.", file=sys.stderr)
+                sys.exit(1)
+
+            check = adb("shell", "cmd", "package", "list", "packages")
+            if check.returncode != 0:
+                print(check.stdout, file=sys.stderr)
+                sys.exit(check.returncode)
+
+            subprocess.run(["adb", "logcat", "-c"], check=True, timeout=30)
+            PY
             gradle :app:connectedDebugAndroidTest
 
       - name: Upload Android test diagnostics
