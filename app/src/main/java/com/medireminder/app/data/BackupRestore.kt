@@ -17,7 +17,7 @@ object BackupRestore {
     private const val PAYLOAD_FORMAT = "MEDI-REMINDER-BACKUP"
     private const val PAYLOAD_VERSION = 2
 
-    suspend fun export(context: Context, uri: Uri, db: AppDatabase, password: CharArray) {
+    suspend fun export(context: Context, uri: Uri, db: AppDatabase) {
         val dao = db.dao()
         val root = JSONObject()
             .put("format", PAYLOAD_FORMAT)
@@ -101,22 +101,21 @@ object BackupRestore {
                     .put("reason", it.reason).put("changedAt", it.changedAt)) }
             })
 
-        val encrypted = BackupCrypto.encrypt(root.toString(), password)
-        context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(encrypted) }
+        // Portable password-free export: JSON is intentionally not encrypted.
+        context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(root.toString(2)) }
             ?: error("Tidak dapat membuka fail untuk simpanan")
     }
 
-    suspend fun restore(context: Context, uri: Uri, db: AppDatabase, password: CharArray) {
+    suspend fun restore(context: Context, uri: Uri, db: AppDatabase) {
         val fileText = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
             ?: error("Tidak dapat membaca fail backup")
 
-        // Accept encrypted v2 backups and legacy unencrypted v1 backups.
-        val payload = if (fileText.trimStart().startsWith("{") &&
-            runCatching { JSONObject(fileText).optString("format") == "MEDI-REMINDER-BACKUP" }.getOrDefault(false)) {
-            fileText
-        } else {
-            BackupCrypto.decrypt(fileText, password)
-        }
+        // Password-free portable backups are plain JSON. Encrypted legacy exports cannot
+        // be restored in this mode because their original password is required.
+        val payload = fileText.takeIf {
+            it.trimStart().startsWith("{") &&
+                runCatching { JSONObject(it).optString("format") == PAYLOAD_FORMAT }.getOrDefault(false)
+        } ?: throw IllegalArgumentException("Fail ini ialah backup lama yang disulitkan. Ia memerlukan kata laluan asal dan tidak boleh dipulihkan melalui mod tanpa kata laluan.")
         val root = JSONObject(payload)
         require(root.optString("format") == PAYLOAD_FORMAT) { "Format fail bukan backup MEDI-REMINDER." }
         val version = root.optInt("version")
