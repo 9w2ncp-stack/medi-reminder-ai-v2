@@ -171,20 +171,29 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             ReminderScheduler.scheduleDailyHealthTips(this@MainActivity)
             val prefs = getSharedPreferences("medi_reminder", MODE_PRIVATE)
             val allProfiles = db.dao().allPatients()
-            val recoveredUid = prefs.getString("owner_uid_lock", null)?.takeIf { it.isNotBlank() }
+            val recoveredUid = prefs.getString("local_device_owner_uid", null)?.takeIf { it.isNotBlank() }
+                ?: prefs.getString("owner_uid_lock", null)?.takeIf { it.isNotBlank() }
                 ?: allProfiles.firstOrNull()?.ownerUid?.takeIf { it.isNotBlank() }
-                ?: prefs.getString("local_device_owner_uid", null)?.takeIf { it.isNotBlank() }
-                ?: "local_" + UUID.randomUUID().toString()
+                ?: "device_" + UUID.randomUUID().toString()
             prefs.edit().putString("owner_uid_lock", recoveredUid)
-                .putString("local_device_owner_uid", recoveredUid).apply()
+                .putString("local_device_owner_uid", recoveredUid)
+                .putBoolean("biometric_lock_enabled", true).apply()
             if (allProfiles.any { it.ownerUid.isBlank() }) db.dao().claimUnownedPatients(recoveredUid)
-            activeAccountUid = recoveredUid
-            activeAccountName = allProfiles.firstOrNull { it.ownerUid == recoveredUid }?.name ?: "Profil keluarga"
-            if (prefs.getString("master_password_hash", null).isNullOrBlank()) {
-                showMasterAccountSetup()
-            } else {
-                showMasterLogin()
+            var spaces = db.dao().allFamilySpaces()
+            if (spaces.isEmpty()) {
+                val now = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US).format(java.util.Date())
+                db.dao().addFamilySpace(FamilySpace(name = "Keluarga Saya", createdAt = now, updatedAt = now, isDefault = true))
+                spaces = db.dao().allFamilySpaces()
             }
+            activeFamilySpaceId = spaces.firstOrNull { it.id == prefs.getLong("active_family_space_id", 1L) }?.id
+                ?: spaces.firstOrNull { it.isDefault }?.id ?: spaces.first().id
+            getSharedPreferences("mymedivia_family_spaces", MODE_PRIVATE).edit()
+                .putLong("active_family_space_id", activeFamilySpaceId).apply()
+            activeAccountUid = recoveredUid
+            activeAccountName = "Pemilik peranti"
+            accountAuthenticated = true
+            appUnlocked = false
+            runOnUiThread { showDeviceUnlockPrompt(finishOnCancel = true) { showFamilySpaces() } }
         }
     }
 
