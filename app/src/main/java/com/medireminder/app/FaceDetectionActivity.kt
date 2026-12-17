@@ -3,9 +3,10 @@ package com.medireminder.app
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.content.res.ColorStateList
 import android.os.Bundle
 import android.view.Gravity
-import android.widget.FrameLayout
+import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.camera.core.CameraSelector
@@ -62,12 +63,18 @@ class FaceDetectionActivity : FragmentActivity() {
             gravity = Gravity.CENTER
             setPadding(16, 18, 16, 18)
         }
-        val close = TextView(this).apply {
-            text = "Selesai dan kembali"
+        val close = Button(this).apply {
+            text = "SELESAI DAN KEMBALI"
             setTextColor(Color.WHITE)
             textSize = 16f
+            isAllCaps = false
             gravity = Gravity.CENTER
-            setPadding(16, 18, 16, 22)
+            minHeight = (56 * resources.displayMetrics.density).toInt()
+            setPadding(20, 12, 20, 12)
+            backgroundTintList = ColorStateList.valueOf(Color.rgb(0, 150, 136))
+            isEnabled = true
+            isClickable = true
+            isFocusable = true
             setOnClickListener {
                 setResult(if (faceDetected) RESULT_OK else RESULT_CANCELED)
                 finish()
@@ -76,7 +83,15 @@ class FaceDetectionActivity : FragmentActivity() {
         root.addView(heading, LinearLayout.LayoutParams(-1, -2))
         root.addView(previewView, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(status, LinearLayout.LayoutParams(-1, -2))
-        root.addView(close, LinearLayout.LayoutParams(-1, -2))
+        val closeParams = LinearLayout.LayoutParams(-1, (56 * resources.displayMetrics.density).toInt()).apply {
+            setMargins(
+                (16 * resources.displayMetrics.density).toInt(),
+                (4 * resources.displayMetrics.density).toInt(),
+                (16 * resources.displayMetrics.density).toInt(),
+                (8 * resources.displayMetrics.density).toInt()
+            )
+        }
+        root.addView(close, closeParams)
         // Pastikan butang tindakan tidak masuk ke kawasan Navigation Bar telefon.
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
             val navigationBar = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
