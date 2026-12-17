@@ -40,6 +40,7 @@ import android.view.WindowInsets
 import android.widget.LinearLayout.LayoutParams
 import android.view.Gravity
 import android.widget.*
+import android.webkit.WebView
 import androidx.fragment.app.FragmentActivity
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
@@ -2273,30 +2274,87 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     }
 
     private fun showActivityLocation() {
-        base("Lokasi & Peta Aktiviti")
-        card("Lokasi hanya diakses apabila anda meminta paparan ini. Aplikasi tidak menjejak lokasi secara berterusan atau di latar belakang.")
-        button("Dapatkan lokasi semasa") {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-                ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), 746)
-            } else { displayActivityLocation() }
+        base("MYMEDI Maps & Aktiviti")
+        card("Peta dipaparkan terus dalam MYMEDI. Lokasi hanya diminta apabila anda menekan butang. Peta dan cuaca dalam talian memerlukan internet.")
+        val mapStatus = TextView(this).apply { text = "Tekan Dapatkan Lokasi untuk memaparkan kedudukan semasa."; textSize = 14f; setTextColor(muted); setPadding(dp(12), dp(12), dp(12), dp(12)) }
+        body.addView(mapStatus, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
+        button("📍 Dapatkan lokasi semasa & buka peta") {
+            val fineGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            val coarseGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            if (!fineGranted && !coarseGranted) ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 746)
+            else { mapStatus.text = "Sedang mendapatkan lokasi telefon…"; displayActivityLocation() }
         }
+        button("☀️ Semak cuaca di lokasi saya") {
+            val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            if (!granted) ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), 744)
+            else {
+                val manager = getSystemService(LOCATION_SERVICE) as LocationManager
+                val last = runCatching { manager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER) }.getOrNull() ?: runCatching { manager.getLastKnownLocation(LocationManager.GPS_PROVIDER) }.getOrNull()
+                if (last != null) fetchWeather(last) else Toast.makeText(this, "Lokasi belum tersedia. Cuba dapatkan lokasi dahulu.", Toast.LENGTH_LONG).show()
+            }
+        }
+        button("📅 Sejarah langkah & aktiviti") { showStepHistory() }
         button("Kembali") { goBack() }
     }
 
     private fun displayActivityLocation() {
         val manager = getSystemService(LOCATION_SERVICE) as LocationManager
-        val location = runCatching { manager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER) }.getOrNull()
-            ?: runCatching { manager.getLastKnownLocation(LocationManager.GPS_PROVIDER) }.getOrNull()
-        if (location == null) { card("Lokasi belum tersedia. Hidupkan Lokasi pada telefon dan cuba semula."); return }
-        val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(java.util.Date(location.time))
-        val speed = if (location.hasSpeed()) String.format(Locale.getDefault(), "%.1f km/j", location.speed * 3.6f) else "Tidak tersedia"
-        card("Tarikh & masa: $stamp\nKoordinat: ${location.latitude}, ${location.longitude}\nKetepatan: ${location.accuracy.toInt()} m\nKelajuan: $speed")
-        button("Buka lokasi pada peta") {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("geo:${location.latitude},${location.longitude}?q=${location.latitude},${location.longitude}"))
-            if (intent.resolveActivity(packageManager) != null) startActivity(intent) else Toast.makeText(this, "Aplikasi peta tidak tersedia.", Toast.LENGTH_LONG).show()
+        val location = runCatching { manager.getLastKnownLocation(LocationManager.GPS_PROVIDER) }.getOrNull() ?: runCatching { manager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER) }.getOrNull()
+        if (location != null) { renderActivityMap(location); return }
+        val listener = object : LocationListener {
+            override fun onLocationChanged(location: Location) { runCatching { manager.removeUpdates(this) }; renderActivityMap(location) }
+            @Deprecated("Deprecated by Android") override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+            override fun onProviderEnabled(provider: String) {}
+            override fun onProviderDisabled(provider: String) {}
         }
+        val provider = when {
+            runCatching { manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER) }.getOrDefault(false) -> LocationManager.NETWORK_PROVIDER
+            runCatching { manager.isProviderEnabled(LocationManager.GPS_PROVIDER) }.getOrDefault(false) -> LocationManager.GPS_PROVIDER
+            else -> null
+        }
+        if (provider == null) { card("Perkhidmatan lokasi telefon dimatikan. Hidupkan Lokasi dan cuba semula."); return }
+        try {
+            manager.requestLocationUpdates(provider, 1000L, 0f, listener, Looper.getMainLooper())
+            body.postDelayed({ runCatching { manager.removeUpdates(listener) } }, 15000L)
+            card("Sedang mencari isyarat lokasi. Pastikan tetapan Lokasi telefon dihidupkan.")
+        } catch (_: SecurityException) { card("Kebenaran lokasi diperlukan untuk memaparkan peta.") }
+        catch (_: Exception) { card("Lokasi belum dapat diperoleh. Cuba lagi di kawasan yang mempunyai isyarat GPS.") }
     }
 
+    private fun renderActivityMap(location: Location) {
+        val stamp = SimpleDateFormat("dd MMM yyyy, HH:mm:ss", Locale.getDefault()).format(java.util.Date(location.time))
+        val speed = if (location.hasSpeed()) String.format(Locale.getDefault(), "%.1f km/j", location.speed * 3.6f) else "Belum tersedia"
+        val accuracy = if (location.hasAccuracy()) "${location.accuracy.toInt()} m" else "Tidak diketahui"
+        card("Tarikh & masa: $stamp\nKoordinat: %.6f, %.6f\nKetepatan GPS: $accuracy\nKelajuan: $speed".format(Locale.US, location.latitude, location.longitude))
+        val map = android.webkit.WebView(this).apply {
+            layoutParams = LayoutParams(-1, dp(330)); settings.javaScriptEnabled = true; settings.domStorageEnabled = true
+            settings.loadWithOverviewMode = true; settings.useWideViewPort = true; setBackgroundColor(Color.WHITE)
+        }
+        body.addView(map, LayoutParams(-1, dp(330)))
+        val lat = location.latitude
+        val lon = location.longitude
+        val radius = if (location.hasAccuracy()) location.accuracy.toInt().coerceAtLeast(10) else 30
+        val html = """
+            <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">
+            <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+            <style>html,body,#map{height:100%;width:100%;margin:0;padding:0}</style>
+            <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script></head>
+            <body><div id="map"></div><script>
+            var map=L.map('map').setView([$lat,$lon],16);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(map);
+            L.marker([$lat,$lon]).addTo(map).bindPopup('Lokasi semasa').openPopup();
+            L.circle([$lat,$lon],{radius:$radius,color:'#168b91',fillOpacity:0.08}).addTo(map);
+            </script></body></html>
+        """.trimIndent()
+        map.loadDataWithBaseURL("https://www.openstreetmap.org", html, "text/html", "UTF-8", null)
+        label("AKTIVITI HARI INI")
+        val prefs = getSharedPreferences("medi_reminder_steps", MODE_PRIVATE)
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
+        val steps = prefs.getLong("steps_$today", 0L)
+        card("Tarikh: $today\nLangkah: $steps\nAnggaran jarak: %.2f km\nAnggaran kalori: %.0f kcal".format(Locale.getDefault(), steps * 0.0007, steps * 0.04))
+        button("Semak cuaca di lokasi ini") { fetchWeather(location) }
+        button("Segarkan lokasi") { displayActivityLocation() }
+    }
     private fun showStepHistory() {
         base("Sejarah Langkah")
         val prefs = getSharedPreferences("medi_reminder_steps", MODE_PRIVATE)
