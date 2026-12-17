@@ -5,6 +5,32 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface AppDao {
+    @Query("SELECT * FROM family_spaces ORDER BY isDefault DESC, name")
+    suspend fun allFamilySpaces(): List<FamilySpace>
+
+    @Insert suspend fun addFamilySpace(item: FamilySpace): Long
+    @Update suspend fun updateFamilySpace(item: FamilySpace)
+    @Delete suspend fun deleteFamilySpace(item: FamilySpace)
+
+    @Query("SELECT * FROM jogging_sessions WHERE familySpaceId = :familySpaceId ORDER BY startedAt DESC")
+    fun joggingSessions(familySpaceId: Long): Flow<List<JoggingSession>>
+
+    @Query("SELECT * FROM jogging_sessions WHERE id = :sessionId AND familySpaceId = :familySpaceId LIMIT 1")
+    suspend fun joggingSession(sessionId: Long, familySpaceId: Long): JoggingSession?
+
+    @Insert suspend fun addJoggingSession(item: JoggingSession): Long
+    @Update suspend fun updateJoggingSession(item: JoggingSession)
+    @Delete suspend fun deleteJoggingSession(item: JoggingSession)
+
+    @Query("SELECT * FROM jogging_track_points WHERE sessionId = :sessionId ORDER BY recordedAt")
+    suspend fun joggingTrackPoints(sessionId: Long): List<JoggingTrackPoint>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addJoggingTrackPoint(item: JoggingTrackPoint): Long
+
+    @Query("DELETE FROM jogging_track_points WHERE sessionId = :sessionId")
+    suspend fun deleteJoggingTrackPoints(sessionId: Long)
+
     @Query("SELECT * FROM patients WHERE ownerUid = :ownerUid AND archived = 0 ORDER BY name")
     fun patients(ownerUid: String): Flow<List<Patient>>
     @Query("UPDATE patients SET ownerUid = :ownerUid WHERE ownerUid = ''")
