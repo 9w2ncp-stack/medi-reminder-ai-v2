@@ -1621,15 +1621,8 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             actionItem(panel, "▶️", "Dengar contoh suara", "Uji suara peringatan pada telefon") { playVoicePreview() }
         }
 
-        section("Maklumat Aplikasi & Akaun", "Versi, privasi dan sesi akaun", "ℹ️") { panel ->
+        section("Maklumat Aplikasi", "Versi dan privasi", "ℹ️") { panel ->
             actionItem(panel, "📘", "Tentang MYMEDIVIA", "Versi, privasi dan maklumat aplikasi") { showAboutApp() }
-            actionItem(panel, "🚪", "Log keluar akaun utama", "Tamatkan sesi pada peranti ini") {
-                accountAuthenticated = false
-                appUnlocked = false
-                selectedPatientId = 0L
-                securityPrefs.edit().remove("selected_patient_id").apply()
-                showMasterLogin()
-            }
         }
         button(tr("Kembali ke Utama", "Back to Home")) { showHome() }
     }
