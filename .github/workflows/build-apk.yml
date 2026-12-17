@@ -110,7 +110,14 @@ jobs:
             exit 1
           fi
           echo "Using Android SDK manager at: $SDKMANAGER"
+          set +o pipefail
           yes | "$SDKMANAGER" --licenses >/dev/null
+          LICENSE_STATUS=${PIPESTATUS[1]}
+          set -o pipefail
+          if [ "$LICENSE_STATUS" -ne 0 ]; then
+            echo "Android SDK license acceptance failed with exit code $LICENSE_STATUS."
+            exit "$LICENSE_STATUS"
+          fi
           for attempt in 1 2 3; do
             echo "Android Emulator SDK install attempt ${attempt}/3"
             if "$SDKMANAGER" --install "emulator" --channel=0; then
