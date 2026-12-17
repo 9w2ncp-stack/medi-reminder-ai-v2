@@ -3,10 +3,15 @@ package com.medireminder.app
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.view.View
 import android.content.res.ColorStateList
 import android.os.Bundle
 import android.view.Gravity
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.camera.core.CameraSelector
@@ -56,6 +61,9 @@ class FaceDetectionActivity : FragmentActivity() {
             scaleType = PreviewView.ScaleType.FILL_CENTER
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
         }
+        val cameraFrame = FrameLayout(this)
+        cameraFrame.addView(previewView, FrameLayout.LayoutParams(-1, -1))
+        cameraFrame.addView(FaceGuideOverlay(this), FrameLayout.LayoutParams(-1, -1))
         status = TextView(this).apply {
             text = "Letakkan wajah di hadapan kamera."
             setTextColor(Color.WHITE)
@@ -81,7 +89,7 @@ class FaceDetectionActivity : FragmentActivity() {
             }
         }
         root.addView(heading, LinearLayout.LayoutParams(-1, -2))
-        root.addView(previewView, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(cameraFrame, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(status, LinearLayout.LayoutParams(-1, -2))
         val closeParams = LinearLayout.LayoutParams(-1, (56 * resources.displayMetrics.density).toInt()).apply {
             setMargins(
@@ -174,5 +182,27 @@ class FaceDetectionActivity : FragmentActivity() {
         if (::detector.isInitialized) detector.close()
         cameraExecutor.shutdown()
         super.onDestroy()
+    }
+}
+
+
+/** Panduan visual untuk membantu pengguna meletakkan wajah di tengah kamera. */
+private class FaceGuideOverlay(context: android.content.Context) : View(context) {
+    private val guidePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        style = Paint.Style.STROKE
+        strokeWidth = 4f * resources.displayMetrics.density
+        alpha = 230
+    }
+    private val guideRect = RectF()
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val guideWidth = width * 0.68f
+        val guideHeight = height * 0.58f
+        val left = (width - guideWidth) / 2f
+        val top = (height - guideHeight) / 2f
+        guideRect.set(left, top, left + guideWidth, top + guideHeight)
+        canvas.drawOval(guideRect, guidePaint)
     }
 }
