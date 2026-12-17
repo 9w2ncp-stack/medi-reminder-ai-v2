@@ -49,3 +49,51 @@ data class VaccinationRecord(@PrimaryKey(autoGenerate = true) val id: Long = 0, 
 
 @Entity(tableName = "health_documents", indices = [Index("patientId")])
 data class HealthDocument(@PrimaryKey(autoGenerate = true) val id: Long = 0, val patientId: Long, val category: String, val title: String, val filePath: String, val extractedText: String = "", val createdAt: String, val visitDate: String = "", val visitTime: String = "", val facility: String = "", val clinician: String = "", val importantTime: String = "", val followUpDate: String = "", val notes: String = "")
+
+
+@Entity(tableName = "family_spaces", indices = [Index(value = ["name"], unique = true)])
+data class FamilySpace(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val createdAt: String,
+    val updatedAt: String = "",
+    val isDefault: Boolean = false
+)
+
+@Entity(tableName = "jogging_sessions", indices = [Index("familySpaceId"), Index("startedAt")])
+data class JoggingSession(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val familySpaceId: Long,
+    val startedAt: String,
+    val endedAt: String = "",
+    val durationSeconds: Long = 0,
+    val distanceMeters: Double = 0.0,
+    val averageSpeedKmh: Double = 0.0,
+    val maxSpeedKmh: Double = 0.0,
+    val startLatitude: Double = 0.0,
+    val startLongitude: Double = 0.0,
+    val endLatitude: Double = 0.0,
+    val endLongitude: Double = 0.0,
+    val placeName: String = "",
+    val temperatureC: Double? = null,
+    val weatherDescription: String = "",
+    val caloriesKcalEstimate: Double = 0.0,
+    val status: String = "IN_PROGRESS",
+    val notes: String = ""
+)
+
+@Entity(
+    tableName = "jogging_track_points",
+    foreignKeys = [ForeignKey(entity = JoggingSession::class, parentColumns = ["id"], childColumns = ["sessionId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("sessionId"), Index(value = ["sessionId", "recordedAt"], unique = true)]
+)
+data class JoggingTrackPoint(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val sessionId: Long,
+    val latitude: Double,
+    val longitude: Double,
+    val recordedAt: String,
+    val accuracyMeters: Float = 0f,
+    val speedMetersPerSecond: Float = 0f,
+    val altitudeMeters: Double? = null
+)
