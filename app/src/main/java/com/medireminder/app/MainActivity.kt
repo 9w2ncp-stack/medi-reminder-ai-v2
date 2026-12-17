@@ -71,6 +71,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     private lateinit var db: AppDatabase
     private lateinit var body: LinearLayout
     private var selectedPatientId: Long = 0
+    private var activeFamilySpaceId: Long = 1L
     private var currentPageTitle: String = "Utama"
     private var currentPageKey: String = ""
     private var currentRootView: View? = null
@@ -160,6 +161,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             }
         })
         selectedPatientId = getSharedPreferences("medi_reminder", MODE_PRIVATE).getLong("selected_patient_id", 0L)
+        activeFamilySpaceId = getSharedPreferences("mymedivia_family_spaces", MODE_PRIVATE).getLong("active_family_space_id", 1L)
         if (android.os.Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 701)
         }
@@ -2510,6 +2512,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
         val todaySteps = getSharedPreferences("medi_reminder_steps", MODE_PRIVATE).getLong("steps_$today", 0L)
         card("📅  $today\\n📏  Anggaran jarak: %.2f km\\n🔥  Anggaran tenaga: %.0f kcal".format(Locale.getDefault(), todaySteps * 0.0007, todaySteps * 0.04))
+        button("🏃  Jogging Tracker GPS") { showJoggingTracker() }
         button("📅  Sejarah Langkah Harian") { showStepHistory() }
         button("📍  Peta, Lokasi & Cuaca") { showActivityLocation() }
         button("Kembali") { stopStepTracking(); goBack() }
@@ -2627,6 +2630,113 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             card("📅  $date\\n👟  $count langkah\\n📏  Anggaran jarak: %.2f km\\n🔥  Anggaran tenaga: %d kcal".format(Locale.getDefault(), distanceMeters / 1000.0, caloriesKcal))
         }
         button("Kembali") { goBack() }
+    }
+
+    private fun showJoggingTracker() {
+        base("Jogging Tracker")
+        card("Aktifkan sesi sebelum mula jogging. Laluan GPS direkod dalam sesi yang boleh disemak semula. Benarkan lokasi tepat dan kekalkan notifikasi aktiviti semasa rakaman.")
+        val status = TextView(this).apply {
+            text = "Sedia untuk memulakan aktiviti"
+            textSize = 16f
+            setTextColor(darkGreen)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+        }
+        body.addView(status, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
+        button("▶  Mulakan Jogging") {
+            val fine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            val coarse = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            if (!fine && !coarse) {
+                ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 746)
+            } else startJoggingSession()
+        }
+        button("📚  Sejarah Jogging") { showJoggingHistory() }
+        button("Kembali") { goBack() }
+    }
+
+    private fun startJoggingSession() {
+        lifecycleScope.launch {
+            val now = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US).format(java.util.Date())
+            val session = JoggingSession(familySpaceId = activeFamilySpaceId, startedAt = now, status = "IN_PROGRESS")
+            val id = db.dao().addJoggingSession(session)
+            runOnUiThread {
+                val serviceIntent = Intent(this@MainActivity, JoggingTrackingService::class.java)
+                    .putExtra(JoggingTrackingService.EXTRA_SESSION_ID, id)
+                    .putExtra(JoggingTrackingService.EXTRA_FAMILY_SPACE_ID, activeFamilySpaceId)
+                try {
+                    if (android.os.Build.VERSION.SDK_INT >= 26) androidx.core.content.ContextCompat.startForegroundService(this@MainActivity, serviceIntent)
+                    else startService(serviceIntent)
+                    showActiveJogging(id)
+                } catch (e: Exception) {
+                    lifecycleScope.launch { db.dao().joggingSession(id, activeFamilySpaceId)?.let { db.dao().updateJoggingSession(it.copy(status = "INTERRUPTED")) } }
+                    Toast.makeText(this@MainActivity, "Tidak dapat memulakan GPS tracker: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    private fun showActiveJogging(sessionId: Long) {
+        base("Jogging Sedang Berjalan")
+        card("GPS sedang merekod laluan. Rakaman diteruskan melalui notifikasi apabila anda bertukar aplikasi atau mematikan skrin. Ketepatan bergantung pada isyarat GPS.")
+        val summary = TextView(this).apply {
+            text = "Mengumpul lokasi GPS…"
+            textSize = 18f
+            setTextColor(darkGreen)
+            setPadding(dp(14), dp(18), dp(14), dp(18))
+        }
+        body.addView(summary, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
+        lifecycleScope.launch {
+            val session = db.dao().joggingSession(sessionId, activeFamilySpaceId)
+            val points = db.dao().joggingTrackPoints(sessionId)
+            runOnUiThread {
+                if (session != null) summary.text = "Jarak: %.2f km\nTempoh: %d minit\nTitik GPS: %d\nKelajuan purata: %.1f km/j".format(Locale.getDefault(), session.distanceMeters / 1000.0, session.durationSeconds / 60, points.size, session.averageSpeedKmh)
+            }
+        }
+        button("■  Tamatkan & Simpan Sesi") {
+            lifecycleScope.launch {
+                val session = db.dao().joggingSession(sessionId, activeFamilySpaceId)
+                if (session != null) {
+                    val ended = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US).format(java.util.Date())
+                    db.dao().updateJoggingSession(session.copy(endedAt = ended, status = "COMPLETED"))
+                }
+                stopService(Intent(this@MainActivity, JoggingTrackingService::class.java))
+                runOnUiThread { showJoggingDetail(sessionId) }
+            }
+        }
+        button("Segarkan statistik") { showActiveJogging(sessionId) }
+    }
+
+    private fun showJoggingHistory() {
+        base("Sejarah Jogging")
+        lifecycleScope.launch {
+            val sessions = db.dao().joggingSessions(activeFamilySpaceId).first()
+            runOnUiThread {
+                if (sessions.isEmpty()) card("Belum ada sesi jogging. Tekan Mulakan Jogging untuk merekod laluan pertama.")
+                sessions.forEach { session ->
+                    val date = session.startedAt.replace('T', ' ')
+                    button("🏃  $date · %.2f km · %d min".format(Locale.getDefault(), session.distanceMeters / 1000.0, session.durationSeconds / 60)) { showJoggingDetail(session.id) }
+                }
+                button("Kembali") { goBack() }
+            }
+        }
+    }
+
+    private fun showJoggingDetail(sessionId: Long) {
+        base("Butiran Sesi Jogging")
+        lifecycleScope.launch {
+            val session = db.dao().joggingSession(sessionId, activeFamilySpaceId) ?: return@launch
+            val points = db.dao().joggingTrackPoints(sessionId)
+            runOnUiThread {
+                card("Tarikh & masa mula: ${session.startedAt}\nTamat: ${session.endedAt.ifBlank { "Belum tamat" }}\nTempat: ${session.placeName.ifBlank { "Lokasi GPS" }}\nJarak: %.2f km\nTempoh: %d minit\nKelajuan purata: %.1f km/j\nKelajuan maksimum: %.1f km/j\nSuhu: ${session.temperatureC?.let { "%.1f°C".format(Locale.getDefault(), it) } ?: "Tiada data"}\nAnggaran kalori: %.0f kcal\nTitik laluan: %d".format(Locale.getDefault(), session.distanceMeters / 1000.0, session.durationSeconds / 60, session.averageSpeedKmh, session.maxSpeedKmh, session.caloriesKcalEstimate, points.size))
+                if (points.isNotEmpty()) {
+                    val coords = points.joinToString(",") { "[${it.latitude},${it.longitude}]" }
+                    val html = "<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'><link rel='stylesheet' href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'><style>html,body,#map{height:100%;margin:0}</style><script src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'></script></head><body><div id='map'></div><script>var p=[$coords];var m=L.map('map').fitBounds(p);L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(m);L.polyline(p,{color:'#168b70',weight:5}).addTo(m);L.marker(p[0]).addTo(m).bindPopup('Mula');L.marker(p[p.length-1]).addTo(m).bindPopup('Tamat');</script></body></html>"
+                    val web = android.webkit.WebView(this@MainActivity).apply { settings.javaScriptEnabled = true; settings.domStorageEnabled = true; layoutParams = LayoutParams(-1, dp(300)) }
+                    body.addView(web, LayoutParams(-1, dp(300)))
+                    web.loadDataWithBaseURL("https://www.openstreetmap.org", html, "text/html", "UTF-8", null)
+                }
+                button("Kembali ke sejarah") { showJoggingHistory() }
+            }
+        }
     }
 
     private fun startStepTracking() {
