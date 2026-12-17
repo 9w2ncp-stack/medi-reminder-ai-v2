@@ -1,3 +1,4 @@
+# Rebuild trigger: validate KSP 2.3.4 resolution on the corrected branch.
 name: Build MEDI-REMINDER AI V2.0 APK
 
 on:
