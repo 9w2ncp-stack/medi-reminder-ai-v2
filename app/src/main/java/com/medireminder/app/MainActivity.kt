@@ -1306,9 +1306,9 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         }
 
         section("Keselamatan & Profil", "Akaun utama, kunci telefon dan ahli keluarga", "🛡️") { panel ->
-            actionItem(panel, "🔐", "Login biometrik telefon", "Aktifkan atau matikan pengesahan peranti") { enableMasterBiometricLogin() }
+            actionItem(panel, "🔐", "Login biometrik telefon", "Aktifkan atau matikan pengesahan peranti") { base("Login Biometrik Telefon"); enableMasterBiometricLogin(); button("Kembali ke Tetapan") { showSettings() } }
             actionItem(panel, "🔑", "Kod pemulihan akaun", "Jana atau gantikan kod pemulihan") { createNewRecoveryCode() }
-            actionItem(panel, "📱", "Kunci aplikasi", "Gunakan cap jari, wajah atau kunci skrin telefon") { configureBiometricLock() }
+            actionItem(panel, "📱", "Kunci aplikasi", "Gunakan cap jari, wajah atau kunci skrin telefon") { base("Kunci Aplikasi"); configureBiometricLock(); button("Kembali ke Tetapan") { showSettings() } }
             actionItem(panel, "👥", "Urus profil pesakit", "Tambah, pilih atau kemas kini profil keluarga") { showPatients() }
             val status = if (isDeviceUnlockEnabled()) "Kunci peranti aktif." else "Kunci peranti belum diaktifkan."
             panel.addView(TextView(this).apply {
