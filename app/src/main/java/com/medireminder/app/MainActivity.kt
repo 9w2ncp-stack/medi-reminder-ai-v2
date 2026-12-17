@@ -231,7 +231,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                     Toast.makeText(this@MainActivity, "Kod pemulihan gagal dijana. Sila cuba semula.", Toast.LENGTH_LONG).show()
                     return@launch
                 } finally {
-                    recoveryChars.fill('\\u0000')
+                    recoveryChars.fill('\u0000')
                 }
                 securityPrefs.edit().putString("master_user_id", id)
                     .putString("master_password_salt", Base64.encodeToString(salt, Base64.NO_WRAP))
@@ -361,7 +361,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                     } catch (_: Exception) {
                         Toast.makeText(this@MainActivity, "Kod baharu gagal dijana. Kod lama masih sah.", Toast.LENGTH_LONG).show()
                         return@launch
-                    } finally { chars.fill('\\u0000') }
+                    } finally { chars.fill('\u0000') }
                     securityPrefs.edit()
                         .putString("master_recovery_salt", Base64.encodeToString(salt, Base64.NO_WRAP))
                         .putString("master_recovery_hash", hash)
@@ -410,7 +410,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                         runCatching { Base64.decode(actual, Base64.DEFAULT) }.getOrDefault(ByteArray(0)),
                         runCatching { Base64.decode(expected, Base64.DEFAULT) }.getOrDefault(ByteArray(0))
                     )
-                } catch (_: Exception) { false } finally { chars.fill('\\u0000') }
+                } catch (_: Exception) { false } finally { chars.fill('\u0000') }
                 if (valid) showSetNewMasterPassword()
                 else Toast.makeText(this@MainActivity, "Kod pemulihan tidak sah.", Toast.LENGTH_LONG).show()
             }
@@ -434,7 +434,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 catch (_: Exception) {
                     Toast.makeText(this@MainActivity, "Tidak dapat menyimpan kata laluan. Cuba semula.", Toast.LENGTH_LONG).show()
                     return@launch
-                } finally { chars.fill('\\u0000') }
+                } finally { chars.fill('\u0000') }
                 securityPrefs.edit()
                     .putString("master_password_salt", Base64.encodeToString(salt, Base64.NO_WRAP))
                     .putString("master_password_hash", hash)
