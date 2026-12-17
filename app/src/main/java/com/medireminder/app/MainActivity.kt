@@ -470,7 +470,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 return@launch
             }
             activeAccountUid = uid
-            val profiles = db.dao().patients(uid).first().filter { !it.archived }
+            val profiles = db.dao().patientsInFamilySpace(activeFamilySpaceId).first().filter { !it.archived }
             if (profiles.isEmpty()) {
                 runOnUiThread { showFirstRunRegistration() }
             } else if (profiles.size > 1) {
@@ -717,7 +717,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 setOnClickListener {
                     if (selectedPatientId > 0L) {
                         lifecycleScope.launch {
-                            val patient = db.dao().allPatients().firstOrNull { it.id == selectedPatientId && !it.archived }
+                            val patient = db.dao().allPatientsInFamilySpace(activeFamilySpaceId).firstOrNull { it.id == selectedPatientId && !it.archived }
                             if (patient != null) runOnUiThread { showPatientMenu(patient) } else runOnUiThread { showPatients() }
                         }
                     } else showPatients()
@@ -730,7 +730,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
 
             lifecycleScope.launch {
                 val activePatient = if (selectedPatientId > 0L) {
-                    db.dao().allPatients().firstOrNull { it.id == selectedPatientId && !it.archived }
+                    db.dao().allPatientsInFamilySpace(activeFamilySpaceId).firstOrNull { it.id == selectedPatientId && !it.archived }
                 } else null
                 runOnUiThread {
                     if (activePatient != null && accountAuthenticated) {
@@ -1056,13 +1056,13 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                             private suspend fun ensureOfflineProfile(uid: String, name: String): Patient? {
         val prefs = getSharedPreferences("medi_reminder", MODE_PRIVATE)
         val key = "offline_profile_patient_id_$uid"
-        val patients = db.dao().patients(uid).first()
+        val patients = db.dao().patientsInFamilySpace(activeFamilySpaceId).first()
         val savedId = prefs.getLong(key, 0L)
         val profile = patients.firstOrNull { it.id == savedId && !it.archived }
             ?: patients.firstOrNull { !it.archived }
             ?: run {
                 val id = db.dao().addPatient(Patient(name = name.ifBlank { "Profil Saya" }, ownerUid = uid, familySpaceId = activeFamilySpaceId))
-                db.dao().patients(uid).first().firstOrNull { it.id == id && !it.archived }
+                db.dao().patientsInFamilySpace(activeFamilySpaceId).first().firstOrNull { it.id == id && !it.archived }
             }
         if (profile != null) {
             selectedPatientId = profile.id
@@ -1707,7 +1707,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 prefs.edit().putString("owner_uid_lock", uid)
                     .putString("local_device_owner_uid", uid).apply()
                 db.dao().claimUnownedPatients(uid)
-                val existing = db.dao().patients(uid).first().firstOrNull { !it.archived }
+                val existing = db.dao().patientsInFamilySpace(activeFamilySpaceId).first().firstOrNull { !it.archived }
                 val patientId = if (existing != null) {
                     db.dao().updatePatient(existing.copy(name=fullName, phone=phone.text.toString().trim(),
                         clinic=clinic.text.toString().trim(), notes=notes.text.toString().trim(), bloodGroup=(bloodGroup.selectedItem as? String ?: "").takeUnless { it == "Tidak dinyatakan" } ?: ""))
@@ -1817,7 +1817,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         val uid = activeAccountUid
         if (uid.isNullOrBlank()) {
             lifecycleScope.launch {
-                val firstProfile = db.dao().allPatients().firstOrNull()
+                val firstProfile = db.dao().allPatientsInFamilySpace(activeFamilySpaceId).firstOrNull()
                 if (firstProfile == null) {
                     runOnUiThread { showFirstRunRegistration() }
                 } else {
@@ -2262,7 +2262,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             return
         }
         lifecycleScope.launch {
-            val profiles = db.dao().patients(uid).first().filter { !it.archived }
+            val profiles = db.dao().patientsInFamilySpace(activeFamilySpaceId).first().filter { !it.archived }
             runOnUiThread {
                 if (profiles.isEmpty()) {
                     card("Belum ada profil pesakit.")
@@ -2347,7 +2347,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         if (!requirePatient()) return
         base("Kad Kecemasan")
         lifecycleScope.launch {
-            val p = db.dao().allPatients().firstOrNull { it.id == selectedPatientId } ?: return@launch
+            val p = db.dao().allPatientsInFamilySpace(activeFamilySpaceId).firstOrNull { it.id == selectedPatientId } ?: return@launch
             runOnUiThread {
                 card("Nama: " + p.name + "\nJenis darah: " + p.bloodGroup.ifBlank { "Belum dinyatakan" } + " (isytihar pengguna; belum disahkan)\nWaris: " + p.emergencyContactName.ifBlank { "Belum diisi" } + "\nTelefon waris: " + p.emergencyContactPhone.ifBlank { "Belum diisi" })
                 button("Kemaskini Maklumat Kecemasan") {
@@ -3156,7 +3156,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         if (!requirePatient()) return
         val uid = activeAccountUid ?: return
         lifecycleScope.launch {
-            val patients = db.dao().patients(uid).first()
+            val patients = db.dao().patientsInFamilySpace(activeFamilySpaceId).first()
             val patient = patients.firstOrNull { it.id == selectedPatientId }
             val records = db.dao().records(selectedPatientId).first()
             val categories = records.map { it.category }.distinct().sorted()
