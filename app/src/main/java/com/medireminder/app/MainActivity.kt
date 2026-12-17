@@ -1855,7 +1855,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
 
     private fun showActivity() {
         base("Aktiviti & Langkah")
-        card("Kiraan menggunakan sensor langkah telefon. Untuk peringkat ini, bacaan dikemas kini ketika skrin aktiviti dibuka sahaja; ia bukan pemantauan latar belakang sepanjang hari. Bacaan bermula apabila pemantauan kali pertama diaktifkan pada hari tersebut.")
+        card("Kiraan langkah menggunakan sensor telefon semasa paparan aktiviti dibuka. Aplikasi tidak menjejak aktiviti di latar belakang. Rekod harian boleh disemak melalui sejarah.")
         stepCounterView = TextView(this).apply {
             text = "Sedang menunggu sensor langkah…"
             textSize = 22f
@@ -1866,22 +1866,27 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         }
         body.addView(stepCounterView, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
         if (android.os.Build.VERSION.SDK_INT >= 29 && ContextCompat.checkSelfPermission(this, Manifest.permission.ACTIVITY_RECOGNITION) != PackageManager.PERMISSION_GRANTED) {
-            button("Benarkan akses aktiviti") {
-                ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.ACTIVITY_RECOGNITION), 745)
-            }
-        } else {
-            startStepTracking()
-        }
+            button("Benarkan akses aktiviti") { ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.ACTIVITY_RECOGNITION), 745) }
+        } else { startStepTracking() }
+        button("📅  Sejarah Langkah Harian") { showStepHistory() }
         button("Kembali") { stopStepTracking(); goBack() }
+    }
+
+    private fun showStepHistory() {
+        base("Sejarah Langkah")
+        val prefs = getSharedPreferences("medi_reminder_steps", MODE_PRIVATE)
+        val entries = prefs.all.entries.mapNotNull { entry ->
+            if (entry.key.startsWith("steps_") && entry.value is Long) entry.key.removePrefix("steps_") to (entry.value as Long) else null
+        }.sortedByDescending { it.first }
+        if (entries.isEmpty()) card("Belum ada rekod langkah harian. Buka Aktiviti & Langkah dan benarkan sensor untuk mula merekod.")
+        entries.take(60).forEach { (date, count) -> card("📅  $date\n👟  $count langkah") }
+        button("Kembali") { goBack() }
     }
 
     private fun startStepTracking() {
         val manager = getSystemService(SENSOR_SERVICE) as SensorManager
         val sensor = manager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
-        if (sensor == null) {
-            stepCounterView?.text = "Telefon ini tidak mempunyai sensor kiraan langkah."
-            return
-        }
+        if (sensor == null) { stepCounterView?.text = "Telefon ini tidak mempunyai sensor kiraan langkah."; return }
         stepTrackingActive = true
         manager.registerListener(this, sensor, SensorManager.SENSOR_DELAY_NORMAL)
     }
@@ -1898,13 +1903,10 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         val prefs = getSharedPreferences("medi_reminder_steps", MODE_PRIVATE)
         val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
         var baseline = prefs.getLong("baseline_$today", -1L)
-        if (baseline < 0 || totalSinceBoot < baseline) {
-            baseline = totalSinceBoot
-            prefs.edit().putLong("baseline_$today", baseline).apply()
-        }
+        if (baseline < 0 || totalSinceBoot < baseline) { baseline = totalSinceBoot; prefs.edit().putLong("baseline_$today", baseline).apply() }
         val dailySteps = (totalSinceBoot - baseline).coerceAtLeast(0)
         prefs.edit().putLong("steps_$today", dailySteps).apply()
-        stepCounterView?.text = "👟  $dailySteps langkah sejak pemantauan diaktifkan hari ini"
+        stepCounterView?.text = "👟  $dailySteps langkah hari ini"
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
