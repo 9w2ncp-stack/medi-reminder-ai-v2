@@ -673,23 +673,26 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             isClickable = false
             isFocusable = false
         }
-        header.addView(activeProfileLabel, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply {
-            topMargin = dp(12)
-        })
+        // Never expose a patient profile on the login/setup screens.
+        // Show the active profile badge only inside an authenticated session.
+        if (accountAuthenticated) {
+            header.addView(activeProfileLabel, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(12)
+            })
 
-        lifecycleScope.launch {
-            val activePatient = if (selectedPatientId > 0L) {
-                db.dao().allPatients().firstOrNull { it.id == selectedPatientId && !it.archived }
-            } else null
+            lifecycleScope.launch {
+                val activePatient = if (selectedPatientId > 0L) {
+                    db.dao().allPatients().firstOrNull { it.id == selectedPatientId && !it.archived }
+                } else null
 
-            runOnUiThread {
-                if (activePatient != null) {
-                    activeProfileLabel.text = "👤  PROFIL AKTIF: ${activePatient.name}"
-                } else {
-                    selectedPatientId = 0L
-                    getSharedPreferences("medi_reminder", MODE_PRIVATE)
-                        .edit().remove("selected_patient_id").apply()
-                    activeProfileLabel.text = "👤  ${ui("PROFIL AKTIF: BELUM DIPILIH  ·  Tekan untuk pilih")}"
+                runOnUiThread {
+                    if (activePatient != null && accountAuthenticated) {
+                        activeProfileLabel.text = "👤  PROFIL AKTIF: ${activePatient.name}"
+                    } else if (accountAuthenticated) {
+                        selectedPatientId = 0L
+                        securityPrefs.edit().remove("selected_patient_id").apply()
+                        activeProfileLabel.text = "👤  ${ui("PROFIL AKTIF: BELUM DIPILIH  ·  Pilih profil")}"
+                    }
                 }
             }
         }
