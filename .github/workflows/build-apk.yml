@@ -95,6 +95,25 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Preinstall Android Emulator with download retries
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses >/dev/null
+          for attempt in 1 2 3; do
+            echo "Android Emulator SDK install attempt ${attempt}/3"
+            if sdkmanager --install "emulator" --channel=0; then
+              test -x "${ANDROID_HOME}/emulator/emulator"
+              "${ANDROID_HOME}/emulator/emulator" -version
+              exit 0
+            fi
+            echo "SDK download/install failed; clearing partial emulator package and SDK download cache."
+            rm -rf "${ANDROID_HOME}/emulator"
+            rm -rf "${HOME}/.android/cache/"*
+            sleep 10
+          done
+          echo "Android Emulator could not be installed after three attempts."
+          exit 1
+
       - name: Run Room migration instrumentation tests
         uses: reactivecircus/android-emulator-runner@v2
         env:
@@ -109,45 +128,6 @@ jobs:
           disable-animations: true
           script: |
             set -euo pipefail
-            python3 - <<'PY'
-            import subprocess
-            import sys
-            import time
-
-            def adb(*args):
-                return subprocess.run(
-                    ["adb", *args],
-                    text=True,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.STDOUT,
-                    timeout=20,
-                )
-
-            subprocess.run(["adb", "start-server"], check=True, timeout=30)
-            deadline = time.monotonic() + 300
-            ready = False
-
-            while time.monotonic() < deadline:
-                state = adb("get-state")
-                boot = adb("shell", "getprop", "sys.boot_completed")
-                if state.returncode == 0 and state.stdout.strip() == "device" and boot.returncode == 0 and boot.stdout.strip() == "1":
-                    ready = True
-                    break
-                subprocess.run(["adb", "reconnect", "offline"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
-                time.sleep(5)
-
-            if not ready:
-                subprocess.run(["adb", "devices", "-l"], check=False)
-                print("Android emulator did not become ready within 300 seconds.", file=sys.stderr)
-                sys.exit(1)
-
-            check = adb("shell", "cmd", "package", "list", "packages")
-            if check.returncode != 0:
-                print(check.stdout, file=sys.stderr)
-                sys.exit(check.returncode)
-
-            subprocess.run(["adb", "logcat", "-c"], check=True, timeout=30)
-            PY
             gradle :app:connectedDebugAndroidTest
 
       - name: Upload Android test diagnostics
