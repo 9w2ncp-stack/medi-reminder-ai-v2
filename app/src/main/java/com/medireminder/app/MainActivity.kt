@@ -276,7 +276,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         }
         val biometricAvailable = BiometricManager.from(this).canAuthenticate(biometricAuthenticators()) == BiometricManager.BIOMETRIC_SUCCESS
         if (biometricAvailable && securityPrefs.getBoolean("master_biometric_enabled", false)) {
-            button("Log Masuk dengan Fingerprint / Face ID") {
+            button("Log Masuk dengan Biometrik Telefon (Cap Jari / Wajah)") {
                 showDeviceUnlockPrompt(finishOnCancel = false) {
                     accountAuthenticated = true
                     continueAfterMasterLogin()
@@ -313,10 +313,10 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     private fun enableMasterBiometricLogin() {
         val available = BiometricManager.from(this).canAuthenticate(biometricAuthenticators()) == BiometricManager.BIOMETRIC_SUCCESS
         if (!available) {
-            card("Telefon belum menyediakan fingerprint atau pengesahan wajah yang disokong. Gunakan kata laluan.")
+            card("Telefon belum menyediakan pengesahan biometrik yang disokong. Gunakan kata laluan.")
             return
         }
-        button(if (securityPrefs.getBoolean("master_biometric_enabled", false)) "Matikan Login Biometrik" else "Aktifkan Login Fingerprint / Face ID") {
+        button(if (securityPrefs.getBoolean("master_biometric_enabled", false)) "Matikan Login Biometrik" else "Aktifkan Login Biometrik Telefon (Cap Jari / Wajah)") {
             if (securityPrefs.getBoolean("master_biometric_enabled", false)) {
                 securityPrefs.edit().putBoolean("master_biometric_enabled", false).apply()
                 showSettings()
