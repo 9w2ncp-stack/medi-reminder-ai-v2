@@ -1278,6 +1278,10 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) showWeather()
             else Toast.makeText(this, "Kebenaran lokasi tidak diberi. Cuaca sekitar tidak dapat disemak.", Toast.LENGTH_LONG).show()
         }
+        if (requestCode == 746) {
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) displayActivityLocation()
+            else Toast.makeText(this, "Kebenaran lokasi tidak diberi.", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun showWeather() {
@@ -1869,7 +1873,33 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             button("Benarkan akses aktiviti") { ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.ACTIVITY_RECOGNITION), 745) }
         } else { startStepTracking() }
         button("📅  Sejarah Langkah Harian") { showStepHistory() }
+        button("📍  Lokasi & Peta") { showActivityLocation() }
         button("Kembali") { stopStepTracking(); goBack() }
+    }
+
+    private fun showActivityLocation() {
+        base("Lokasi & Peta Aktiviti")
+        card("Lokasi hanya diakses apabila anda meminta paparan ini. Aplikasi tidak menjejak lokasi secara berterusan atau di latar belakang.")
+        button("Dapatkan lokasi semasa") {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), 746)
+            } else { displayActivityLocation() }
+        }
+        button("Kembali") { goBack() }
+    }
+
+    private fun displayActivityLocation() {
+        val manager = getSystemService(LOCATION_SERVICE) as LocationManager
+        val location = runCatching { manager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER) }.getOrNull()
+            ?: runCatching { manager.getLastKnownLocation(LocationManager.GPS_PROVIDER) }.getOrNull()
+        if (location == null) { card("Lokasi belum tersedia. Hidupkan Lokasi pada telefon dan cuba semula."); return }
+        val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(java.util.Date(location.time))
+        val speed = if (location.hasSpeed()) String.format(Locale.getDefault(), "%.1f km/j", location.speed * 3.6f) else "Tidak tersedia"
+        card("Tarikh & masa: $stamp\nKoordinat: ${location.latitude}, ${location.longitude}\nKetepatan: ${location.accuracy.toInt()} m\nKelajuan: $speed")
+        button("Buka lokasi pada peta") {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("geo:${location.latitude},${location.longitude}?q=${location.latitude},${location.longitude}"))
+            if (intent.resolveActivity(packageManager) != null) startActivity(intent) else Toast.makeText(this, "Aplikasi peta tidak tersedia.", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun showStepHistory() {
