@@ -810,19 +810,19 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                     view.setTag(pageDraftWatcherTag)
                     view.addTextChangedListener { persistCurrentPageDraft() }
                 }
-                is Spinner -> if (view.getTag(R.id.page_draft_watcher) != true) {
-                    view.setTag(R.id.page_draft_watcher, true)
+                is Spinner -> if (view.getTag() !== pageDraftWatcherTag) {
+                    view.setTag(pageDraftWatcherTag)
                     view.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
                         override fun onItemSelected(parent: android.widget.AdapterView<*>?, v: View?, position: Int, id: Long) { persistCurrentPageDraft() }
                         override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
                     }
                 }
-                is CheckBox -> if (view.getTag(R.id.page_draft_watcher) != true) {
-                    view.setTag(R.id.page_draft_watcher, true)
+                is CheckBox -> if (view.getTag() !== pageDraftWatcherTag) {
+                    view.setTag(pageDraftWatcherTag)
                     view.setOnCheckedChangeListener { _, _ -> persistCurrentPageDraft() }
                 }
-                is RadioGroup -> if (view.getTag(R.id.page_draft_watcher) != true) {
-                    view.setTag(R.id.page_draft_watcher, true)
+                is RadioGroup -> if (view.getTag() !== pageDraftWatcherTag) {
+                    view.setTag(pageDraftWatcherTag)
                     view.setOnCheckedChangeListener { _, _ -> persistCurrentPageDraft() }
                 }
             }
