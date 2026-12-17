@@ -922,23 +922,23 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         card(tr("Urus cara MYMEDIVIA berfungsi. Tetapan dibahagikan mengikut keperluan supaya lebih mudah dicari.", "Manage how MYMEDIVIA works. Settings are grouped to make them easier to find."))
 
         label(tr("1. KESELAMATAN & PROFIL", "1. SECURITY & PROFILES"))
-        menuButton("🛡️", "Kunci Aplikasi", "Pengesahan menggunakan keselamatan telefon", "Device security") { configureBiometricLock() }
+        menuButton("🛡️", "Kunci Aplikasi", "Pengesahan menggunakan keselamatan telefon") { configureBiometricLock() }
         card(if (isDeviceUnlockEnabled()) tr("Kunci peranti aktif. Pengesahan diperlukan apabila aplikasi dibuka semula.", "Device lock is active. Authentication is required when the app is reopened.") else tr("Kunci peranti belum diaktifkan. Anda boleh menggunakan cap jari, wajah atau kunci skrin telefon jika disokong.", "Device lock is off. Use fingerprint, face or phone screen lock if supported."))
-        menuButton("👥", "Urus Profil Pesakit", "Tambah, pilih atau kemas kini profil keluarga", "Manage patient profiles") { showPatients() }
+        menuButton("👥", "Urus Profil Pesakit", "Tambah, pilih atau kemas kini profil keluarga") { showPatients() }
 
         label(tr("2. PAPARAN & BAHASA", "2. DISPLAY & LANGUAGE"))
         card(tr("Pilih bahasa paparan aplikasi.", "Choose the app display language."))
-        menuButton("🇲🇾", "Bahasa Melayu", "Bahasa utama aplikasi", "Malay language") {
+        menuButton("🇲🇾", "Bahasa Melayu", "Bahasa utama aplikasi") {
             securityPrefs.edit().putString("app_language", "ms").apply()
             ReminderScheduler.scheduleDailyHealthTips(this)
             showSettings()
         }
-        menuButton("🇬🇧", "English (UK)", "Paparan dalam Bahasa Inggeris", "English display") {
+        menuButton("🇬🇧", "English (UK)", "Paparan dalam Bahasa Inggeris") {
             securityPrefs.edit().putString("app_language", "en").apply()
             ReminderScheduler.scheduleDailyHealthTips(this)
             showSettings()
         }
-        menuButton("🗣️", "Loghat Perak – Mod Ceria", "Pilihan gaya bahasa santai", "Perak dialect") {
+        menuButton("🗣️", "Loghat Perak – Mod Ceria", "Pilihan gaya bahasa santai") {
             securityPrefs.edit().putString("app_language", "ms_perak").apply()
             ReminderScheduler.scheduleDailyHealthTips(this)
             showSettings()
@@ -951,7 +951,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             Triple("midnight", tr("Biru Malam", "Midnight Blue"), Color.rgb(75, 125, 190))
         )
         themes.forEach { (key, title, swatch) ->
-            menuButton(if (themeId == key) "✓" else "🎨", title, if (themeId == key) tr("Tema sedang digunakan", "Currently selected theme") else tr("Tekan untuk gunakan tema ini", "Tap to apply this theme")) {
+            menuButton(if (themeId == key) "✓" else "🎨", title, if (themeId == key) tr("Tema sedang digunakan") else tr("Tekan untuk gunakan tema ini", "Tap to apply this theme")) {
                 securityPrefs.edit().putString("app_theme", key).apply()
                 window.statusBarColor = darkGreen
                 window.navigationBarColor = darkGreen
@@ -961,21 +961,21 @@ class MainActivity : FragmentActivity(), SensorEventListener {
 
         label(tr("3. PERINGATAN", "3. REMINDERS"))
         val healthTipsEnabled = securityPrefs.getBoolean("health_tips_enabled", true)
-        menuButton("💡", if (healthTipsEnabled) "Tips Kesihatan: Aktif" else "Tips Kesihatan: Tidak Aktif", "Peringatan harian pada 7:00, 12:30, 18:00 dan 21:00", "Daily health tips") {
+        menuButton("💡", if (healthTipsEnabled) "Tips Kesihatan: Aktif" else "Tips Kesihatan: Tidak Aktif", "Peringatan harian pada 7:00, 12:30, 18:00 dan 21:00") {
             val enabled = !securityPrefs.getBoolean("health_tips_enabled", true)
             securityPrefs.edit().putBoolean("health_tips_enabled", enabled).apply()
             if (enabled) ReminderScheduler.scheduleDailyHealthTips(this) else ReminderScheduler.cancelDailyHealthTips(this)
             showSettings()
         }
         val voiceEnabled = securityPrefs.getBoolean("voice_reminders_enabled", false)
-        menuButton("🔊", if (voiceEnabled) "Suara Peringatan: Aktif" else "Suara Peringatan: Tidak Aktif", "Bacaan suara untuk peringatan ubat", "Voice reminders") {
+        menuButton("🔊", if (voiceEnabled) "Suara Peringatan: Aktif" else "Suara Peringatan: Tidak Aktif", "Bacaan suara untuk peringatan ubat") {
             securityPrefs.edit().putBoolean("voice_reminders_enabled", !voiceEnabled).apply()
             showSettings()
         }
         button(tr("Dengar Contoh Suara", "Play Voice Sample")) { playVoicePreview() }
 
         label(tr("4. MAKLUMAT APLIKASI", "4. APP INFORMATION"))
-        menuButton("ℹ️", "Tentang MYMEDIVIA", "Versi, privasi dan maklumat aplikasi", "About MYMEDIVIA") { showAboutApp() }
+        menuButton("ℹ️", "Tentang MYMEDIVIA", "Versi, privasi dan maklumat aplikasi") { showAboutApp() }
         button(tr("Kembali ke Utama", "Back to Home")) { showHome() }
     }
 
