@@ -244,7 +244,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         val biometricAvailable = BiometricManager.from(this).canAuthenticate(biometricAuthenticators()) == BiometricManager.BIOMETRIC_SUCCESS
         if (biometricAvailable && securityPrefs.getBoolean("master_biometric_enabled", false)) {
             button("Log Masuk dengan Fingerprint / Face ID") {
-                showDeviceUnlockPrompt {
+                showDeviceUnlockPrompt(finishOnCancel = false) {
                     accountAuthenticated = true
                     continueAfterMasterLogin()
                 }
@@ -331,14 +331,14 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         return securityPrefs.getBoolean("biometric_lock_enabled", available)
     }
 
-    private fun showDeviceUnlockPrompt(onSuccess: (() -> Unit)? = null) {
+    private fun showDeviceUnlockPrompt(finishOnCancel: Boolean = isDeviceUnlockEnabled(), onSuccess: (() -> Unit)? = null) {
         val manager = BiometricManager.from(this)
         val authenticators = biometricAuthenticators()
         if (manager.canAuthenticate(authenticators) != BiometricManager.BIOMETRIC_SUCCESS) {
             unlockPromptShowing = false
             appUnlocked = false
             Toast.makeText(this, "Pengesahan peranti tidak tersedia. MYMEDIVIA tidak dapat dibuka dengan selamat. Semak tetapan kunci skrin telefon.", Toast.LENGTH_LONG).show()
-            if (isDeviceUnlockEnabled()) finish()
+            if (finishOnCancel) finish()
             return
         }
         unlockPromptShowing = true
@@ -351,7 +351,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             }
             override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                 unlockPromptShowing = false
-                if (isDeviceUnlockEnabled()) {
+                if (finishOnCancel) {
                     appUnlocked = false
                     Toast.makeText(this@MainActivity, "MYMEDIVIA dikunci. Buka semula aplikasi dan sahkan identiti.", Toast.LENGTH_LONG).show()
                     finish()
