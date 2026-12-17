@@ -75,6 +75,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     private var currentPageKey: String = ""
     private var currentRootView: View? = null
     private val pageHistory = ArrayDeque<Triple<View, String, String>>()
+    private val pageDraftWatcherTag = Any()
     private val CREATE_BACKUP = 8101
     private val RESTORE_BACKUP = 8102
     private val CREATE_REPORT_PDF = 8103
@@ -718,18 +719,18 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     private fun draftPrefs() = getSharedPreferences("mymedivia_page_drafts", MODE_PRIVATE)
 
     private fun viewPath(root: View, target: View): String? {
-        if (root === target) return "r"
+        if (root === target) return ""
         if (root !is android.view.ViewGroup) return null
         for (i in 0 until root.childCount) {
             val child = root.getChildAt(i)
             val nested = viewPath(child, target)
-            if (nested != null) return "$i/$nested"
+            if (nested != null) return if (nested.isEmpty()) i.toString() else "$i/$nested"
         }
         return null
     }
 
     private fun findViewAtPath(root: View, path: String): View? {
-        if (path == "r") return root
+        if (path.isEmpty()) return root
         var current: View = root
         for (part in path.split("/")) {
             val group = current as? android.view.ViewGroup ?: return null
@@ -805,8 +806,8 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     private fun attachPageDraftAutosave(root: View, key: String) {
         fun walk(view: View) {
             when (view) {
-                is EditText -> if (!isSensitiveInput(view) && view.getTag(R.id.page_draft_watcher) != true) {
-                    view.setTag(R.id.page_draft_watcher, true)
+                is EditText -> if (!isSensitiveInput(view) && view.getTag() !== pageDraftWatcherTag) {
+                    view.setTag(pageDraftWatcherTag)
                     view.addTextChangedListener { persistCurrentPageDraft() }
                 }
                 is Spinner -> if (view.getTag(R.id.page_draft_watcher) != true) {
