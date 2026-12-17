@@ -343,6 +343,35 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             .show()
     }
 
+    private fun createNewRecoveryCode() {
+        AlertDialog.Builder(this)
+            .setTitle("Jana kod pemulihan baharu?")
+            .setMessage("Kod pemulihan lama akan dibatalkan. Pastikan anda bersedia menyimpan kod baharu dengan selamat.")
+            .setNegativeButton("Batal", null)
+            .setPositiveButton("Teruskan") { _, _ ->
+                val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+                val code = Base64.encodeToString(
+                    ByteArray(16).also { SecureRandom().nextBytes(it) },
+                    Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP
+                )
+                val chars = code.toCharArray()
+                lifecycleScope.launch {
+                    val hash = try {
+                        withContext(Dispatchers.Default) { hashMasterPassword(chars, salt) }
+                    } catch (_: Exception) {
+                        Toast.makeText(this@MainActivity, "Kod baharu gagal dijana. Kod lama masih sah.", Toast.LENGTH_LONG).show()
+                        return@launch
+                    } finally { chars.fill('\\u0000') }
+                    securityPrefs.edit()
+                        .putString("master_recovery_salt", Base64.encodeToString(salt, Base64.NO_WRAP))
+                        .putString("master_recovery_hash", hash)
+                        .apply()
+                    showRecoveryCodeOnce(code)
+                }
+            }
+            .show()
+    }
+
     private fun showMasterRecoveryOptions() {
         base("Pemulihan Akaun MYMEDI")
         card("Pilih pengesahan yang telah disediakan pada peranti ini. Pemulihan hanya menukar kata laluan akaun utama; profil dan rekod kesihatan tidak dipadam atau diubah.")
@@ -1195,6 +1224,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
 
         label(tr("1. KESELAMATAN & PROFIL", "1. SECURITY & PROFILES"))
         enableMasterBiometricLogin()
+        menuButton("🔑", "Kod Pemulihan Akaun", "Jana atau gantikan kod kecemasan jika anda masih log masuk") { createNewRecoveryCode() }
         menuButton("🛡️", "Kunci Aplikasi", "Pengesahan menggunakan keselamatan telefon") { configureBiometricLock() }
         card(if (isDeviceUnlockEnabled()) tr("Kunci peranti aktif. Pengesahan diperlukan apabila aplikasi dibuka semula.", "Device lock is active. Authentication is required when the app is reopened.") else tr("Kunci peranti belum diaktifkan. Anda boleh menggunakan cap jari, wajah atau kunci skrin telefon jika disokong.", "Device lock is off. Use fingerprint, face or phone screen lock if supported."))
         menuButton("👥", "Urus Profil Pesakit", "Tambah, pilih atau kemas kini profil keluarga") { showPatients() }
