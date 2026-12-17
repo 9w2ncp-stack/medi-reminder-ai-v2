@@ -209,13 +209,23 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             if (pass.length < 8) { password.error = "Kata laluan sekurang-kurangnya 8 aksara"; return@button }
             if (pass != confirm.text.toString()) { confirm.error = "Kata laluan tidak sepadan"; return@button }
             val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
-            val hash = hashMasterPassword(pass.toCharArray(), salt)
-            securityPrefs.edit().putString("master_user_id", id)
-                .putString("master_password_salt", Base64.encodeToString(salt, Base64.NO_WRAP))
-                .putString("master_password_hash", hash).apply()
-            accountAuthenticated = true
-            appUnlocked = true
-            continueAfterMasterLogin()
+            val passChars = pass.toCharArray()
+            lifecycleScope.launch {
+                val hash = try {
+                    withContext(Dispatchers.Default) { hashMasterPassword(passChars, salt) }
+                } catch (_: Exception) {
+                    Toast.makeText(this@MainActivity, "Pendaftaran akaun gagal. Sila cuba semula.", Toast.LENGTH_LONG).show()
+                    return@launch
+                } finally {
+                    passChars.fill('\u0000')
+                }
+                securityPrefs.edit().putString("master_user_id", id)
+                    .putString("master_password_salt", Base64.encodeToString(salt, Base64.NO_WRAP))
+                    .putString("master_password_hash", hash).apply()
+                accountAuthenticated = true
+                appUnlocked = true
+                continueAfterMasterLogin()
+            }
         }
     }
 
@@ -230,15 +240,38 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             val savedId = securityPrefs.getString("master_user_id", "") ?: ""
             val saltText = securityPrefs.getString("master_password_salt", "") ?: ""
             val expected = securityPrefs.getString("master_password_hash", "") ?: ""
-            val salt = runCatching { Base64.decode(saltText, Base64.DEFAULT) }.getOrDefault(ByteArray(0))
-            val entered = hashMasterPassword(password.text.toString().toCharArray(), salt)
-            if (username.text.toString().trim() != savedId ||
-                !MessageDigest.isEqual(entered.toByteArray(), expected.toByteArray())) {
+            val enteredId = username.text.toString().trim()
+            val passChars = password.text.toString().toCharArray()
+            if (enteredId != savedId || savedId.isBlank() || expected.isBlank() || saltText.isBlank() || passChars.isEmpty()) {
+                passChars.fill('\u0000')
                 Toast.makeText(this, "ID atau kata laluan tidak sah.", Toast.LENGTH_LONG).show()
-            } else {
-                accountAuthenticated = true
-                appUnlocked = true
-                continueAfterMasterLogin()
+                return@button
+            }
+            val salt = runCatching { Base64.decode(saltText, Base64.DEFAULT) }.getOrDefault(ByteArray(0))
+            if (salt.size != 16) {
+                passChars.fill('\u0000')
+                Toast.makeText(this, "Maklumat akaun tidak sah. Hubungi sokongan aplikasi.", Toast.LENGTH_LONG).show()
+                return@button
+            }
+            lifecycleScope.launch {
+                val valid = try {
+                    val enteredHash = withContext(Dispatchers.Default) { hashMasterPassword(passChars, salt) }
+                    MessageDigest.isEqual(
+                        runCatching { Base64.decode(enteredHash, Base64.DEFAULT) }.getOrDefault(ByteArray(0)),
+                        runCatching { Base64.decode(expected, Base64.DEFAULT) }.getOrDefault(ByteArray(0))
+                    )
+                } catch (_: Exception) {
+                    false
+                } finally {
+                    passChars.fill('\u0000')
+                }
+                if (!valid) {
+                    Toast.makeText(this@MainActivity, "ID atau kata laluan tidak sah.", Toast.LENGTH_LONG).show()
+                } else {
+                    accountAuthenticated = true
+                    appUnlocked = true
+                    continueAfterMasterLogin()
+                }
             }
         }
         val biometricAvailable = BiometricManager.from(this).canAuthenticate(biometricAuthenticators()) == BiometricManager.BIOMETRIC_SUCCESS
