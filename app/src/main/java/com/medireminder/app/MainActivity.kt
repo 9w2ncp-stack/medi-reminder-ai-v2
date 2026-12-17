@@ -1439,7 +1439,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
 
         var expandedSection: LinearLayout? = null
 
-        fun actionItem(parent: LinearLayout, icon: String, title: String, subtitle: String, action: () -> Unit) {
+        fun actionItem(parent: LinearLayout, icon: String, title: String, subtitle: String, selected: Boolean = false, action: () -> Unit) {
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -1488,7 +1488,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             })
             item.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
             item.addView(TextView(this).apply {
-                text = "›"; textSize = 25f; setTextColor(green)
+                text = if (selected) "✓" else "›"; textSize = if (selected) 20f else 25f; setTextColor(if (selected) Color.rgb(20, 145, 92) else green)
             })
             parent.addView(item, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = dp(8)
@@ -1564,34 +1564,39 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             actionItem(panel, "🔑", "Kod pemulihan akaun", "Jana atau gantikan kod pemulihan") { createNewRecoveryCode() }
             actionItem(panel, "📱", "Kunci aplikasi", "Gunakan cap jari, wajah atau kunci skrin telefon") { base("Kunci Aplikasi"); configureBiometricLock(); button("Kembali ke Tetapan") { showSettings() } }
             actionItem(panel, "👥", "Urus profil pesakit", "Tambah, pilih atau kemas kini profil keluarga") { showPatients() }
-            val status = if (isDeviceUnlockEnabled()) "Kunci peranti aktif." else "Kunci peranti belum diaktifkan."
+            val status = if (isDeviceUnlockEnabled()) "Kunci biometrik aktif." else "Kunci biometrik tidak aktif. Anda boleh membuka aplikasi tanpa pengesahan biometrik."
             panel.addView(TextView(this).apply {
                 text = ui(status); textSize = 12f; setTextColor(muted)
                 setPadding(dp(5), dp(3), dp(5), dp(9))
             })
         }
 
-        section("Paparan & Bahasa", "Bahasa aplikasi dan tema warna", "🎨") { panel ->
-            actionItem(panel, "🇲🇾", "Bahasa Melayu", "Gunakan Bahasa Melayu Malaysia") {
+        section("Bahasa", "Pilih bahasa untuk keseluruhan aplikasi", "🌐") { panel ->
+            val language = currentLanguage()
+            actionItem(panel, "🇲🇾", "Bahasa Melayu", "Gunakan Bahasa Melayu Malaysia", selected = language == "ms") {
                 securityPrefs.edit().putString("app_language", "ms").apply()
                 ReminderScheduler.scheduleDailyHealthTips(this); showSettings()
             }
-            actionItem(panel, "🇬🇧", "English (UK)", "Display the app in English") {
+            actionItem(panel, "🇬🇧", "English (UK)", "Display the app in English", selected = language == "en") {
                 securityPrefs.edit().putString("app_language", "en").apply()
                 ReminderScheduler.scheduleDailyHealthTips(this); showSettings()
             }
-            actionItem(panel, "🗣️", "Loghat Perak", "Pilihan gaya bahasa santai") {
+            actionItem(panel, "🗣️", "Loghat Perak", "Pilihan gaya bahasa santai", selected = language == "ms_perak") {
                 securityPrefs.edit().putString("app_language", "ms_perak").apply()
                 ReminderScheduler.scheduleDailyHealthTips(this); showSettings()
             }
+        }
+
+        section("Paparan & Tema", "Pilih tema warna aplikasi", "🎨") { panel ->
             listOf(
                 Triple("ocean", "Biru Laut", "🌊"),
                 Triple("lavender", "Lavender", "🪻"),
                 Triple("midnight", "Biru Malam", "🌌"),
                 Triple("emerald", "Hijau Zamrud", "🌿")
             ).forEach { (key, name, symbol) ->
-                actionItem(panel, if (themeId == key) "✓" else symbol, name,
-                    if (themeId == key) "Tema sedang digunakan" else "Tekan untuk gunakan tema ini") {
+                actionItem(panel, symbol, name,
+                    if (themeId == key) "Tema sedang digunakan" else "Tekan untuk gunakan tema ini",
+                    selected = themeId == key) {
                     securityPrefs.edit().putString("app_theme", key).apply()
                     window.statusBarColor = darkGreen
                     window.navigationBarColor = darkGreen
@@ -1603,7 +1608,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         section("Peringatan", "Peringatan kesihatan dan suara", "🔔") { panel ->
             val tipsOn = securityPrefs.getBoolean("health_tips_enabled", true)
             actionItem(panel, "💡", if (tipsOn) "Tips kesihatan: Aktif" else "Tips kesihatan: Tidak aktif",
-                "Peringatan harian pada 7:00, 12:30, 18:00 dan 21:00") {
+                "Peringatan harian pada 7:00, 12:30, 18:00 dan 21:00", selected = tipsOn) {
                 val enabled = !securityPrefs.getBoolean("health_tips_enabled", true)
                 securityPrefs.edit().putBoolean("health_tips_enabled", enabled).apply()
                 if (enabled) ReminderScheduler.scheduleDailyHealthTips(this) else ReminderScheduler.cancelDailyHealthTips(this)
@@ -1611,7 +1616,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             }
             val voiceOn = securityPrefs.getBoolean("voice_reminders_enabled", false)
             actionItem(panel, "🔊", if (voiceOn) "Suara peringatan: Aktif" else "Suara peringatan: Tidak aktif",
-                "Bacaan suara untuk peringatan ubat") {
+                "Bacaan suara untuk peringatan ubat", selected = voiceOn) {
                 securityPrefs.edit().putBoolean("voice_reminders_enabled", !voiceOn).apply()
                 showSettings()
             }
