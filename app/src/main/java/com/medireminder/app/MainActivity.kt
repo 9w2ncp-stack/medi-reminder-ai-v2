@@ -148,6 +148,10 @@ class MainActivity : FragmentActivity(), SensorEventListener {
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
+                if (!accountAuthenticated) {
+                    finish()
+                    return
+                }
                 if (!goBack()) {
                     if (currentPageKey != "MYMEDIVIA") showHome() else finish()
                 }
