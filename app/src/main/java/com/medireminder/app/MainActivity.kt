@@ -659,39 +659,66 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             setPadding(0, dp(5), 0, 0)
         })
 
-        val activeProfileLabel = TextView(this).apply {
-            text = "👤  Profil aktif: Memuatkan..."
-            textSize = 14f
-            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-            setTextColor(Color.WHITE)
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = GradientDrawable().apply {
-                setColor(Color.argb(55, 255, 255, 255))
-                cornerRadius = dp(12).toFloat()
-                setStroke(dp(1), Color.argb(100, 255, 255, 255))
-            }
-            isClickable = false
-            isFocusable = false
-        }
-        // Never expose a patient profile on the login/setup screens.
-        // Show the active profile badge only inside an authenticated session.
+        // Compact active-profile strip: only visible after successful master-account login.
         if (accountAuthenticated) {
-            header.addView(activeProfileLabel, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply {
-                topMargin = dp(12)
+            val profileStrip = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(9), dp(5), dp(8), dp(5))
+                background = GradientDrawable().apply {
+                    setColor(Color.argb(38, 255, 255, 255))
+                    cornerRadius = dp(10).toFloat()
+                    setStroke(dp(1), Color.argb(75, 255, 255, 255))
+                }
+            }
+            val activeProfileLabel = TextView(this).apply {
+                text = ui("Profil aktif: Memuatkan...")
+                textSize = 11f
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                setTextColor(Color.WHITE)
+                setPadding(dp(3), dp(3), dp(4), dp(3))
+            }
+            profileStrip.addView(activeProfileLabel, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            val viewProfileButton = TextView(this).apply {
+                text = ui("Lihat profil")
+                textSize = 11f
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                setTextColor(Color.WHITE)
+                gravity = Gravity.CENTER
+                setPadding(dp(10), dp(7), dp(10), dp(7))
+                background = GradientDrawable().apply {
+                    setColor(Color.argb(65, 255, 255, 255))
+                    cornerRadius = dp(8).toFloat()
+                }
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    if (selectedPatientId > 0L) {
+                        lifecycleScope.launch {
+                            val patient = db.dao().allPatients().firstOrNull { it.id == selectedPatientId && !it.archived }
+                            if (patient != null) runOnUiThread { showPatientMenu(patient) } else runOnUiThread { showPatients() }
+                        }
+                    } else showPatients()
+                }
+            }
+            profileStrip.addView(viewProfileButton, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+            header.addView(profileStrip, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(9)
             })
 
             lifecycleScope.launch {
                 val activePatient = if (selectedPatientId > 0L) {
                     db.dao().allPatients().firstOrNull { it.id == selectedPatientId && !it.archived }
                 } else null
-
                 runOnUiThread {
                     if (activePatient != null && accountAuthenticated) {
-                        activeProfileLabel.text = "👤  PROFIL AKTIF: ${activePatient.name}"
+                        activeProfileLabel.text = "👤  ${ui("Profil aktif")}: ${activePatient.name}"
                     } else if (accountAuthenticated) {
                         selectedPatientId = 0L
                         securityPrefs.edit().remove("selected_patient_id").apply()
-                        activeProfileLabel.text = "👤  ${ui("PROFIL AKTIF: BELUM DIPILIH  ·  Pilih profil")}"
+                        activeProfileLabel.text = ui("Profil aktif: Belum dipilih")
                     }
                 }
             }
@@ -1331,6 +1358,9 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         "Peringatan ubat." to "Medication reminder.",
         "Peringatan temu janji." to "Appointment reminder.",
         "Batal" to "Cancel",
+        "Lihat profil" to "View Profile",
+        "Profil aktif" to "Active profile",
+        "Profil aktif: Belum dipilih" to "Active profile: None selected",
         "Keselamatan & Profil" to "Security & Profiles",
         "Akaun utama, kunci telefon dan ahli keluarga" to "Master account, device lock and family members",
         "Paparan & Bahasa" to "Display & Language",
