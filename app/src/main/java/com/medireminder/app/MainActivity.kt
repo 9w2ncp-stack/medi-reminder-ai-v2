@@ -2330,8 +2330,18 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         val accuracy = if (location.hasAccuracy()) "${location.accuracy.toInt()} m" else "Tidak diketahui"
         card("Tarikh & masa: $stamp\nKoordinat: %.6f, %.6f\nKetepatan GPS: $accuracy\nKelajuan: $speed".format(Locale.US, location.latitude, location.longitude))
         val map = android.webkit.WebView(this).apply {
-            layoutParams = LayoutParams(-1, dp(330)); settings.javaScriptEnabled = true; settings.domStorageEnabled = true
-            settings.loadWithOverviewMode = true; settings.useWideViewPort = true; setBackgroundColor(Color.WHITE)
+            layoutParams = LayoutParams(-1, dp(330))
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.loadWithOverviewMode = true
+            settings.useWideViewPort = true
+            // Identify this Android app to OSM tile servers; retain the WebView's
+            // normal browser tokens and add a stable application identifier.
+            val baseUserAgent = settings.userAgentString.orEmpty()
+            settings.userAgentString = "$baseUserAgent MYMEDIVIA/2.0 (Android app)"
+            // Keep the WebView's normal HTTP cache behaviour for repeat map views.
+            settings.cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
+            setBackgroundColor(Color.WHITE)
         }
         body.addView(map, LayoutParams(-1, dp(330)))
         val lat = location.latitude
@@ -2340,11 +2350,18 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         val html = """
             <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">
             <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-            <style>html,body,#map{height:100%;width:100%;margin:0;padding:0}</style>
+            <style>html,body,#map{height:100%;width:100%;margin:0;padding:0}#map-error{display:none;position:absolute;z-index:1000;top:8px;left:8px;right:8px;background:#fff3cd;color:#664d03;padding:8px;border-radius:8px;font:14px sans-serif}</style>
             <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script></head>
-            <body><div id="map"></div><script>
+            <body><div id="map"></div><div id="map-error">Peta tidak dapat dimuat. Semak sambungan internet dan cuba segarkan peta.</div><script>
             var map=L.map('map').setView([$lat,$lon],16);
-            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(map);
+            var tiles=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
+              maxZoom:19,
+              attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'
+            }).addTo(map);
+            tiles.on('tileerror',function(){
+              var note=document.getElementById('map-error');
+              if(note){note.style.display='block';}
+            });
             L.marker([$lat,$lon]).addTo(map).bindPopup('Lokasi semasa').openPopup();
             L.circle([$lat,$lon],{radius:$radius,color:'#168b91',fillOpacity:0.08}).addTo(map);
             </script></body></html>
