@@ -2365,7 +2365,11 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             if (entry.key.startsWith("steps_") && entry.value is Long) entry.key.removePrefix("steps_") to (entry.value as Long) else null
         }.sortedByDescending { it.first }
         if (entries.isEmpty()) card("Belum ada rekod langkah harian. Buka Aktiviti & Langkah dan benarkan sensor untuk mula merekod.")
-        entries.take(60).forEach { (date, count) -> card("📅  $date\n👟  $count langkah") }
+        entries.take(60).forEach { (date, count) ->
+            val distanceMeters = prefs.getLong("distance_m_$date", (count * 0.7).toLong())
+            val caloriesKcal = prefs.getLong("calories_kcal_$date", (count * 0.04).toLong())
+            card("📅  $date\\n👟  $count langkah\\n📏  Anggaran jarak: %.2f km\\n🔥  Anggaran tenaga: %d kcal".format(Locale.getDefault(), distanceMeters / 1000.0, caloriesKcal))
+        }
         button("Kembali") { goBack() }
     }
 
