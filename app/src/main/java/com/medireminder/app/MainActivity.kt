@@ -951,7 +951,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             Triple("midnight", tr("Biru Malam", "Midnight Blue"), Color.rgb(75, 125, 190))
         )
         themes.forEach { (key, title, swatch) ->
-            menuButton(if (themeId == key) "✓" else "🎨", title, if (themeId == key) tr("Tema sedang digunakan") else tr("Tekan untuk gunakan tema ini", "Tap to apply this theme")) {
+            menuButton(if (themeId == key) "✓" else "🎨", title, if (themeId == key) tr("Tema sedang digunakan", "Current theme") else tr("Tekan untuk gunakan tema ini", "Tap to apply this theme")) {
                 securityPrefs.edit().putString("app_theme", key).apply()
                 window.statusBarColor = darkGreen
                 window.navigationBarColor = darkGreen
