@@ -672,7 +672,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 }
             }
             val activeProfileLabel = TextView(this).apply {
-                text = ui("Profil aktif: Memuatkan...")
+                text = tr("Profil aktif: Memuatkan...", "Active profile: Loading...")
                 textSize = 11f
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
@@ -682,7 +682,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             }
             profileStrip.addView(activeProfileLabel, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
             val viewProfileButton = TextView(this).apply {
-                text = ui("Lihat profil")
+                text = tr("Lihat profil", "View profile")
                 textSize = 11f
                 typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
                 setTextColor(Color.WHITE)
@@ -714,11 +714,11 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 } else null
                 runOnUiThread {
                     if (activePatient != null && accountAuthenticated) {
-                        activeProfileLabel.text = "👤  ${ui("Profil aktif")}: ${activePatient.name}"
+                        activeProfileLabel.text = "👤  ${tr("Profil aktif", "Active profile")}: ${activePatient.name}"
                     } else if (accountAuthenticated) {
                         selectedPatientId = 0L
                         securityPrefs.edit().remove("selected_patient_id").apply()
-                        activeProfileLabel.text = ui("Profil aktif: Belum dipilih")
+                        activeProfileLabel.text = tr("Profil aktif: Belum dipilih", "Active profile: None selected")
                     }
                 }
             }
