@@ -108,39 +108,39 @@ jobs:
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -no-snapshot-load -no-snapshot-save -wipe-data -memory 4096 -cores 2
           disable-animations: true
           script: |
-            bash -euo pipefail -c '
-              mkdir -p app/build/diagnostics
-              adb wait-for-device
-              echo "Waiting for Android framework and Package Manager..."
-              ready=false
-              for attempt in $(seq 1 90); do
-                booted="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")"
-                package_service="$(adb shell service check package 2>/dev/null || true)"
-                if [ "$booted" = "1" ] && echo "$package_service" | grep -qi "found"; then
-                  if adb shell cmd package list packages >/dev/null 2>&1; then
-                    ready=true
-                    break
-                  fi
+            set -eu
+            mkdir -p app/build/diagnostics
+            echo "Waiting for emulator and Android Package Manager..."
+            ready=false
+            attempt=0
+            while [ "$attempt" -lt 90 ]; do
+              attempt=$((attempt + 1))
+              adb wait-for-device >/dev/null 2>&1 || true
+              booted="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+              package_service="$(adb shell service check package 2>/dev/null || true)"
+              if [ "$booted" = "1" ] && echo "$package_service" | grep -qi "found"; then
+                if adb shell cmd package list packages >/dev/null 2>&1; then
+                  ready=true
+                  break
                 fi
-                sleep 5
-              done
-              if [ "$ready" != "true" ]; then
-                echo "Android emulator did not expose Package Manager after 450 seconds."
-                adb shell getprop sys.boot_completed || true
-                adb shell service list | grep -i package || true
-                adb logcat -d -t 5000 > app/build/diagnostics/emulator-logcat.txt || true
-                exit 1
               fi
-              adb logcat -c || true
-              adb shell settings put global package_verifier_enable 0 || true
-              adb shell settings put global verifier_verify_adb_installs 0 || true
-              adb shell settings put global package_verifier_user_consent -1 || true
-              set +e
-              gradle :app:connectedDebugAndroidTest
-              test_status=$?
-              adb logcat -d -t 5000 > app/build/diagnostics/emulator-logcat.txt || true
-              exit "$test_status"
-            '
+              sleep 5
+            done
+            if [ "$ready" != "true" ]; then
+              echo "Emulator did not become ready; collecting diagnostics."
+              adb devices -l > app/build/diagnostics/adb-devices.txt 2>&1 || true
+              adb logcat -d -t 5000 > app/build/diagnostics/emulator-logcat.txt 2>&1 || true
+              exit 1
+            fi
+            adb logcat -c || true
+            adb shell settings put global package_verifier_enable 0 || true
+            adb shell settings put global verifier_verify_adb_installs 0 || true
+            adb shell settings put global package_verifier_user_consent -1 || true
+            set +e
+            gradle :app:connectedDebugAndroidTest
+            test_status=$?
+            adb logcat -d -t 5000 > app/build/diagnostics/emulator-logcat.txt 2>&1 || true
+            exit "$test_status"
 
       - name: Upload Android test diagnostics
         if: always()
