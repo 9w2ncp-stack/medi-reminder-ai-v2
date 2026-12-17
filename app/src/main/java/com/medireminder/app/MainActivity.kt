@@ -1429,12 +1429,29 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             }, LinearLayout.LayoutParams(dp(44), dp(44)).apply { rightMargin = dp(11) })
             val copy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             copy.addView(TextView(this).apply {
-                text = ui(title); textSize = 15f
+                text = when (title) {
+                    "Login biometrik telefon" -> tr("Login biometrik telefon", "Phone Biometric Login")
+                    "Kod pemulihan akaun" -> tr("Kod pemulihan akaun", "Account Recovery Code")
+                    "Kunci aplikasi" -> tr("Kunci aplikasi", "App Lock")
+                    "Urus profil pesakit" -> tr("Urus profil pesakit", "Manage Patient Profiles")
+                    "Tentang MYMEDIVIA" -> tr("Tentang MYMEDIVIA", "About MYMEDIVIA")
+                    "Log keluar akaun utama" -> tr("Log keluar akaun utama", "Log Out of Master Account")
+                    else -> ui(title)
+                }; textSize = 15f
                 typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
                 setTextColor(darkGreen)
             })
             copy.addView(TextView(this).apply {
-                text = ui(subtitle); textSize = 12f; setTextColor(muted)
+                text = when (subtitle) {
+                    "Aktifkan atau matikan pengesahan peranti" -> tr("Aktifkan atau matikan pengesahan peranti", "Enable or disable device authentication")
+                    "Jana atau gantikan kod pemulihan" -> tr("Jana atau gantikan kod pemulihan", "Generate or replace the recovery code")
+                    "Gunakan cap jari, wajah atau kunci skrin telefon" -> tr("Gunakan cap jari, wajah atau kunci skrin telefon", "Use fingerprint, face or your phone screen lock")
+                    "Tambah, pilih atau kemas kini profil keluarga" -> tr("Tambah, pilih atau kemas kini profil keluarga", "Add, select or update family profiles")
+                    "Bahasa aplikasi dan tema warna" -> tr("Bahasa aplikasi dan tema warna", "App language and colour theme")
+                    "Peringatan kesihatan dan suara" -> tr("Peringatan kesihatan dan suara", "Health and voice reminders")
+                    "Versi, privasi dan sesi akaun" -> tr("Versi, privasi dan sesi akaun", "Version, privacy and account session")
+                    else -> ui(subtitle)
+                }; textSize = 12f; setTextColor(muted)
                 setPadding(0, dp(3), 0, 0)
             })
             item.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
@@ -1464,12 +1481,24 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             }, LinearLayout.LayoutParams(dp(40), dp(42)))
             val titles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             titles.addView(TextView(this).apply {
-                text = ui(title); textSize = 16f
+                text = when (title) {
+                    "Keselamatan & Profil" -> tr("Keselamatan & Profil", "Security & Profiles")
+                    "Paparan & Bahasa" -> tr("Paparan & Bahasa", "Display & Language")
+                    "Peringatan" -> tr("Peringatan", "Reminders")
+                    "Maklumat Aplikasi & Akaun" -> tr("Maklumat Aplikasi & Akaun", "App Information & Account")
+                    else -> ui(title)
+                }; textSize = 16f
                 typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
                 setTextColor(darkGreen)
             })
             titles.addView(TextView(this).apply {
-                text = ui(subtitle); textSize = 12f; setTextColor(muted)
+                text = when (subtitle) {
+                    "Akaun utama, kunci telefon dan ahli keluarga" -> tr("Akaun utama, kunci telefon dan ahli keluarga", "Master account, device lock and family members")
+                    "Bahasa aplikasi dan tema warna" -> tr("Bahasa aplikasi dan tema warna", "App language and colour theme")
+                    "Peringatan kesihatan dan suara" -> tr("Peringatan kesihatan dan suara", "Health and voice reminders")
+                    "Versi, privasi dan sesi akaun" -> tr("Versi, privasi dan sesi akaun", "Version, privacy and account session")
+                    else -> ui(subtitle)
+                }; textSize = 12f; setTextColor(muted)
             })
             header.addView(titles, LinearLayout.LayoutParams(0, -2, 1f))
             val arrow = TextView(this).apply {
