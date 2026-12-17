@@ -168,7 +168,21 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 activeAccountUid = recoveredUid
                 activeAccountName = allProfiles.firstOrNull { it.ownerUid == recoveredUid }?.name ?: "Profil keluarga"
                 val active = ensureOfflineProfile(recoveredUid, activeAccountName)
-                if (active == null) showFirstRunRegistration() else showHome()
+                if (active == null) {
+                    showFirstRunRegistration()
+                } else {
+                    val profiles = db.dao().patients(recoveredUid).first().filter { !it.archived }
+                    if (profiles.size > 1) {
+                        // Require an explicit patient choice after the device owner is authenticated.
+                        selectedPatientId = 0L
+                        prefs.edit().remove("selected_patient_id").apply()
+                        showPatients()
+                    } else {
+                        selectedPatientId = profiles.firstOrNull()?.id ?: active.id
+                        prefs.edit().putLong("selected_patient_id", selectedPatientId).apply()
+                        showHome()
+                    }
+                }
             } else if (allProfiles.isEmpty()) {
                 showFirstRunRegistration()
             } else {
@@ -181,7 +195,9 @@ class MainActivity : FragmentActivity(), SensorEventListener {
 
     override fun onResume() {
         super.onResume()
-        if (::db.isInitialized && securityPrefs.getBoolean("biometric_lock_enabled", false) &&
+        val deviceUnlockAvailable = BiometricManager.from(this)
+            .canAuthenticate(biometricAuthenticators()) == BiometricManager.BIOMETRIC_SUCCESS
+        if (::db.isInitialized && securityPrefs.getBoolean("biometric_lock_enabled", deviceUnlockAvailable) &&
             !appUnlocked && !unlockPromptShowing) {
             showDeviceUnlockPrompt()
         }
@@ -212,7 +228,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             unlockPromptShowing = false
             appUnlocked = false
             Toast.makeText(this, "Pengesahan peranti tidak tersedia. MYMEDIVIA tidak dapat dibuka dengan selamat. Semak tetapan kunci skrin telefon.", Toast.LENGTH_LONG).show()
-            if (securityPrefs.getBoolean("biometric_lock_enabled", false)) finish()
+            if (securityPrefs.getBoolean("biometric_lock_enabled", BiometricManager.from(this).canAuthenticate(biometricAuthenticators()) == BiometricManager.BIOMETRIC_SUCCESS)) finish()
             return
         }
         unlockPromptShowing = true
@@ -225,7 +241,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             }
             override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                 unlockPromptShowing = false
-                if (securityPrefs.getBoolean("biometric_lock_enabled", false)) {
+                if (securityPrefs.getBoolean("biometric_lock_enabled", BiometricManager.from(this).canAuthenticate(biometricAuthenticators()) == BiometricManager.BIOMETRIC_SUCCESS)) {
                     appUnlocked = false
                     Toast.makeText(this@MainActivity, "MYMEDIVIA dikunci. Buka semula aplikasi dan sahkan identiti.", Toast.LENGTH_LONG).show()
                     finish()
@@ -244,7 +260,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     }
 
     private fun configureBiometricLock() {
-        val enabled = securityPrefs.getBoolean("biometric_lock_enabled", false)
+        val enabled = securityPrefs.getBoolean("biometric_lock_enabled", BiometricManager.from(this).canAuthenticate(biometricAuthenticators()) == BiometricManager.BIOMETRIC_SUCCESS)
         val manager = BiometricManager.from(this)
         val available = manager.canAuthenticate(biometricAuthenticators()) == BiometricManager.BIOMETRIC_SUCCESS
         if (!available) {
@@ -903,7 +919,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         label(tr("PENGURUSAN PROFIL", "PROFILE MANAGEMENT"))
         button(tr("Urus Profil Pesakit", "Manage Patient Profiles")) { showPatients() }
         label(tr("KESELAMATAN APLIKASI", "APP SECURITY"))
-        card(if (securityPrefs.getBoolean("biometric_lock_enabled", false)) "Kunci peranti aktif. Pengesahan diperlukan apabila aplikasi dibuka semula." else "Kunci peranti pilihan. Tiada akaun atau kata laluan MYMEDIVIA diperlukan.")
+        card(if (securityPrefs.getBoolean("biometric_lock_enabled", BiometricManager.from(this).canAuthenticate(biometricAuthenticators()) == BiometricManager.BIOMETRIC_SUCCESS)) "Kunci peranti aktif. Pengesahan diperlukan apabila aplikasi dibuka semula." else "Kunci peranti pilihan. Tiada akaun atau kata laluan MYMEDIVIA diperlukan.")
         configureBiometricLock()
         label(tr("BAHASA APLIKASI", "APP LANGUAGE"))
         card(tr("Pilih bahasa yang hendak digunakan dalam aplikasi.", "Choose the language to use in the app."))
