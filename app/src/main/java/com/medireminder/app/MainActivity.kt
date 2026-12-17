@@ -1061,7 +1061,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         val profile = patients.firstOrNull { it.id == savedId && !it.archived }
             ?: patients.firstOrNull { !it.archived }
             ?: run {
-                val id = db.dao().addPatient(Patient(name = name.ifBlank { "Profil Saya" }, ownerUid = uid))
+                val id = db.dao().addPatient(Patient(name = name.ifBlank { "Profil Saya" }, ownerUid = uid, familySpaceId = activeFamilySpaceId))
                 db.dao().patients(uid).first().firstOrNull { it.id == id && !it.archived }
             }
         if (profile != null) {
@@ -1714,7 +1714,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                     existing.id
                 } else {
                     db.dao().addPatient(Patient(name=fullName, phone=phone.text.toString().trim(),
-                        clinic=clinic.text.toString().trim(), notes=notes.text.toString().trim(), ownerUid=uid, bloodGroup=(bloodGroup.selectedItem as? String ?: "").takeUnless { it == "Tidak dinyatakan" } ?: ""))
+                        clinic=clinic.text.toString().trim(), notes=notes.text.toString().trim(), ownerUid=uid, bloodGroup=(bloodGroup.selectedItem as? String ?: "").takeUnless { it == "Tidak dinyatakan" } ?: "", familySpaceId=activeFamilySpaceId))
                 }
                 activeAccountUid = uid
                 activeAccountName = fullName
@@ -1862,12 +1862,59 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         })
         body.addView(welcome, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(16) })
         label("KATEGORI FUNGSI")
+        menuButton("👨‍👩‍👧‍👦", "Ruang Keluarga", "Urus dan tukar ruang data keluarga yang berasingan") { showFamilySpaces() }
         menuButton("💊", "Ubat & Rawatan", "Senarai ubat, waktu pengambilan, stok dan temu janji") { showMedicationHub() }
         menuButton("🩺", "Rekod & Pemantauan", "Bacaan kesihatan, trend dan laporan") { showHealthHub() }
         menuButton("🛡️", "Maklumat & Keselamatan Pesakit", "Kad kecemasan, alahan, sejarah dan vaksinasi") { showPatientSafetyHub() }
         menuButton("💡", "Bantuan Kesihatan & Data", "Panduan offline dan backup/pulihkan data") { showSupportHub() }
     }
 
+
+    private fun showFamilySpaces() {
+        base("Ruang Keluarga")
+        card("Setiap ruang menyimpan profil, ubat, rekod kesihatan, dokumen dan sesi jogging secara berasingan. Data sedia ada dikekalkan dalam ruang Keluarga Saya.")
+        lifecycleScope.launch {
+            val spaces = db.dao().allFamilySpaces()
+            runOnUiThread {
+                if (spaces.isEmpty()) card("Tiada ruang keluarga ditemui.")
+                spaces.forEach { space ->
+                    val count = runCatching { db.dao().allPatientsInFamilySpace(space.id).count { !it.archived } }.getOrDefault(0)
+                    button("👨‍👩‍👧‍👦  ${space.name} · $count profil" + if (space.id == activeFamilySpaceId) "  ✓ Aktif" else "") {
+                        activeFamilySpaceId = space.id
+                        securityPrefs.edit().putLong("active_family_space_id", space.id).apply()
+                        selectedPatientId = 0L
+                        securityPrefs.edit().remove("selected_patient_id").apply()
+                        showHome()
+                    }
+                }
+                button("+ Daftar Ruang Keluarga") {
+                    val name = EditText(this@MainActivity).apply { hint = "Nama ruang keluarga" }
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Daftar Ruang Keluarga")
+                        .setView(name)
+                        .setPositiveButton("Simpan") { _, _ ->
+                            val value = name.text.toString().trim()
+                            if (value.isBlank()) Toast.makeText(this@MainActivity, "Nama ruang diperlukan.", Toast.LENGTH_LONG).show()
+                            else lifecycleScope.launch {
+                                val now = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US).format(java.util.Date())
+                                val id = runCatching { db.dao().addFamilySpace(FamilySpace(name = value, createdAt = now, updatedAt = now)) }.getOrDefault(-1L)
+                                runOnUiThread {
+                                    if (id > 0) {
+                                        activeFamilySpaceId = id
+                                        securityPrefs.edit().putLong("active_family_space_id", id).remove("selected_patient_id").apply()
+                                        selectedPatientId = 0L
+                                        showPatients()
+                                    } else Toast.makeText(this@MainActivity, "Nama ruang sudah digunakan atau tidak dapat disimpan.", Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        }
+                        .setNegativeButton("Batal", null)
+                        .show()
+                }
+                button("Kembali ke Utama") { showHome() }
+            }
+        }
+    }
 
     private fun showMedicationHub() {
         base("Ubat & Rawatan")
