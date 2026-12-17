@@ -10,6 +10,9 @@ import android.content.pm.ServiceInfo
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.location.Geocoder
+import org.json.JSONObject
+import java.net.URL
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
@@ -35,6 +38,7 @@ class JoggingTrackingService : Service(), LocationListener {
     private var distanceMeters = 0.0
     private var maxSpeedKmh = 0.0
     private var startedAtMillis = 0L
+    private var placeAndWeatherCaptured = false
 
     override fun onCreate() {
         super.onCreate()
@@ -95,13 +99,47 @@ class JoggingTrackingService : Service(), LocationListener {
             val elapsed = ((System.currentTimeMillis() - startedAtMillis) / 1000L).coerceAtLeast(0L)
             val averageSpeed = if (elapsed > 0) distanceMeters / elapsed * 3.6 else 0.0
             val existing = database.dao().joggingSession(sessionId, familySpaceId) ?: return@launch
+            var placeName = existing.placeName
+            var temperatureC = existing.temperatureC
+            var weatherDescription = existing.weatherDescription
+            if (!placeAndWeatherCaptured) {
+                placeAndWeatherCaptured = true
+                placeName = runCatching {
+                    @Suppress("DEPRECATION")
+                    Geocoder(this@JoggingTrackingService, Locale.getDefault()).getFromLocation(location.latitude, location.longitude, 1)
+                        ?.firstOrNull()?.let { address ->
+                            listOfNotNull(address.subLocality, address.locality, address.subAdminArea, address.adminArea)
+                                .distinct().joinToString(", ")
+                        }.orEmpty()
+                }.getOrDefault("")
+                runCatching {
+                    val url = URL("https://api.open-meteo.com/v1/forecast?latitude=${location.latitude}&longitude=${location.longitude}&current=temperature_2m,weather_code&timezone=auto")
+                    val json = JSONObject(url.readText())
+                    val current = json.optJSONObject("current")
+                    temperatureC = if (current?.has("temperature_2m") == true) current.optDouble("temperature_2m") else null
+                    weatherDescription = when (current?.optInt("weather_code", -1)) {
+                        0 -> "Clear"
+                        1, 2 -> "Partly cloudy"
+                        3 -> "Overcast"
+                        45, 48 -> "Fog"
+                        51, 53, 55, 61, 63, 65 -> "Drizzle / rain"
+                        71, 73, 75 -> "Snow"
+                        80, 81, 82 -> "Rain showers"
+                        95, 96, 99 -> "Thunderstorm"
+                        else -> ""
+                    }
+                }
+            }
             database.dao().updateJoggingSession(existing.copy(
                 durationSeconds = elapsed,
                 distanceMeters = distanceMeters,
                 averageSpeedKmh = averageSpeed,
                 maxSpeedKmh = maxSpeedKmh,
                 endLatitude = location.latitude,
-                endLongitude = location.longitude
+                endLongitude = location.longitude,
+                placeName = placeName,
+                temperatureC = temperatureC,
+                weatherDescription = weatherDescription
             ))
         }
         val elapsed = ((System.currentTimeMillis() - startedAtMillis) / 1000L).coerceAtLeast(0L)
