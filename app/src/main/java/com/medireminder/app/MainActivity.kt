@@ -177,7 +177,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 ?: "device_" + UUID.randomUUID().toString()
             prefs.edit().putString("owner_uid_lock", recoveredUid)
                 .putString("local_device_owner_uid", recoveredUid)
-                .putBoolean("biometric_lock_enabled", true).apply()
+                .apply()
             if (allProfiles.any { it.ownerUid.isBlank() }) db.dao().claimUnownedPatients(recoveredUid)
             var spaces = db.dao().allFamilySpaces()
             if (spaces.isEmpty()) {
@@ -193,7 +193,10 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             activeAccountName = "Pemilik peranti"
             accountAuthenticated = true
             appUnlocked = false
-            runOnUiThread { showDeviceUnlockPrompt(finishOnCancel = true) { showFamilySpaces() } }
+            runOnUiThread {
+                if (securityPrefs.getBoolean("biometric_lock_enabled", false)) showDeviceUnlockPrompt(finishOnCancel = true) { showFamilySpaces() }
+                else { appUnlocked = true; showFamilySpaces() }
+            }
         }
     }
 
