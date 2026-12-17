@@ -98,16 +98,28 @@ jobs:
       - name: Preinstall Android Emulator with download retries
         run: |
           set -euo pipefail
-          yes | sdkmanager --licenses >/dev/null
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -z "$SDK_ROOT" ] || [ ! -d "$SDK_ROOT" ]; then
+            echo "Android SDK root is not available on this runner."
+            exit 1
+          fi
+          SDKMANAGER="$(find "$SDK_ROOT" -type f -name sdkmanager -perm -u+x -print -quit)"
+          if [ -z "$SDKMANAGER" ]; then
+            echo "sdkmanager was not found under $SDK_ROOT."
+            find "$SDK_ROOT" -maxdepth 4 -type f -name sdkmanager -print || true
+            exit 1
+          fi
+          echo "Using Android SDK manager at: $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null
           for attempt in 1 2 3; do
             echo "Android Emulator SDK install attempt ${attempt}/3"
-            if sdkmanager --install "emulator" --channel=0; then
-              test -x "${ANDROID_HOME}/emulator/emulator"
-              "${ANDROID_HOME}/emulator/emulator" -version
+            if "$SDKMANAGER" --install "emulator" --channel=0; then
+              test -x "$SDK_ROOT/emulator/emulator"
+              "$SDK_ROOT/emulator/emulator" -version
               exit 0
             fi
             echo "SDK download/install failed; clearing partial emulator package and SDK download cache."
-            rm -rf "${ANDROID_HOME}/emulator"
+            rm -rf "$SDK_ROOT/emulator"
             rm -rf "${HOME}/.android/cache/"*
             sleep 10
           done
