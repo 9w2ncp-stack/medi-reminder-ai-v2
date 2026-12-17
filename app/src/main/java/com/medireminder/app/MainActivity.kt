@@ -1210,71 +1210,169 @@ class MainActivity : FragmentActivity(), SensorEventListener {
 
     private fun showSettings() {
         base(tr("Tetapan", "Settings"))
-        card(tr("Urus cara MYMEDIVIA berfungsi. Tetapan dibahagikan mengikut keperluan supaya lebih mudah dicari.", "Manage how MYMEDIVIA works. Settings are grouped to make them easier to find."))
+        card(tr("Tetapan disusun mengikut kategori. Tekan satu kategori untuk melihat pilihan; kategori lain akan tertutup secara automatik.", "Settings are grouped by category. Tap one category to expand it; other categories close automatically."))
 
-        label(tr("1. KESELAMATAN & PROFIL", "1. SECURITY & PROFILES"))
-        enableMasterBiometricLogin()
-        menuButton("🔑", "Kod Pemulihan Akaun", "Jana atau gantikan kod kecemasan jika anda masih log masuk") { createNewRecoveryCode() }
-        menuButton("🛡️", "Kunci Aplikasi", "Pengesahan menggunakan keselamatan telefon") { configureBiometricLock() }
-        card(if (isDeviceUnlockEnabled()) tr("Kunci peranti aktif. Pengesahan diperlukan apabila aplikasi dibuka semula.", "Device lock is active. Authentication is required when the app is reopened.") else tr("Kunci peranti belum diaktifkan. Anda boleh menggunakan cap jari, wajah atau kunci skrin telefon jika disokong.", "Device lock is off. Use fingerprint, face or phone screen lock if supported."))
-        menuButton("👥", "Urus Profil Pesakit", "Tambah, pilih atau kemas kini profil keluarga") { showPatients() }
+        var expandedSection: LinearLayout? = null
 
-        label(tr("2. PAPARAN & BAHASA", "2. DISPLAY & LANGUAGE"))
-        card(tr("Pilih bahasa paparan aplikasi.", "Choose the app display language."))
-        menuButton("🇲🇾", "Bahasa Melayu", "Bahasa utama aplikasi") {
-            securityPrefs.edit().putString("app_language", "ms").apply()
-            ReminderScheduler.scheduleDailyHealthTips(this)
-            showSettings()
+        fun actionItem(parent: LinearLayout, icon: String, title: String, subtitle: String, action: () -> Unit) {
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                background = GradientDrawable().apply {
+                    setColor(Color.WHITE)
+                    cornerRadius = dp(14).toFloat()
+                    setStroke(dp(1), themeBorder)
+                }
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { action() }
+            }
+            item.addView(TextView(this).apply {
+                text = icon
+                textSize = 22f
+                gravity = Gravity.CENTER
+                background = rounded(themeSoft, dp(12).toFloat())
+            }, LinearLayout.LayoutParams(dp(44), dp(44)).apply { rightMargin = dp(11) })
+            val copy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            copy.addView(TextView(this).apply {
+                text = ui(title); textSize = 15f
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                setTextColor(darkGreen)
+            })
+            copy.addView(TextView(this).apply {
+                text = ui(subtitle); textSize = 12f; setTextColor(muted)
+                setPadding(0, dp(3), 0, 0)
+            })
+            item.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
+            item.addView(TextView(this).apply {
+                text = "›"; textSize = 25f; setTextColor(green)
+            })
+            parent.addView(item, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(8)
+            })
         }
-        menuButton("🇬🇧", "English (UK)", "Paparan dalam Bahasa Inggeris") {
-            securityPrefs.edit().putString("app_language", "en").apply()
-            ReminderScheduler.scheduleDailyHealthTips(this)
-            showSettings()
-        }
-        menuButton("🗣️", "Loghat Perak – Mod Ceria", "Pilihan gaya bahasa santai") {
-            securityPrefs.edit().putString("app_language", "ms_perak").apply()
-            ReminderScheduler.scheduleDailyHealthTips(this)
-            showSettings()
-        }
-        label(tr("TEMA WARNA", "COLOUR THEME"))
-        val themes = listOf(
-            Triple("ocean", tr("Biru Laut", "Ocean Blue"), Color.rgb(0, 159, 164)),
-            Triple("lavender", tr("Lavender", "Lavender"), Color.rgb(130, 98, 190)),
-            Triple("emerald", tr("Hijau Zamrud", "Emerald Green"), Color.rgb(28, 145, 105)),
-            Triple("midnight", tr("Biru Malam", "Midnight Blue"), Color.rgb(75, 125, 190))
-        )
-        themes.forEach { (key, title, swatch) ->
-            menuButton(if (themeId == key) "✓" else "🎨", title, if (themeId == key) tr("Tema sedang digunakan", "Current theme") else tr("Tekan untuk gunakan tema ini", "Tap to apply this theme")) {
-                securityPrefs.edit().putString("app_theme", key).apply()
-                window.statusBarColor = darkGreen
-                window.navigationBarColor = darkGreen
-                showSettings()
+
+        fun section(title: String, subtitle: String, icon: String, content: (LinearLayout) -> Unit) {
+            val header = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(14), dp(14), dp(14), dp(14))
+                background = GradientDrawable().apply {
+                    setColor(Color.WHITE)
+                    cornerRadius = dp(16).toFloat()
+                    setStroke(dp(1), themeBorder)
+                }
+                isClickable = true
+                isFocusable = true
+            }
+            header.addView(TextView(this).apply {
+                text = icon; textSize = 22f; gravity = Gravity.CENTER
+            }, LinearLayout.LayoutParams(dp(40), dp(42)))
+            val titles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            titles.addView(TextView(this).apply {
+                text = ui(title); textSize = 16f
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                setTextColor(darkGreen)
+            })
+            titles.addView(TextView(this).apply {
+                text = ui(subtitle); textSize = 12f; setTextColor(muted)
+            })
+            header.addView(titles, LinearLayout.LayoutParams(0, -2, 1f))
+            val arrow = TextView(this).apply {
+                text = "⌄"; textSize = 22f; setTextColor(green)
+            }
+            header.addView(arrow)
+            body.addView(header, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(7)
+            })
+            val panel = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(9), dp(9), dp(9), dp(3))
+                visibility = View.GONE
+                background = rounded(themeSoft, dp(16).toFloat())
+            }
+            content(panel)
+            body.addView(panel, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(12)
+            })
+            header.setOnClickListener {
+                val opening = panel.visibility != View.VISIBLE
+                expandedSection?.let { if (it !== panel) it.visibility = View.GONE }
+                expandedSection = if (opening) panel else null
+                panel.visibility = if (opening) View.VISIBLE else View.GONE
+                arrow.text = if (opening) "⌃" else "⌄"
             }
         }
 
-        label(tr("3. PERINGATAN", "3. REMINDERS"))
-        val healthTipsEnabled = securityPrefs.getBoolean("health_tips_enabled", true)
-        menuButton("💡", if (healthTipsEnabled) "Tips Kesihatan: Aktif" else "Tips Kesihatan: Tidak Aktif", "Peringatan harian pada 7:00, 12:30, 18:00 dan 21:00") {
-            val enabled = !securityPrefs.getBoolean("health_tips_enabled", true)
-            securityPrefs.edit().putBoolean("health_tips_enabled", enabled).apply()
-            if (enabled) ReminderScheduler.scheduleDailyHealthTips(this) else ReminderScheduler.cancelDailyHealthTips(this)
-            showSettings()
+        section("Keselamatan & Profil", "Akaun utama, kunci telefon dan ahli keluarga", "🛡️") { panel ->
+            actionItem(panel, "🔐", "Login biometrik telefon", "Aktifkan atau matikan pengesahan peranti") { enableMasterBiometricLogin() }
+            actionItem(panel, "🔑", "Kod pemulihan akaun", "Jana atau gantikan kod pemulihan") { createNewRecoveryCode() }
+            actionItem(panel, "📱", "Kunci aplikasi", "Gunakan cap jari, wajah atau kunci skrin telefon") { configureBiometricLock() }
+            actionItem(panel, "👥", "Urus profil pesakit", "Tambah, pilih atau kemas kini profil keluarga") { showPatients() }
+            val status = if (isDeviceUnlockEnabled()) "Kunci peranti aktif." else "Kunci peranti belum diaktifkan."
+            panel.addView(TextView(this).apply {
+                text = ui(status); textSize = 12f; setTextColor(muted)
+                setPadding(dp(5), dp(3), dp(5), dp(9))
+            })
         }
-        val voiceEnabled = securityPrefs.getBoolean("voice_reminders_enabled", false)
-        menuButton("🔊", if (voiceEnabled) "Suara Peringatan: Aktif" else "Suara Peringatan: Tidak Aktif", "Bacaan suara untuk peringatan ubat") {
-            securityPrefs.edit().putBoolean("voice_reminders_enabled", !voiceEnabled).apply()
-            showSettings()
-        }
-        button(tr("Dengar Contoh Suara", "Play Voice Sample")) { playVoicePreview() }
 
-        label(tr("4. MAKLUMAT APLIKASI", "4. APP INFORMATION"))
-        menuButton("ℹ️", "Tentang MYMEDIVIA", "Versi, privasi dan maklumat aplikasi") { showAboutApp() }
-        button(tr("Log Keluar Akaun Utama", "Log Out Master Account")) {
-            accountAuthenticated = false
-            appUnlocked = false
-            selectedPatientId = 0L
-            securityPrefs.edit().remove("selected_patient_id").apply()
-            showMasterLogin()
+        section("Paparan & Bahasa", "Bahasa aplikasi dan tema warna", "🎨") { panel ->
+            actionItem(panel, "🇲🇾", "Bahasa Melayu", "Gunakan Bahasa Melayu Malaysia") {
+                securityPrefs.edit().putString("app_language", "ms").apply()
+                ReminderScheduler.scheduleDailyHealthTips(this); showSettings()
+            }
+            actionItem(panel, "🇬🇧", "English (UK)", "Display the app in English") {
+                securityPrefs.edit().putString("app_language", "en").apply()
+                ReminderScheduler.scheduleDailyHealthTips(this); showSettings()
+            }
+            actionItem(panel, "🗣️", "Loghat Perak", "Pilihan gaya bahasa santai") {
+                securityPrefs.edit().putString("app_language", "ms_perak").apply()
+                ReminderScheduler.scheduleDailyHealthTips(this); showSettings()
+            }
+            listOf(
+                Triple("ocean", "Biru Laut", "🌊"),
+                Triple("lavender", "Lavender", "🪻"),
+                Triple("midnight", "Biru Malam", "🌌"),
+                Triple("emerald", "Hijau Zamrud", "🌿")
+            ).forEach { (key, name, symbol) ->
+                actionItem(panel, if (themeId == key) "✓" else symbol, name,
+                    if (themeId == key) "Tema sedang digunakan" else "Tekan untuk gunakan tema ini") {
+                    securityPrefs.edit().putString("app_theme", key).apply()
+                    window.statusBarColor = darkGreen
+                    window.navigationBarColor = darkGreen
+                    showSettings()
+                }
+            }
+        }
+
+        section("Peringatan", "Peringatan kesihatan dan suara", "🔔") { panel ->
+            val tipsOn = securityPrefs.getBoolean("health_tips_enabled", true)
+            actionItem(panel, "💡", if (tipsOn) "Tips kesihatan: Aktif" else "Tips kesihatan: Tidak aktif",
+                "Peringatan harian pada 7:00, 12:30, 18:00 dan 21:00") {
+                val enabled = !securityPrefs.getBoolean("health_tips_enabled", true)
+                securityPrefs.edit().putBoolean("health_tips_enabled", enabled).apply()
+                if (enabled) ReminderScheduler.scheduleDailyHealthTips(this) else ReminderScheduler.cancelDailyHealthTips(this)
+                showSettings()
+            }
+            val voiceOn = securityPrefs.getBoolean("voice_reminders_enabled", false)
+            actionItem(panel, "🔊", if (voiceOn) "Suara peringatan: Aktif" else "Suara peringatan: Tidak aktif",
+                "Bacaan suara untuk peringatan ubat") {
+                securityPrefs.edit().putBoolean("voice_reminders_enabled", !voiceOn).apply()
+                showSettings()
+            }
+            actionItem(panel, "▶️", "Dengar contoh suara", "Uji suara peringatan pada telefon") { playVoicePreview() }
+        }
+
+        section("Maklumat Aplikasi & Akaun", "Versi, privasi dan sesi akaun", "ℹ️") { panel ->
+            actionItem(panel, "📘", "Tentang MYMEDIVIA", "Versi, privasi dan maklumat aplikasi") { showAboutApp() }
+            actionItem(panel, "🚪", "Log keluar akaun utama", "Tamatkan sesi pada peranti ini") {
+                accountAuthenticated = false
+                appUnlocked = false
+                selectedPatientId = 0L
+                securityPrefs.edit().remove("selected_patient_id").apply()
+                showMasterLogin()
+            }
         }
         button(tr("Kembali ke Utama", "Back to Home")) { showHome() }
     }
