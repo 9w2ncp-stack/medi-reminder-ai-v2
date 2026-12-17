@@ -34,10 +34,10 @@ val MIGRATION_1_2: Migration = object : Migration(1, 2) {
 }
 
 @Database(
-    entities = [Patient::class, Medicine::class, Appointment::class, HealthRecord::class, AllergyRecord::class, MedicalHistoryRecord::class, VaccinationRecord::class, HealthDocument::class,
+    entities = [Patient::class, Medicine::class, Appointment::class, HealthRecord::class, AllergyRecord::class, MedicalHistoryRecord::class, VaccinationRecord::class, HealthDocument::class, FamilySpace::class, JoggingSession::class, JoggingTrackPoint::class,
         MedicationSchedule::class, MedicationIntakeLog::class, MedicineStockBatch::class,
         StockMovement::class, CaregiverPermission::class, AuditLog::class],
-    version = 8,
+    version = 9,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -98,5 +98,22 @@ val MIGRATION_7_8: Migration = object : Migration(7, 8) {
         db.execSQL("ALTER TABLE health_documents ADD COLUMN importantTime TEXT NOT NULL DEFAULT ''")
         db.execSQL("ALTER TABLE health_documents ADD COLUMN followUpDate TEXT NOT NULL DEFAULT ''")
         db.execSQL("ALTER TABLE health_documents ADD COLUMN notes TEXT NOT NULL DEFAULT ''")
+    }
+}
+
+
+val MIGRATION_8_9: Migration = object : Migration(8, 9) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS family_spaces (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL, createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL, isDefault INTEGER NOT NULL)")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_family_spaces_name ON family_spaces(name)")
+        db.execSQL("INSERT INTO family_spaces (id, name, createdAt, updatedAt, isDefault) VALUES (1, 'Keluarga Saya', datetime('now'), datetime('now'), 1)")
+        db.execSQL("ALTER TABLE patients ADD COLUMN familySpaceId INTEGER NOT NULL DEFAULT 1")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_patients_familySpaceId ON patients(familySpaceId)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS jogging_sessions (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, familySpaceId INTEGER NOT NULL, startedAt TEXT NOT NULL, endedAt TEXT NOT NULL, durationSeconds INTEGER NOT NULL, distanceMeters REAL NOT NULL, averageSpeedKmh REAL NOT NULL, maxSpeedKmh REAL NOT NULL, startLatitude REAL NOT NULL, startLongitude REAL NOT NULL, endLatitude REAL NOT NULL, endLongitude REAL NOT NULL, placeName TEXT NOT NULL, temperatureC REAL, weatherDescription TEXT NOT NULL, caloriesKcalEstimate REAL NOT NULL, status TEXT NOT NULL, notes TEXT NOT NULL)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_jogging_sessions_familySpaceId ON jogging_sessions(familySpaceId)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_jogging_sessions_startedAt ON jogging_sessions(startedAt)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS jogging_track_points (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, sessionId INTEGER NOT NULL, latitude REAL NOT NULL, longitude REAL NOT NULL, recordedAt TEXT NOT NULL, accuracyMeters REAL NOT NULL, speedMetersPerSecond REAL NOT NULL, altitudeMeters REAL, FOREIGN KEY(sessionId) REFERENCES jogging_sessions(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_jogging_track_points_sessionId ON jogging_track_points(sessionId)")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_jogging_track_points_sessionId_recordedAt ON jogging_track_points(sessionId, recordedAt)")
     }
 }
