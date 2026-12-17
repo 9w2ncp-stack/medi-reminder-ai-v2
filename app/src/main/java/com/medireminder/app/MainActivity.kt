@@ -1884,10 +1884,13 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         card("Setiap ruang menyimpan profil, ubat, rekod kesihatan, dokumen dan sesi jogging secara berasingan. Data sedia ada dikekalkan dalam ruang Keluarga Saya.")
         lifecycleScope.launch {
             val spaces = db.dao().allFamilySpaces()
+            val counts = spaces.associate { space ->
+                space.id to db.dao().allPatientsInFamilySpace(space.id).count { !it.archived }
+            }
             runOnUiThread {
                 if (spaces.isEmpty()) card("Tiada ruang keluarga ditemui.")
                 spaces.forEach { space ->
-                    val count = runCatching { db.dao().allPatientsInFamilySpace(space.id).count { !it.archived } }.getOrDefault(0)
+                    val count = counts[space.id] ?: 0
                     button("👨‍👩‍👧‍👦  ${space.name} · $count profil" + if (space.id == activeFamilySpaceId) "  ✓ Aktif" else "") {
                         activeFamilySpaceId = space.id
                         securityPrefs.edit().putLong("active_family_space_id", space.id).apply()
