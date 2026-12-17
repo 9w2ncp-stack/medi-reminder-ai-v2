@@ -326,19 +326,9 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             .setView(message)
             .setCancelable(false)
             .setPositiveButton("Saya sudah simpan") { _, _ ->
-                val available = BiometricManager.from(this).canAuthenticate(biometricAuthenticators()) == BiometricManager.BIOMETRIC_SUCCESS
-                if (available) {
-                    showDeviceUnlockPrompt(finishOnCancel = false) {
-                        securityPrefs.edit().putBoolean("master_biometric_enabled", true).apply()
-                        accountAuthenticated = true
-                        appUnlocked = true
-                        continueAfterMasterLogin()
-                    }
-                } else {
-                    accountAuthenticated = true
-                    appUnlocked = true
-                    continueAfterMasterLogin()
-                }
+                accountAuthenticated = true
+                appUnlocked = true
+                continueAfterMasterLogin()
             }
             .show()
     }
