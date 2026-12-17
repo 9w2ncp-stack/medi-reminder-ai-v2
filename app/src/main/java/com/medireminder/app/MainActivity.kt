@@ -582,6 +582,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
 
     private fun base(titleText: String) {
         val displayTitle = ui(titleText)
+        persistCurrentPageDraft()
         if (currentRootView != null && currentPageKey != titleText) pageHistory.addLast(Triple(currentRootView!!, currentPageTitle, currentPageKey))
         currentPageKey = titleText
         currentPageTitle = displayTitle
@@ -708,9 +709,134 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         root.addView(scroll, LayoutParams(-1, 0, 1f))
         setContentView(root)
         currentRootView = root
+        root.post {
+            restorePageDraft(root, titleText)
+            attachPageDraftAutosave(root, titleText)
+        }
+    }
+
+    private fun draftPrefs() = getSharedPreferences("mymedivia_page_drafts", MODE_PRIVATE)
+
+    private fun viewPath(root: View, target: View): String? {
+        if (root === target) return "r"
+        if (root !is android.view.ViewGroup) return null
+        for (i in 0 until root.childCount) {
+            val child = root.getChildAt(i)
+            val nested = viewPath(child, target)
+            if (nested != null) return "$i/$nested"
+        }
+        return null
+    }
+
+    private fun findViewAtPath(root: View, path: String): View? {
+        if (path == "r") return root
+        var current: View = root
+        for (part in path.split("/")) {
+            val group = current as? android.view.ViewGroup ?: return null
+            val index = part.toIntOrNull() ?: return null
+            if (index !in 0 until group.childCount) return null
+            current = group.getChildAt(index)
+        }
+        return current
+    }
+
+    private fun isSensitiveInput(edit: EditText): Boolean {
+        val variation = edit.inputType and android.text.InputType.TYPE_MASK_VARIATION
+        return variation == android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+            variation == android.text.InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
+            variation == android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+    }
+
+    private fun persistCurrentPageDraft() {
+        val root = currentRootView ?: return
+        val key = currentPageKey.takeIf { it.isNotBlank() } ?: return
+        val values = JSONObject()
+        fun walk(view: View) {
+            val path = viewPath(root, view) ?: return
+            when (view) {
+                is EditText -> if (!isSensitiveInput(view)) values.put(path, JSONObject().put("type", "text").put("value", view.text?.toString().orEmpty()))
+                is Spinner -> values.put(path, JSONObject().put("type", "spinner").put("value", view.selectedItemPosition))
+                is CheckBox -> values.put(path, JSONObject().put("type", "check").put("value", view.isChecked))
+                is RadioGroup -> values.put(path, JSONObject().put("type", "radio").put("value", view.checkedRadioButtonId))
+            }
+            if (view is android.view.ViewGroup) for (i in 0 until view.childCount) walk(view.getChildAt(i))
+        }
+        walk(root)
+        var scrollY = 0
+        fun findScroll(view: View) {
+            if (view is ScrollView) scrollY = view.scrollY
+            if (view is android.view.ViewGroup) for (i in 0 until view.childCount) findScroll(view.getChildAt(i))
+        }
+        findScroll(root)
+        draftPrefs().edit().putString("draft_$key", values.toString()).putInt("scroll_$key", scrollY).apply()
+    }
+
+    private fun restorePageDraft(root: View, key: String) {
+        val raw = draftPrefs().getString("draft_$key", null) ?: return
+        val values = runCatching { JSONObject(raw) }.getOrNull() ?: return
+        val iterator = values.keys()
+        while (iterator.hasNext()) {
+            val path = iterator.next()
+            val item = values.optJSONObject(path) ?: continue
+            val view = findViewAtPath(root, path) ?: continue
+            when (item.optString("type")) {
+                "text" -> if (view is EditText && !isSensitiveInput(view)) {
+                    val saved = item.optString("value")
+                    if (view.text?.toString() != saved) view.setText(saved)
+                }
+                "spinner" -> if (view is Spinner) {
+                    val position = item.optInt("value", -1)
+                    if (position in 0 until (view.adapter?.count ?: 0)) view.setSelection(position)
+                }
+                "check" -> if (view is CheckBox) view.isChecked = item.optBoolean("value")
+                "radio" -> if (view is RadioGroup) {
+                    val id = item.optInt("value", -1)
+                    if (id != -1 && view.findViewById<android.widget.RadioButton>(id) != null) view.check(id)
+                }
+            }
+        }
+        fun restoreScroll(view: View) {
+            if (view is ScrollView) view.post { view.scrollTo(0, draftPrefs().getInt("scroll_$key", 0)) }
+            if (view is android.view.ViewGroup) for (i in 0 until view.childCount) restoreScroll(view.getChildAt(i))
+        }
+        restoreScroll(root)
+    }
+
+    private fun attachPageDraftAutosave(root: View, key: String) {
+        fun walk(view: View) {
+            when (view) {
+                is EditText -> if (!isSensitiveInput(view) && view.getTag(R.id.page_draft_watcher) != true) {
+                    view.setTag(R.id.page_draft_watcher, true)
+                    view.addTextChangedListener { persistCurrentPageDraft() }
+                }
+                is Spinner -> if (view.getTag(R.id.page_draft_watcher) != true) {
+                    view.setTag(R.id.page_draft_watcher, true)
+                    view.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                        override fun onItemSelected(parent: android.widget.AdapterView<*>?, v: View?, position: Int, id: Long) { persistCurrentPageDraft() }
+                        override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+                    }
+                }
+                is CheckBox -> if (view.getTag(R.id.page_draft_watcher) != true) {
+                    view.setTag(R.id.page_draft_watcher, true)
+                    view.setOnCheckedChangeListener { _, _ -> persistCurrentPageDraft() }
+                }
+                is RadioGroup -> if (view.getTag(R.id.page_draft_watcher) != true) {
+                    view.setTag(R.id.page_draft_watcher, true)
+                    view.setOnCheckedChangeListener { _, _ -> persistCurrentPageDraft() }
+                }
+            }
+            if (view is android.view.ViewGroup) for (i in 0 until view.childCount) walk(view.getChildAt(i))
+        }
+        walk(root)
+    }
+
+    override fun onStop() {
+        persistCurrentPageDraft()
+        super.onStop()
     }
 
     private fun goBack(): Boolean {
+        persistCurrentPageDraft()
         if (pageHistory.isEmpty()) return false
         val previous = pageHistory.removeLast()
         currentRootView = previous.first
