@@ -219,12 +219,28 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 } finally {
                     passChars.fill('\u0000')
                 }
+                val recoverySalt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+                val recoveryCode = Base64.encodeToString(
+                    ByteArray(16).also { SecureRandom().nextBytes(it) },
+                    Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP
+                )
+                val recoveryChars = recoveryCode.toCharArray()
+                val recoveryHash = try {
+                    withContext(Dispatchers.Default) { hashMasterPassword(recoveryChars, recoverySalt) }
+                } catch (_: Exception) {
+                    Toast.makeText(this@MainActivity, "Kod pemulihan gagal dijana. Sila cuba semula.", Toast.LENGTH_LONG).show()
+                    return@launch
+                } finally {
+                    recoveryChars.fill('\\u0000')
+                }
                 securityPrefs.edit().putString("master_user_id", id)
                     .putString("master_password_salt", Base64.encodeToString(salt, Base64.NO_WRAP))
-                    .putString("master_password_hash", hash).apply()
-                accountAuthenticated = true
-                appUnlocked = true
-                continueAfterMasterLogin()
+                    .putString("master_password_hash", hash)
+                    .putString("master_recovery_salt", Base64.encodeToString(recoverySalt, Base64.NO_WRAP))
+                    .putString("master_recovery_hash", recoveryHash)
+                    .putBoolean("master_biometric_enabled", false)
+                    .apply()
+                showRecoveryCodeOnce(recoveryCode)
             }
         }
     }
@@ -283,6 +299,124 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 }
             }
         }
+        if (!securityPrefs.getString("master_recovery_hash", null).isNullOrBlank() ||
+            (biometricAvailable && securityPrefs.getBoolean("master_biometric_enabled", false))) {
+            button("Terlupa kata laluan? Pulihkan akaun") { showMasterRecoveryOptions() }
+        }
+    }
+
+    private fun showRecoveryCodeOnce(code: String) {
+        val message = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(36, 12, 36, 8)
+            addView(TextView(this@MainActivity).apply {
+                text = "Simpan kod ini di tempat peribadi yang selamat. Kod hanya dipaparkan sekali dan tidak boleh dilihat semula. Jangan kongsi dengan sesiapa."
+                textSize = 15f
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = code.chunked(4).joinToString("-")
+                textSize = 22f
+                typeface = Typeface.MONOSPACE
+                setTextIsSelectable(true)
+                setPadding(0, 24, 0, 24)
+            })
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Kod Pemulihan MYMEDI")
+            .setView(message)
+            .setCancelable(false)
+            .setPositiveButton("Saya sudah simpan") { _, _ ->
+                val available = BiometricManager.from(this).canAuthenticate(biometricAuthenticators()) == BiometricManager.BIOMETRIC_SUCCESS
+                if (available) {
+                    showDeviceUnlockPrompt(finishOnCancel = false) {
+                        securityPrefs.edit().putBoolean("master_biometric_enabled", true).apply()
+                        accountAuthenticated = true
+                        appUnlocked = true
+                        continueAfterMasterLogin()
+                    }
+                } else {
+                    accountAuthenticated = true
+                    appUnlocked = true
+                    continueAfterMasterLogin()
+                }
+            }
+            .show()
+    }
+
+    private fun showMasterRecoveryOptions() {
+        base("Pemulihan Akaun MYMEDI")
+        card("Pilih pengesahan yang telah disediakan pada peranti ini. Pemulihan hanya menukar kata laluan akaun utama; profil dan rekod kesihatan tidak dipadam atau diubah.")
+        val biometricAvailable = BiometricManager.from(this).canAuthenticate(biometricAuthenticators()) == BiometricManager.BIOMETRIC_SUCCESS
+        if (biometricAvailable && securityPrefs.getBoolean("master_biometric_enabled", false)) {
+            button("Sahkan dengan Biometrik / Kunci Telefon") {
+                showDeviceUnlockPrompt(finishOnCancel = false) {
+                    showSetNewMasterPassword()
+                }
+            }
+        }
+        if (!securityPrefs.getString("master_recovery_hash", null).isNullOrBlank()) {
+            button("Gunakan Kod Pemulihan") { showRecoveryCodeEntry() }
+        }
+        button("Kembali ke Log Masuk") { showMasterLogin() }
+    }
+
+    private fun showRecoveryCodeEntry() {
+        base("Masukkan Kod Pemulihan")
+        card("Masukkan kod pemulihan yang disimpan semasa pendaftaran akaun. Kod disemak pada peranti ini dan tidak dihantar ke pelayan.")
+        val codeField = field("Kod pemulihan")
+        button("Sahkan Kod") {
+            val expected = securityPrefs.getString("master_recovery_hash", null).orEmpty()
+            val saltText = securityPrefs.getString("master_recovery_salt", null).orEmpty()
+            val salt = runCatching { Base64.decode(saltText, Base64.DEFAULT) }.getOrDefault(ByteArray(0))
+            val entered = codeField.text.toString().trim().replace("-", "").replace(" ", "")
+            if (expected.isBlank() || salt.size != 16 || entered.isBlank()) {
+                codeField.error = "Kod pemulihan tidak sah"
+                return@button
+            }
+            val chars = entered.toCharArray()
+            lifecycleScope.launch {
+                val valid = try {
+                    val actual = withContext(Dispatchers.Default) { hashMasterPassword(chars, salt) }
+                    MessageDigest.isEqual(
+                        runCatching { Base64.decode(actual, Base64.DEFAULT) }.getOrDefault(ByteArray(0)),
+                        runCatching { Base64.decode(expected, Base64.DEFAULT) }.getOrDefault(ByteArray(0))
+                    )
+                } catch (_: Exception) { false } finally { chars.fill('\\u0000') }
+                if (valid) showSetNewMasterPassword()
+                else Toast.makeText(this@MainActivity, "Kod pemulihan tidak sah.", Toast.LENGTH_LONG).show()
+            }
+        }
+        button("Kembali") { showMasterRecoveryOptions() }
+    }
+
+    private fun showSetNewMasterPassword() {
+        base("Tetapkan Kata Laluan Baharu")
+        card("Kata laluan baharu akan menggantikan kata laluan lama. Semua profil dan rekod kesihatan dikekalkan.")
+        val password = field("Kata laluan baharu").apply { inputType = 129 }
+        val confirm = field("Sahkan kata laluan baharu").apply { inputType = 129 }
+        button("Simpan Kata Laluan Baharu") {
+            val pass = password.text.toString()
+            if (pass.length < 8) { password.error = "Sekurang-kurangnya 8 aksara"; return@button }
+            if (pass != confirm.text.toString()) { confirm.error = "Kata laluan tidak sepadan"; return@button }
+            val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+            val chars = pass.toCharArray()
+            lifecycleScope.launch {
+                val hash = try { withContext(Dispatchers.Default) { hashMasterPassword(chars, salt) } }
+                catch (_: Exception) {
+                    Toast.makeText(this@MainActivity, "Tidak dapat menyimpan kata laluan. Cuba semula.", Toast.LENGTH_LONG).show()
+                    return@launch
+                } finally { chars.fill('\\u0000') }
+                securityPrefs.edit()
+                    .putString("master_password_salt", Base64.encodeToString(salt, Base64.NO_WRAP))
+                    .putString("master_password_hash", hash)
+                    .apply()
+                accountAuthenticated = true
+                appUnlocked = true
+                Toast.makeText(this@MainActivity, "Kata laluan berjaya ditetapkan. Rekod sedia ada dikekalkan.", Toast.LENGTH_LONG).show()
+                continueAfterMasterLogin()
+            }
+        }
+        button("Batal") { showMasterLogin() }
     }
 
     private fun continueAfterMasterLogin() {
