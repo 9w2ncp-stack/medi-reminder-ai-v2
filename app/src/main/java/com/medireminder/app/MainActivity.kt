@@ -252,8 +252,23 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         base("Log Masuk MYMEDIVIA")
         label("AKAUN UTAMA")
         card("Masukkan ID dan kata laluan akaun utama untuk mengakses profil keluarga. Tiada akaun berdaftar bermakna aplikasi tidak boleh digunakan.")
-        val username = field("ID pengguna")
-        val password = field("Kata laluan").apply { inputType = 129 }
+        val username = field("ID pengguna").apply {
+            setText(securityPrefs.getString("master_user_id", "").orEmpty())
+            setSingleLine(true)
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_YES
+                setAutofillHints(View.AUTOFILL_HINT_USERNAME)
+            }
+        }
+        val password = field("Kata laluan").apply {
+            inputType = 129
+            setSingleLine(true)
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_YES
+                setAutofillHints(View.AUTOFILL_HINT_PASSWORD)
+            }
+        }
+        card("ID anda diisi secara automatik pada peranti ini. Untuk kata laluan, gunakan pengurus kata laluan Android jika mahu autofill yang selamat. MYMEDIVIA tidak menyimpan kata laluan dalam bentuk teks biasa.")
         button("Log Masuk") {
             val savedId = securityPrefs.getString("master_user_id", "") ?: ""
             val saltText = securityPrefs.getString("master_password_salt", "") ?: ""
@@ -288,6 +303,9 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 } else {
                     accountAuthenticated = true
                     appUnlocked = true
+                    if (android.os.Build.VERSION.SDK_INT >= 26) {
+                        getSystemService(android.view.autofill.AutofillManager::class.java)?.commit()
+                    }
                     continueAfterMasterLogin()
                 }
             }
