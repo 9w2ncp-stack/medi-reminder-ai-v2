@@ -31,6 +31,10 @@ interface AppDao {
     @Query("DELETE FROM jogging_track_points WHERE sessionId = :sessionId")
     suspend fun deleteJoggingTrackPoints(sessionId: Long)
 
+    @Query("SELECT * FROM patients WHERE familySpaceId = :familySpaceId AND archived = 0 ORDER BY name")
+    fun patientsInFamilySpace(familySpaceId: Long): Flow<List<Patient>>
+    @Query("SELECT * FROM patients WHERE familySpaceId = :familySpaceId")
+    suspend fun allPatientsInFamilySpace(familySpaceId: Long): List<Patient>
     @Query("SELECT * FROM patients WHERE ownerUid = :ownerUid AND archived = 0 ORDER BY name")
     fun patients(ownerUid: String): Flow<List<Patient>>
     @Query("UPDATE patients SET ownerUid = :ownerUid WHERE ownerUid = ''")
