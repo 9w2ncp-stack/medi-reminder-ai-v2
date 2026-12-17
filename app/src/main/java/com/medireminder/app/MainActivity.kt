@@ -1675,7 +1675,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             else Toast.makeText(this, "Kebenaran lokasi tidak diberi. Cuaca sekitar tidak dapat disemak.", Toast.LENGTH_LONG).show()
         }
         if (requestCode == 746) {
-            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) displayActivityLocation()
+            if (grantResults.any { it == PackageManager.PERMISSION_GRANTED }) displayActivityLocation()
             else Toast.makeText(this, "Kebenaran lokasi tidak diberi.", Toast.LENGTH_LONG).show()
         }
     }
@@ -2268,8 +2268,11 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         if (android.os.Build.VERSION.SDK_INT >= 29 && ContextCompat.checkSelfPermission(this, Manifest.permission.ACTIVITY_RECOGNITION) != PackageManager.PERMISSION_GRANTED) {
             button("Benarkan akses aktiviti") { ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.ACTIVITY_RECOGNITION), 745) }
         } else { startStepTracking() }
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
+        val todaySteps = getSharedPreferences("medi_reminder_steps", MODE_PRIVATE).getLong("steps_$today", 0L)
+        card("📅  $today\\n📏  Anggaran jarak: %.2f km\\n🔥  Anggaran tenaga: %.0f kcal".format(Locale.getDefault(), todaySteps * 0.0007, todaySteps * 0.04))
         button("📅  Sejarah Langkah Harian") { showStepHistory() }
-        button("📍  Lokasi & Peta") { showActivityLocation() }
+        button("📍  Peta, Lokasi & Cuaca") { showActivityLocation() }
         button("Kembali") { stopStepTracking(); goBack() }
     }
 
