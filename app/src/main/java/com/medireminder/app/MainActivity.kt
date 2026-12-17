@@ -1559,9 +1559,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             }
         }
 
-        section("Keselamatan & Profil", "Akaun utama, kunci telefon dan ahli keluarga", "🛡️") { panel ->
-            actionItem(panel, "🔐", "Login biometrik telefon", "Aktifkan atau matikan pengesahan peranti") { base("Login Biometrik Telefon"); enableMasterBiometricLogin(); button("Kembali ke Tetapan") { showSettings() } }
-            actionItem(panel, "🔑", "Kod pemulihan akaun", "Jana atau gantikan kod pemulihan") { createNewRecoveryCode() }
+        section("Keselamatan & Profil", "Kunci aplikasi dan urus profil keluarga", "🛡️") { panel ->
             actionItem(panel, "📱", "Kunci aplikasi", "Gunakan cap jari, wajah atau kunci skrin telefon") { base("Kunci Aplikasi"); configureBiometricLock(); button("Kembali ke Tetapan") { showSettings() } }
             actionItem(panel, "👥", "Urus profil pesakit", "Tambah, pilih atau kemas kini profil keluarga") { showPatients() }
             val status = if (isDeviceUnlockEnabled()) "Kunci biometrik aktif." else "Kunci biometrik tidak aktif. Anda boleh membuka aplikasi tanpa pengesahan biometrik."
@@ -1696,14 +1694,10 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         button(tr("Kembali ke Tetapan", "Back to Settings")) { showSettings() }
     }
 
-    private fun openFaceDetection(registration: Boolean) {
-        startActivity(Intent(this, FaceDetectionActivity::class.java).putExtra(FaceDetectionActivity.EXTRA_REGISTRATION_MODE, registration))
-    }
-
     private fun showFirstRunRegistration() {
         base("Pendaftaran Profil Pertama")
         label("PROFIL PEMILIK")
-        card("Daftar profil pesakit pertama selepas akaun utama berjaya disahkan. Akaun utama mengurus semua profil keluarga.")
+        card("Daftar profil pertama pada peranti ini. Anda boleh menambah dan mengurus profil keluarga kemudian.")
         val name = field("Nama penuh")
         val phone = field("Nombor telefon (pilihan)")
         val clinic = field("Klinik kesihatan (pilihan)")
@@ -1713,7 +1707,6 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         }
         label("JENIS DARAH (TIDAK WAJIB)")
         body.addView(bloodGroup, LayoutParams(-1, dp(52)))
-        button("Semak wajah melalui kamera (pilihan)") { openFaceDetection(true) }
         button("Simpan Profil & Mula") {
             val fullName = name.text.toString().trim()
             if (fullName.isBlank()) { name.error = "Nama diperlukan"; return@button }
@@ -2273,7 +2266,6 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     private fun showPatients() {
         base("Profil Keluarga")
         label("SENARAI PROFIL")
-        button("Pengesanan Wajah Langsung") { openFaceDetection(false) }
         card("Semua profil keluarga disimpan pada telefon ini. Pilih profil untuk melihat rekod kesihatan ahli keluarga tersebut.")
         val uid = activeAccountUid
         if (uid.isNullOrBlank()) {
@@ -2882,10 +2874,6 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                         val batch = EditText(this@MainActivity).apply { hint = "Nombor kelompok (pilihan)" }
                         var expiry = ""
                         val expiryLabel = TextView(this@MainActivity).apply { text = "Tarikh luput: belum dipilih"; setPadding(8,12,8,12) }
-                        val faceCheck = Button(this@MainActivity).apply {
-                         text = "Semak wajah melalui kamera (pilihan)"
-                         setOnClickListener { openFaceDetection(true) }
-                     }
                      val layout = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL; addView(qty); addView(unit); addView(batch); addView(expiryLabel) }
                         val dialog = AlertDialog.Builder(this@MainActivity).setTitle("Stok ${medicine.name}").setView(layout)
                             .setNegativeButton("Batal", null).setPositiveButton("Simpan", null).create()
