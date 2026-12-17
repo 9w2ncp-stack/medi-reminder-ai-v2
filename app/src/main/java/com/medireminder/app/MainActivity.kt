@@ -2391,7 +2391,13 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         var baseline = prefs.getLong("baseline_$today", -1L)
         if (baseline < 0 || totalSinceBoot < baseline) { baseline = totalSinceBoot; prefs.edit().putLong("baseline_$today", baseline).apply() }
         val dailySteps = (totalSinceBoot - baseline).coerceAtLeast(0)
-        prefs.edit().putLong("steps_$today", dailySteps).apply()
+        val estimatedDistanceMeters = (dailySteps * 0.7).toLong()
+        val estimatedCaloriesKcal = (dailySteps * 0.04).toLong()
+        prefs.edit()
+            .putLong("steps_$today", dailySteps)
+            .putLong("distance_m_$today", estimatedDistanceMeters)
+            .putLong("calories_kcal_$today", estimatedCaloriesKcal)
+            .apply()
         stepCounterView?.text = "👟  $dailySteps langkah hari ini"
     }
 
