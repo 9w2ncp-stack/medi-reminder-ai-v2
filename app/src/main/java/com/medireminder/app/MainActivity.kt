@@ -1078,6 +1078,13 @@ class MainActivity : FragmentActivity(), SensorEventListener {
 
         label(tr("4. MAKLUMAT APLIKASI", "4. APP INFORMATION"))
         menuButton("ℹ️", "Tentang MYMEDIVIA", "Versi, privasi dan maklumat aplikasi") { showAboutApp() }
+        button(tr("Log Keluar Akaun Utama", "Log Out Master Account")) {
+            accountAuthenticated = false
+            appUnlocked = false
+            selectedPatientId = 0L
+            securityPrefs.edit().remove("selected_patient_id").apply()
+            showMasterLogin()
+        }
         button(tr("Kembali ke Utama", "Back to Home")) { showHome() }
     }
 
