@@ -221,6 +221,12 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             BiometricManager.Authenticators.BIOMETRIC_WEAK
         }
 
+    private fun isDeviceUnlockEnabled(): Boolean {
+        val available = BiometricManager.from(this)
+            .canAuthenticate(biometricAuthenticators()) == BiometricManager.BIOMETRIC_SUCCESS
+        return securityPrefs.getBoolean("biometric_lock_enabled", available)
+    }
+
     private fun showDeviceUnlockPrompt(onSuccess: (() -> Unit)? = null) {
         val manager = BiometricManager.from(this)
         val authenticators = biometricAuthenticators()
@@ -228,7 +234,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             unlockPromptShowing = false
             appUnlocked = false
             Toast.makeText(this, "Pengesahan peranti tidak tersedia. MYMEDIVIA tidak dapat dibuka dengan selamat. Semak tetapan kunci skrin telefon.", Toast.LENGTH_LONG).show()
-            if (securityPrefs.getBoolean("biometric_lock_enabled", BiometricManager.from(this).canAuthenticate(biometricAuthenticators()) == BiometricManager.BIOMETRIC_SUCCESS)) finish()
+            if (isDeviceUnlockEnabled()) finish()
             return
         }
         unlockPromptShowing = true
@@ -241,7 +247,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             }
             override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                 unlockPromptShowing = false
-                if (securityPrefs.getBoolean("biometric_lock_enabled", BiometricManager.from(this).canAuthenticate(biometricAuthenticators()) == BiometricManager.BIOMETRIC_SUCCESS)) {
+                if (isDeviceUnlockEnabled()) {
                     appUnlocked = false
                     Toast.makeText(this@MainActivity, "MYMEDIVIA dikunci. Buka semula aplikasi dan sahkan identiti.", Toast.LENGTH_LONG).show()
                     finish()
@@ -260,7 +266,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     }
 
     private fun configureBiometricLock() {
-        val enabled = securityPrefs.getBoolean("biometric_lock_enabled", BiometricManager.from(this).canAuthenticate(biometricAuthenticators()) == BiometricManager.BIOMETRIC_SUCCESS)
+        val enabled = isDeviceUnlockEnabled()
         val manager = BiometricManager.from(this)
         val available = manager.canAuthenticate(biometricAuthenticators()) == BiometricManager.BIOMETRIC_SUCCESS
         if (!available) {
@@ -919,7 +925,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         label(tr("PENGURUSAN PROFIL", "PROFILE MANAGEMENT"))
         button(tr("Urus Profil Pesakit", "Manage Patient Profiles")) { showPatients() }
         label(tr("KESELAMATAN APLIKASI", "APP SECURITY"))
-        card(if (securityPrefs.getBoolean("biometric_lock_enabled", BiometricManager.from(this).canAuthenticate(biometricAuthenticators()) == BiometricManager.BIOMETRIC_SUCCESS)) "Kunci peranti aktif. Pengesahan diperlukan apabila aplikasi dibuka semula." else "Kunci peranti pilihan. Tiada akaun atau kata laluan MYMEDIVIA diperlukan.")
+        card(if (isDeviceUnlockEnabled()) "Kunci peranti aktif. Pengesahan diperlukan apabila aplikasi dibuka semula." else "Kunci peranti pilihan. Tiada akaun atau kata laluan MYMEDIVIA diperlukan.")
         configureBiometricLock()
         label(tr("BAHASA APLIKASI", "APP LANGUAGE"))
         card(tr("Pilih bahasa yang hendak digunakan dalam aplikasi.", "Choose the language to use in the app."))
