@@ -53,6 +53,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import java.security.SecureRandom
+import java.security.MessageDigest
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
+import android.util.Base64
 import java.util.ArrayDeque
 import java.io.File
 import com.google.mlkit.vision.common.InputImage
@@ -78,6 +83,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     private var stepCounterView: TextView? = null
     private var unlockPromptShowing = false
     private var appUnlocked = false
+    private var accountAuthenticated = false
     private var previewTts: TextToSpeech? = null
     private val securityPrefs by lazy { getSharedPreferences("medi_reminder", MODE_PRIVATE) }
     
@@ -160,43 +166,138 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             val recoveredUid = prefs.getString("owner_uid_lock", null)?.takeIf { it.isNotBlank() }
                 ?: allProfiles.firstOrNull()?.ownerUid?.takeIf { it.isNotBlank() }
                 ?: prefs.getString("local_device_owner_uid", null)?.takeIf { it.isNotBlank() }
-            if (recoveredUid != null) {
-                prefs.edit().putString("owner_uid_lock", recoveredUid)
-                    .putString("local_device_owner_uid", recoveredUid).apply()
-                if (allProfiles.any { it.ownerUid.isBlank() }) db.dao().claimUnownedPatients(recoveredUid)
-                activeAccountUid = recoveredUid
-                activeAccountName = allProfiles.firstOrNull { it.ownerUid == recoveredUid }?.name ?: "Profil keluarga"
-                val active = ensureOfflineProfile(recoveredUid, activeAccountName)
-                if (active == null) {
-                    showFirstRunRegistration()
-                } else {
-                    val profiles = db.dao().patients(recoveredUid).first().filter { !it.archived }
-                    if (profiles.size > 1) {
-                        // Require an explicit patient choice after the device owner is authenticated.
-                        selectedPatientId = 0L
-                        prefs.edit().remove("selected_patient_id").apply()
-                        showPatients()
-                    } else {
-                        selectedPatientId = profiles.firstOrNull()?.id ?: active.id
-                        prefs.edit().putLong("selected_patient_id", selectedPatientId).apply()
-                        showHome()
-                    }
-                }
-            } else if (allProfiles.isEmpty()) {
-                showFirstRunRegistration()
+                ?: "local_" + UUID.randomUUID().toString()
+            prefs.edit().putString("owner_uid_lock", recoveredUid)
+                .putString("local_device_owner_uid", recoveredUid).apply()
+            if (allProfiles.any { it.ownerUid.isBlank() }) db.dao().claimUnownedPatients(recoveredUid)
+            activeAccountUid = recoveredUid
+            activeAccountName = allProfiles.firstOrNull { it.ownerUid == recoveredUid }?.name ?: "Profil keluarga"
+            if (prefs.getString("master_password_hash", null).isNullOrBlank()) {
+                showMasterAccountSetup()
             } else {
-                showHome()
+                showMasterLogin()
             }
         }
     }
 
 
 
+    private fun hashMasterPassword(password: CharArray, salt: ByteArray): String {
+        val spec = PBEKeySpec(password, salt, 210000, 256)
+        return try {
+            val bytes = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+            Base64.encodeToString(bytes, Base64.NO_WRAP)
+        } finally { spec.clearPassword() }
+    }
+
+    private fun showMasterAccountSetup() {
+        base("Daftar Akaun Utama")
+        label("AKAUN PEMILIK MYMEDIVIA")
+        card("Cipta satu ID dan kata laluan utama. Akaun ini mengurus semua profil ahli keluarga dan diperlukan sebelum aplikasi boleh digunakan. Profil dan rekod kesihatan sedia ada akan dikekalkan.")
+        val username = field("ID pengguna")
+        val password = field("Kata laluan utama").apply { inputType = 129 }
+        val confirm = field("Sahkan kata laluan").apply { inputType = 129 }
+        card("Gunakan sekurang-kurangnya 8 aksara. Simpan kata laluan dengan selamat. Jika terlupa, pemulihan memerlukan proses pemulihan akaun pada peranti ini.")
+        button("Daftar Akaun Utama") {
+            val id = username.text.toString().trim()
+            val pass = password.text.toString()
+            if (id.length < 4) { username.error = "ID sekurang-kurangnya 4 aksara"; return@button }
+            if (pass.length < 8) { password.error = "Kata laluan sekurang-kurangnya 8 aksara"; return@button }
+            if (pass != confirm.text.toString()) { confirm.error = "Kata laluan tidak sepadan"; return@button }
+            val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+            val hash = hashMasterPassword(pass.toCharArray(), salt)
+            securityPrefs.edit().putString("master_user_id", id)
+                .putString("master_password_salt", Base64.encodeToString(salt, Base64.NO_WRAP))
+                .putString("master_password_hash", hash).apply()
+            accountAuthenticated = true
+            appUnlocked = true
+            continueAfterMasterLogin()
+        }
+    }
+
+    private fun showMasterLogin() {
+        accountAuthenticated = false
+        base("Log Masuk MYMEDIVIA")
+        label("AKAUN UTAMA")
+        card("Masukkan ID dan kata laluan akaun utama untuk mengakses profil keluarga. Tiada akaun berdaftar bermakna aplikasi tidak boleh digunakan.")
+        val username = field("ID pengguna")
+        val password = field("Kata laluan").apply { inputType = 129 }
+        button("Log Masuk") {
+            val savedId = securityPrefs.getString("master_user_id", "") ?: ""
+            val saltText = securityPrefs.getString("master_password_salt", "") ?: ""
+            val expected = securityPrefs.getString("master_password_hash", "") ?: ""
+            val salt = runCatching { Base64.decode(saltText, Base64.DEFAULT) }.getOrDefault(ByteArray(0))
+            val entered = hashMasterPassword(password.text.toString().toCharArray(), salt)
+            if (username.text.toString().trim() != savedId ||
+                !MessageDigest.isEqual(entered.toByteArray(), expected.toByteArray())) {
+                Toast.makeText(this, "ID atau kata laluan tidak sah.", Toast.LENGTH_LONG).show()
+            } else {
+                accountAuthenticated = true
+                appUnlocked = true
+                continueAfterMasterLogin()
+            }
+        }
+        val biometricAvailable = BiometricManager.from(this).canAuthenticate(biometricAuthenticators()) == BiometricManager.BIOMETRIC_SUCCESS
+        if (biometricAvailable && securityPrefs.getBoolean("master_biometric_enabled", false)) {
+            button("Log Masuk dengan Fingerprint / Face ID") {
+                showDeviceUnlockPrompt {
+                    accountAuthenticated = true
+                    continueAfterMasterLogin()
+                }
+            }
+        }
+    }
+
+    private fun continueAfterMasterLogin() {
+        if (!accountAuthenticated) { showMasterLogin(); return }
+        lifecycleScope.launch {
+            val uid = securityPrefs.getString("owner_uid_lock", null)
+                ?: securityPrefs.getString("local_device_owner_uid", null)
+            if (uid.isNullOrBlank()) {
+                runOnUiThread { showMasterAccountSetup() }
+                return@launch
+            }
+            activeAccountUid = uid
+            val profiles = db.dao().patients(uid).first().filter { !it.archived }
+            if (profiles.isEmpty()) {
+                runOnUiThread { showFirstRunRegistration() }
+            } else if (profiles.size > 1) {
+                selectedPatientId = 0L
+                securityPrefs.edit().remove("selected_patient_id").apply()
+                runOnUiThread { showPatients() }
+            } else {
+                selectedPatientId = profiles.first().id
+                securityPrefs.edit().putLong("selected_patient_id", selectedPatientId).apply()
+                runOnUiThread { showHome() }
+            }
+        }
+    }
+
+    private fun enableMasterBiometricLogin() {
+        val available = BiometricManager.from(this).canAuthenticate(biometricAuthenticators()) == BiometricManager.BIOMETRIC_SUCCESS
+        if (!available) {
+            card("Telefon belum menyediakan fingerprint atau pengesahan wajah yang disokong. Gunakan kata laluan.")
+            return
+        }
+        button(if (securityPrefs.getBoolean("master_biometric_enabled", false)) "Matikan Login Biometrik" else "Aktifkan Login Fingerprint / Face ID") {
+            if (securityPrefs.getBoolean("master_biometric_enabled", false)) {
+                securityPrefs.edit().putBoolean("master_biometric_enabled", false).apply()
+                showSettings()
+            } else {
+                showDeviceUnlockPrompt {
+                    securityPrefs.edit().putBoolean("master_biometric_enabled", true).apply()
+                    Toast.makeText(this, "Login biometrik diaktifkan pada peranti ini.", Toast.LENGTH_LONG).show()
+                    showSettings()
+                }
+            }
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         val deviceUnlockAvailable = BiometricManager.from(this)
             .canAuthenticate(biometricAuthenticators()) == BiometricManager.BIOMETRIC_SUCCESS
-        if (::db.isInitialized && securityPrefs.getBoolean("biometric_lock_enabled", deviceUnlockAvailable) &&
+        if (::db.isInitialized && accountAuthenticated && securityPrefs.getBoolean("biometric_lock_enabled", false) &&
             !appUnlocked && !unlockPromptShowing) {
             showDeviceUnlockPrompt()
         }
@@ -922,6 +1023,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         card(tr("Urus cara MYMEDIVIA berfungsi. Tetapan dibahagikan mengikut keperluan supaya lebih mudah dicari.", "Manage how MYMEDIVIA works. Settings are grouped to make them easier to find."))
 
         label(tr("1. KESELAMATAN & PROFIL", "1. SECURITY & PROFILES"))
+        enableMasterBiometricLogin()
         menuButton("🛡️", "Kunci Aplikasi", "Pengesahan menggunakan keselamatan telefon") { configureBiometricLock() }
         card(if (isDeviceUnlockEnabled()) tr("Kunci peranti aktif. Pengesahan diperlukan apabila aplikasi dibuka semula.", "Device lock is active. Authentication is required when the app is reopened.") else tr("Kunci peranti belum diaktifkan. Anda boleh menggunakan cap jari, wajah atau kunci skrin telefon jika disokong.", "Device lock is off. Use fingerprint, face or phone screen lock if supported."))
         menuButton("👥", "Urus Profil Pesakit", "Tambah, pilih atau kemas kini profil keluarga") { showPatients() }
@@ -1046,7 +1148,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     private fun showFirstRunRegistration() {
         base("Pendaftaran Profil Pertama")
         label("PROFIL PEMILIK")
-        card("Daftar profil pertama untuk mula menggunakan MYMEDIVIA. Tiada login, ID atau kata laluan diperlukan.")
+        card("Daftar profil pesakit pertama selepas akaun utama berjaya disahkan. Akaun utama mengurus semua profil keluarga.")
         val name = field("Nama penuh")
         val phone = field("Nombor telefon (pilihan)")
         val clinic = field("Klinik kesihatan (pilihan)")
