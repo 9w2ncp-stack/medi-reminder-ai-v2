@@ -105,10 +105,42 @@ jobs:
           arch: x86_64
           profile: pixel_2
           emulator-boot-timeout: 900
-          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -memory 4096 -cores 2
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -no-snapshot-load -no-snapshot-save -wipe-data -memory 4096 -cores 2
           disable-animations: true
           script: |
-            bash -c 'mkdir -p app/build/diagnostics; adb logcat -c || true; adb shell settings put global package_verifier_enable 0 || true; adb shell settings put global verifier_verify_adb_installs 0 || true; adb shell settings put global package_verifier_user_consent -1 || true; set +e; gradle :app:connectedDebugAndroidTest; test_status=$?; adb logcat -d -t 3000 > app/build/diagnostics/emulator-logcat.txt || true; exit "$test_status"'
+            bash -euo pipefail -c '
+              mkdir -p app/build/diagnostics
+              adb wait-for-device
+              echo "Waiting for Android framework and Package Manager..."
+              ready=false
+              for attempt in $(seq 1 90); do
+                booted="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")"
+                package_service="$(adb shell service check package 2>/dev/null || true)"
+                if [ "$booted" = "1" ] && echo "$package_service" | grep -qi "found"; then
+                  if adb shell cmd package list packages >/dev/null 2>&1; then
+                    ready=true
+                    break
+                  fi
+                fi
+                sleep 5
+              done
+              if [ "$ready" != "true" ]; then
+                echo "Android emulator did not expose Package Manager after 450 seconds."
+                adb shell getprop sys.boot_completed || true
+                adb shell service list | grep -i package || true
+                adb logcat -d -t 5000 > app/build/diagnostics/emulator-logcat.txt || true
+                exit 1
+              fi
+              adb logcat -c || true
+              adb shell settings put global package_verifier_enable 0 || true
+              adb shell settings put global verifier_verify_adb_installs 0 || true
+              adb shell settings put global package_verifier_user_consent -1 || true
+              set +e
+              gradle :app:connectedDebugAndroidTest
+              test_status=$?
+              adb logcat -d -t 5000 > app/build/diagnostics/emulator-logcat.txt || true
+              exit "$test_status"
+            '
 
       - name: Upload Android test diagnostics
         if: always()
