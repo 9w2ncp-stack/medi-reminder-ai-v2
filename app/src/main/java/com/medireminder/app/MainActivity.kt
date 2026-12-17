@@ -548,7 +548,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     private fun isDeviceUnlockEnabled(): Boolean {
         val available = BiometricManager.from(this)
             .canAuthenticate(biometricAuthenticators()) == BiometricManager.BIOMETRIC_SUCCESS
-        return securityPrefs.getBoolean("biometric_lock_enabled", available)
+        return securityPrefs.getBoolean("biometric_lock_enabled", false)
     }
 
     private fun showDeviceUnlockPrompt(finishOnCancel: Boolean = isDeviceUnlockEnabled(), onSuccess: (() -> Unit)? = null) {
