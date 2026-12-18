@@ -455,6 +455,28 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         })
     }
 
+    private fun dangerButton(text: String, action: () -> Unit) {
+        val b = TextView(this).apply {
+            this.text = ui(text)
+            textSize = 16f
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setPadding(dp(18), dp(15), dp(18), dp(15))
+            minHeight = dp(56)
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(174, 45, 45))
+                cornerRadius = dp(16).toFloat()
+                setStroke(dp(1), Color.rgb(145, 32, 32))
+            }
+            elevation = dp(2).toFloat()
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { action() }
+        }
+        body.addView(b, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
+    }
+
     private fun menuButton(icon: String, title: String, subtitle: String, action: () -> Unit) {
         val displayTitle = ui(title)
         val displaySubtitle = ui(subtitle)
@@ -1285,13 +1307,13 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     }
 
     private fun showHealthHub() {
-        base("Rekod & Pemantauan")
-        menuButton("🩺", "Rekod Kesihatan", "Masukkan bacaan kesihatan") { showRecords() }
-        menuButton("📈", "Trend Kesihatan", "Lihat perubahan berdasarkan rekod tersimpan") { showHealthTrends() }
-        menuButton("🏃", "Fitness & Aktiviti", "GPS, senaman, hidrasi, tidur dan sasaran") { showFitness() }
-        menuButton("👟", "Aktiviti & Langkah", "Bacaan langkah daripada sensor telefon semasa skrin ini dibuka") { showActivity() }
-        menuButton("📊", "Laporan Kesihatan", "Ringkasan rekod kesihatan") { showHealthReport() }
-        button("Kembali ke Utama") { showHome() }
+        base(tr("Rekod & Pemantauan", "Records & Monitoring"))
+        menuButton("🩺", tr("Rekod Kesihatan", "Health Records"), tr("Masukkan bacaan kesihatan", "Record your health readings")) { showRecords() }
+        menuButton("📈", tr("Trend Kesihatan", "Health Trends"), tr("Lihat perubahan berdasarkan rekod tersimpan", "Monitor changes in your saved health records")) { showHealthTrends() }
+        menuButton("🏃", tr("Kecergasan & Aktiviti", "Fitness & Activity"), tr("Jejak senaman, aktiviti dan sasaran kecergasan", "Track exercise, activity and fitness goals")) { showFitness() }
+        menuButton("👟", tr("Aktiviti & Langkah", "Activity & Steps"), tr("Jejak langkah menggunakan sensor telefon", "Track steps using your phone sensor")) { showActivity() }
+        menuButton("📊", tr("Laporan Kesihatan", "Health Reports"), tr("Lihat ringkasan rekod kesihatan", "View health record summaries")) { showHealthReport() }
+        button(tr("Kembali ke Utama", "Back to Home")) { showHome() }
     }
 
     private fun showPatientSafetyHub() {
@@ -1685,14 +1707,130 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             showHome()
         }
 
-        button("Arkibkan profil") {
+        button(tr("Arkibkan profil", "Archive Profile")) {
             lifecycleScope.launch {
                 db.dao().archivePatient(patient.id)
+                if (selectedPatientId == patient.id) {
+                    val uid = activeAccountUid
+                    val replacement = uid?.let { db.dao().patients(it).first().firstOrNull() }
+                    selectedPatientId = replacement?.id ?: 0L
+                    getSharedPreferences("medi_reminder", MODE_PRIVATE).edit()
+                        .putLong("selected_patient_id", selectedPatientId).apply()
+                }
                 runOnUiThread { showPatients() }
             }
         }
 
-        button("Kembali") { goBack() }
+        dangerButton(tr("Padam Profil", "Delete Profile")) { confirmDeletePatientProfile(patient) }
+
+        button(tr("Kembali", "Back")) { goBack() }
+    }
+
+    private fun confirmDeletePatientProfile(patient: Patient) {
+        val uid = activeAccountUid ?: return
+        val prefs = getSharedPreferences("medi_reminder", MODE_PRIVATE)
+        val masterId = prefs.getLong("offline_profile_patient_id_$uid", 0L)
+        val isMaster = patient.id == masterId
+        lifecycleScope.launch {
+            val familyProfiles = db.dao().patients(uid).first()
+            val targetProfiles = if (isMaster) familyProfiles else listOf(patient)
+            val targetIds = targetProfiles.map { it.id }
+            val targetMedicines = db.dao().allMedicines().filter { it.patientId in targetIds }
+            val targetAppointments = db.dao().allAppointments().filter { it.patientId in targetIds }
+            val targetDocuments = db.dao().allHealthDocuments().filter { it.patientId in targetIds }
+            runOnUiThread {
+                val warning = if (isMaster) {
+                    "Anda akan memadam PROFIL UTAMA dan ${targetProfiles.size - 1} Sub-Profile dalam keluarga ini. Semua ubat, jadual peringatan, rekod pengambilan ubat, stok, temu janji, rekod kesihatan, dokumen, kecergasan dan data berkaitan bagi seluruh keluarga akan dipadam. Tindakan ini tidak boleh dibuat asal."
+                } else {
+                    "Profil ${patient.name} serta semua ubat, jadual peringatan, rekod pengambilan ubat, stok, temu janji, rekod kesihatan, dokumen dan data kecergasan milik profil ini akan dipadam. Profil ahli keluarga lain tidak akan terjejas."
+                }
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle(if (isMaster) "AMARAN: Padam Profil Utama?" else "Padam profil pesakit?")
+                    .setMessage(warning)
+                    .setNegativeButton("Batal", null)
+                    .setPositiveButton("Teruskan") { _, _ ->
+                        val typedName = EditText(this@MainActivity).apply {
+                            hint = "Taip nama tepat: ${patient.name}"
+                            textSize = 16f
+                            setSingleLine(true)
+                        }
+                        val inputBox = LinearLayout(this@MainActivity).apply {
+                            orientation = LinearLayout.VERTICAL
+                            setPadding(dp(20), dp(8), dp(20), 0)
+                            addView(TextView(this@MainActivity).apply {
+                                text = "Untuk pengesahan, taip nama profil dengan tepat."
+                                textSize = 14f
+                            })
+                            addView(typedName, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
+                        }
+                        AlertDialog.Builder(this@MainActivity)
+                            .setTitle("Pengesahan nama profil")
+                            .setView(inputBox)
+                            .setNegativeButton("Batal", null)
+                            .setPositiveButton("Sahkan") { _, _ ->
+                                if (typedName.text.toString().trim() != patient.name.trim()) {
+                                    Toast.makeText(this@MainActivity, "Nama tidak sepadan. Profil tidak dipadam.", Toast.LENGTH_LONG).show()
+                                } else {
+                                    val finalText = if (isMaster) {
+                                        "Pengesahan terakhir: seluruh keluarga dan semua data berkaitan akan dipadam secara kekal. Teruskan?"
+                                    } else {
+                                        "Pengesahan terakhir: profil ${patient.name} dan data berkaitannya akan dipadam secara kekal. Teruskan?"
+                                    }
+                                    AlertDialog.Builder(this@MainActivity)
+                                        .setTitle("Pengesahan terakhir")
+                                        .setMessage(finalText)
+                                        .setNegativeButton("Batal", null)
+                                        .setPositiveButton("PADAM SEKARANG") { _, _ ->
+                                            lifecycleScope.launch {
+                                                targetMedicines.forEach { ReminderScheduler.cancelMedicine(this@MainActivity, it.id) }
+                                                targetAppointments.forEach { ReminderScheduler.cancelAppointment(this@MainActivity, it.id) }
+                                                if (isMaster) db.dao().deleteFamilyAndRelatedData(uid)
+                                                else db.dao().deletePatientAndRelatedData(patient.id)
+                                                withContext(Dispatchers.IO) {
+                                                    targetDocuments.forEach { doc ->
+                                                        runCatching {
+                                                            val file = File(doc.filePath).canonicalFile
+                                                            val root = filesDir.canonicalFile
+                                                            if (file.path.startsWith(root.path + File.separator)) file.delete()
+                                                        }
+                                                    }
+                                                }
+                                                runOnUiThread {
+                                                    if (isMaster) {
+                                                        prefs.edit()
+                                                            .remove("owner_uid_lock")
+                                                            .remove("local_device_owner_uid")
+                                                            .remove("offline_profile_patient_id_$uid")
+                                                            .remove("selected_patient_id")
+                                                            .apply()
+                                                        activeAccountUid = null
+                                                        activeAccountName = ""
+                                                        selectedPatientId = 0L
+                                                        pageHistory.clear()
+                                                        currentRootView = null
+                                                        Toast.makeText(this@MainActivity, "Profil utama dan semua data keluarga telah dipadam.", Toast.LENGTH_LONG).show()
+                                                        showFirstRunRegistration()
+                                                    } else {
+                                                        val remaining = db.dao().patients(uid).first()
+                                                        val fallback = remaining.firstOrNull { it.id == masterId } ?: remaining.firstOrNull()
+                                                        if (selectedPatientId == patient.id || fallback == null) {
+                                                            selectedPatientId = fallback?.id ?: 0L
+                                                            prefs.edit().putLong("selected_patient_id", selectedPatientId).apply()
+                                                        }
+                                                        Toast.makeText(this@MainActivity, "Profil ${patient.name} telah dipadam.", Toast.LENGTH_LONG).show()
+                                                        showPatients()
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        .show()
+                                }
+                            }
+                            .show()
+                    }
+                    .show()
+            }
+        }
     }
 
     private fun requirePatient(): Boolean {
