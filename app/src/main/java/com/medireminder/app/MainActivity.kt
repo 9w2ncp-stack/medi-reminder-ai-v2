@@ -355,8 +355,9 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 cornerRadius = dp(12).toFloat()
                 setStroke(dp(1), Color.argb(100, 255, 255, 255))
             }
-            isClickable = false
-            isFocusable = false
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { showPatients() }
         }
         header.addView(activeProfileLabel, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply {
             topMargin = dp(12)
@@ -909,16 +910,19 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         card(tr("Pilih bahasa yang hendak digunakan dalam aplikasi.", "Choose the language to use in the app."))
         button(tr("Bahasa Melayu", "Bahasa Melayu") + if (currentLanguage() == "ms") " ✓" else "") {
             getSharedPreferences("medi_reminder", MODE_PRIVATE).edit().putString("app_language", "ms").apply()
+            pageHistory.clear()
             ReminderScheduler.scheduleDailyHealthTips(this)
             showSettings()
         }
         button("English (UK)" + if (currentLanguage() == "en") " ✓" else "") {
             getSharedPreferences("medi_reminder", MODE_PRIVATE).edit().putString("app_language", "en").apply()
+            pageHistory.clear()
             ReminderScheduler.scheduleDailyHealthTips(this)
             showSettings()
         }
         button("Loghat Perak – Mod Ceria" + if (currentLanguage() == "ms_perak") " ✓" else "") {
             getSharedPreferences("medi_reminder", MODE_PRIVATE).edit().putString("app_language", "ms_perak").apply()
+            pageHistory.clear()
             ReminderScheduler.scheduleDailyHealthTips(this)
             showSettings()
         }
