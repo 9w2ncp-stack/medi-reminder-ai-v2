@@ -64,3 +64,22 @@ Do not call the project complete or replace build 242 until:
 - CI passes on the final commit.
 - APK installs and upgrades on the user's actual Android phone without data loss.
 - User confirms critical flows (profiles, medicine reminders, records, backup/restore, language and lock).
+
+
+## Additional explicit requirements to track (not detailed enough in the initial register)
+
+| Requirement | Why it needs a separate acceptance check | Status |
+|---|---|---|
+| Family Space Manager | User accepted separate family spaces without Master Account ID/password. Need create, switch, rename, archive/delete with confirmation, and ensure each space sees only its own profiles and records. | NOT VERIFIED |
+| Per-space data isolation | Enforce familySpaceId for every relevant patient, medicine, appointment, health record, document, audit, stock and export/restore path; test switching spaces and cross-space access. | GAP / AUDIT |
+| Device lock on every app opening | User requested phone system security (PIN/password/fingerprint/face unlock) when app is opened. Confirm lock timing, background timeout, app resume and device credential fallback—not just biometric preference. | PRESENT—TEST REQUIRED |
+| No Master Account remnants | Remove legacy master username/password, recovery code, master biometric and logout paths while preserving device-lock preferences, local owner UID and family data. | GAP / FIX REQUIRED |
+| First-use profile registration | First launch should register a family/patient profile without creating an online account or requiring Master Account credentials. | PARTIAL / TEST REQUIRED |
+| Main-phone hub for local sharing | User described one Android phone as the main storage hub and offline Wi-Fi sharing with other phones. Define sender/receiver roles, pairing/approval, which phone owns the authoritative data, and conflict handling. | NOT VERIFIED |
+| Separate family-space backup/restore | In addition to whole-app backup, verify backup/restore can target the intended family space without mixing records from other spaces. | NOT VERIFIED |
+| Two-way/clear Calendar behavior | User asked for Android Calendar sync and medication alarms. Specify whether appointments are exported only or synchronized both ways, duplicate prevention, edit/delete behavior, and how medication alarms remain scheduled. | NOT VERIFIED |
+| Full data carry-forward from build 242 | Test upgrade using a copy of the actual v242 database/data, including profiles, medicines, schedules, health records, documents and preferences. Generic Room schema tests alone do not prove this. | NOT VERIFIED |
+| User's phone-only release workflow | APK download, install/update and backup instructions must be usable on the user's Android phone without requiring a PC. | NOT VERIFIED |
+| Family profile-specific health reports | Reports must clearly identify the selected family space and patient, and must never include another profile's data. | NOT VERIFIED |
+
+These items are explicit project constraints or necessary acceptance details derived from the user's previously agreed architecture. They are not claims that the features already exist.
