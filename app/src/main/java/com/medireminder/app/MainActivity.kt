@@ -2488,7 +2488,8 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                     values.sortedBy { it.recordedAt }.takeLast(12).forEach { record ->
                         card("${record.recordedAt}: ${record.value} ${record.unit}")
                     }
-                    val numeric = values.mapNotNull { it.value.replace(',', '.').toDoubleOrNull() }
+                    val chronological = values.sortedBy { it.recordedAt }
+                    val numeric = chronological.mapNotNull { it.value.replace(',', '.').toDoubleOrNull() }
                     if (numeric.size >= 2) {
                         val change = numeric.last() - numeric.first()
                         card("Perubahan antara rekod terawal dan terkini: " + String.format(Locale.getDefault(), "%.2f", change) + " (unit ikut rekod).")
@@ -2568,13 +2569,44 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                     if (exists) {
                         runOnUiThread { Toast.makeText(this@MainActivity, "Pengambilan waktu ini telah direkodkan.", Toast.LENGTH_LONG).show() }
                     } else {
-                        val now = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(java.util.Date())
-                        db.dao().addIntakeLog(MedicationIntakeLog(
-                            medicineId=medicine.id, occurrenceKey=key,
-                            scheduledAt="$today $timeValue", confirmedAt=now,
-                            status="CONFIRMED", quantity=1.0
-                        ))
-                        runOnUiThread { Toast.makeText(this@MainActivity, "Pengambilan direkodkan.", Toast.LENGTH_SHORT).show(); showMedicineIntake(medicine) }
+                        runOnUiThread {
+                            val quantityField = EditText(this@MainActivity).apply {
+                                hint = "Kuantiti sebenar diambil (contoh: 2 tablet)"
+                                inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+                            }
+                            AlertDialog.Builder(this@MainActivity)
+                                .setTitle("Sahkan kuantiti pengambilan")
+                                .setMessage("Rujuk label atau arahan preskripsi. Masukkan jumlah sebenar yang telah diambil.")
+                                .setView(quantityField)
+                                .setNegativeButton("Batal", null)
+                                .setPositiveButton("Simpan", null)
+                                .create().also { dialog ->
+                                    dialog.setOnShowListener {
+                                        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                                            val quantity = quantityField.text.toString().replace(',', '.').toDoubleOrNull()
+                                            if (quantity == null || quantity <= 0.0 || quantity > 100.0) {
+                                                quantityField.error = "Masukkan kuantiti sebenar yang sah"
+                                                return@setOnClickListener
+                                            }
+                                            lifecycleScope.launch {
+                                                val now = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(java.util.Date())
+                                                runCatching {
+                                                    db.dao().addIntakeLog(MedicationIntakeLog(
+                                                        medicineId=medicine.id, occurrenceKey=key,
+                                                        scheduledAt="$today $timeValue", confirmedAt=now,
+                                                        status="CONFIRMED", quantity=quantity
+                                                    ))
+                                                }.onSuccess {
+                                                    runOnUiThread { dialog.dismiss(); Toast.makeText(this@MainActivity, "Pengambilan direkodkan.", Toast.LENGTH_SHORT).show(); showMedicineIntake(medicine) }
+                                                }.onFailure {
+                                                    runOnUiThread { Toast.makeText(this@MainActivity, "Rekod tidak dapat disimpan. Semak sama ada waktu ini sudah direkodkan.", Toast.LENGTH_LONG).show() }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    dialog.show()
+                                }
+                        }
                     }
                 }
             }
@@ -2602,8 +2634,17 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         val notes = field("Catatan")
 
         button("Simpan temu janji") {
-            if (title.text.isBlank() || date.text.isBlank()) {
-                title.error = "Isi tujuan dan tarikh"
+            val parsedDateTime = runCatching {
+                SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).apply { isLenient = false }
+                    .parse("${date.text.toString().trim()} ${time.text.toString().trim()}")?.time
+            }.getOrNull()
+            if (title.text.isBlank()) {
+                title.error = "Isi tujuan temu janji"
+                return@button
+            }
+            if (parsedDateTime == null || parsedDateTime <= System.currentTimeMillis()) {
+                date.error = "Masukkan tarikh (YYYY-MM-DD) dan masa masa hadapan (HH:MM) yang sah"
+                time.error = "Masa temu janji mesti sah dan belum berlalu"
                 return@button
             }
 
@@ -3226,12 +3267,18 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         "Tujuan/klinik" to item.title, "Tarikh YYYY-MM-DD" to item.date,
         "Masa HH:MM" to item.time, "Lokasi" to item.location, "Catatan" to item.notes
     )) { v ->
-        if (v[0].isNotBlank() && v[1].isNotBlank()) lifecycleScope.launch {
-            val updated = item.copy(title=v[0], date=v[1], time=v[2], location=v[3], notes=v[4])
+        val parsedDateTime = runCatching {
+            SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).apply { isLenient = false }
+                .parse("${v[1].trim()} ${v[2].trim()}")?.time
+        }.getOrNull()
+        if (v[0].isNotBlank() && parsedDateTime != null && parsedDateTime > System.currentTimeMillis()) lifecycleScope.launch {
+            val updated = item.copy(title=v[0], date=v[1].trim(), time=v[2].trim(), location=v[3], notes=v[4])
             db.dao().updateAppointment(updated)
             ReminderScheduler.cancelAppointment(this@MainActivity, item.id)
             ReminderScheduler.scheduleAppointment(this@MainActivity, updated)
             runOnUiThread { showAppointments() }
+        } else {
+            Toast.makeText(this, "Semak tujuan, tarikh dan masa temu janji. Tarikh dan masa mestilah sah serta belum berlalu.", Toast.LENGTH_LONG).show()
         }
     }
 
