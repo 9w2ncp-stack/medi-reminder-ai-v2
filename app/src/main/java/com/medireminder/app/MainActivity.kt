@@ -138,7 +138,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             applicationContext,
             AppDatabase::class.java,
             "medi-reminder-v2.db"
-        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8).build()
+        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9).build()
 
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -1256,6 +1256,12 @@ class MainActivity : FragmentActivity(), SensorEventListener {
 
             override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 742) {
+            val granted = grantResults.any { it == PackageManager.PERMISSION_GRANTED }
+            if (granted && pendingFitnessActivityType.isNotBlank()) launchFitnessTracking(pendingFitnessActivityType)
+            else Toast.makeText(this, "Kebenaran lokasi diperlukan untuk GPS.", Toast.LENGTH_LONG).show()
+            pendingFitnessActivityType = ""
+        }
         if (requestCode == 745) {
             if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) showActivity()
             else Toast.makeText(this, "Kebenaran aktiviti tidak diberi.", Toast.LENGTH_LONG).show()
@@ -1837,6 +1843,110 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             }
         }
         button("Kembali") { goBack() }
+    }
+
+
+    private var pendingFitnessActivityType: String = ""
+
+    private fun startFitnessGps(activityType: String) {
+        if (!requirePatient()) return
+        val fine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val coarse = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!fine && !coarse) {
+            pendingFitnessActivityType = activityType
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 742)
+            return
+        }
+        launchFitnessTracking(activityType)
+    }
+
+    private fun launchFitnessTracking(activityType: String) {
+        val intent = Intent(this, FitnessTrackingService::class.java).apply {
+            action = FitnessTrackingService.ACTION_START
+            putExtra(FitnessTrackingService.EXTRA_PATIENT_ID, selectedPatientId)
+            putExtra(FitnessTrackingService.EXTRA_ACTIVITY_TYPE, activityType)
+        }
+        try {
+            ContextCompat.startForegroundService(this, intent)
+            Toast.makeText(this, "GPS $activityType bermula. Hentikan melalui notifikasi.", Toast.LENGTH_LONG).show()
+        } catch (e: Exception) {
+            Toast.makeText(this, "GPS tidak dapat dimulakan: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun showFitness() {
+        if (!requirePatient()) return
+        base("Fitness & Aktiviti")
+        card("Rekod kecergasan disimpan mengikut profil keluarga yang dipilih. GPS memerlukan kebenaran lokasi dan boleh menggunakan bateri tambahan.")
+        lifecycleScope.launch {
+            val sessions = db.fitnessDao().sessionsForProfile(selectedPatientId).first()
+            val metrics = db.fitnessDao().metricsForProfile(selectedPatientId).first()
+            val goals = db.fitnessDao().activeGoalsForProfile(selectedPatientId).first()
+            runOnUiThread {
+                val km = sessions.sumOf { it.distanceMeters } / 1000.0
+                val mins = sessions.sumOf { it.durationSeconds } / 60
+                card("Jumlah aktiviti: ${sessions.size}\nMasa direkodkan: ${mins} minit\nJarak GPS: ${"%.2f".format(Locale.US, km)} km\nSasaran aktif: ${goals.size}")
+                label("MULA AKTIVITI GPS")
+                button("🚶 Berjalan") { startFitnessGps("Walking") }
+                button("🏃 Jogging / Larian") { startFitnessGps("Running") }
+                button("🚴 Berbasikal") { startFitnessGps("Cycling") }
+                label("REKOD MANUAL")
+                button("💪 Senaman / Aktiviti lain") { addFitnessSession() }
+                button("💧 Pengambilan air") { addFitnessMetric("Hydration", "ml") }
+                button("😴 Rekod tidur") { addFitnessMetric("Sleep", "jam") }
+                button("❤️ Kadar denyutan jantung") { addFitnessMetric("Heart Rate", "bpm") }
+                button("🎯 Tambah sasaran") { addFitnessGoal() }
+                label("SEJARAH AKTIVITI")
+                if (sessions.isEmpty()) card("Belum ada aktiviti direkodkan.")
+                sessions.take(15).forEach { s -> card("${s.activityType} · ${s.startedAt}\nTempoh: ${s.durationSeconds / 60} minit · Jarak: ${"%.2f".format(Locale.US, s.distanceMeters / 1000.0)} km") }
+                label("METRIK TERKINI")
+                metrics.take(12).forEach { m -> card("${m.metricType}: ${m.value} ${m.unit} · ${m.recordedAt}") }
+                label("SASARAN")
+                if (goals.isEmpty()) card("Belum ada sasaran aktif.")
+                goals.forEach { g -> card("${g.goalType}: ${g.targetValue} ${g.unit} · ${g.period}") }
+            }
+        }
+        button("Kembali") { goBack() }
+    }
+
+    private fun addFitnessSession() {
+        val type = EditText(this).apply { hint = "Jenis aktiviti (Yoga, Workout, Swimming dan lain-lain)" }
+        val duration = EditText(this).apply { hint = "Tempoh dalam minit"; inputType = 2 }
+        val notes = EditText(this).apply { hint = "Nota (pilihan)" }
+        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 8, 24, 0); addView(type); addView(duration); addView(notes) }
+        AlertDialog.Builder(this).setTitle("Rekod senaman").setView(layout).setNegativeButton("Batal", null).setPositiveButton("Simpan") { _, _ ->
+            val minutes = duration.text.toString().toLongOrNull() ?: 0L
+            if (type.text.isNotBlank() && minutes > 0) lifecycleScope.launch {
+                db.fitnessDao().addSession(FitnessSession(patientId=selectedPatientId, activityType=type.text.toString().trim(), startedAt=java.time.Instant.now().toString(), durationSeconds=minutes*60, notes=notes.text.toString()))
+                runOnUiThread { showFitness() }
+            }
+        }.show()
+    }
+
+    private fun addFitnessMetric(metricType: String, unit: String) {
+        val value = EditText(this).apply { hint = "Nilai ($unit)"; inputType = 8194 }
+        AlertDialog.Builder(this).setTitle("Rekod $metricType").setView(value).setNegativeButton("Batal", null).setPositiveButton("Simpan") { _, _ ->
+            val number = value.text.toString().replace(',', '.').toDoubleOrNull()
+            if (number != null && number > 0) lifecycleScope.launch {
+                db.fitnessDao().addMetric(FitnessMetric(patientId=selectedPatientId, metricType=metricType, value=number, unit=unit, recordedAt=java.time.Instant.now().toString()))
+                runOnUiThread { showFitness() }
+            }
+        }.show()
+    }
+
+    private fun addFitnessGoal() {
+        val type = EditText(this).apply { hint = "Jenis sasaran (Langkah, Jarak dan lain-lain)" }
+        val target = EditText(this).apply { hint = "Nilai sasaran"; inputType = 8194 }
+        val unit = EditText(this).apply { hint = "Unit (langkah, km dan lain-lain)" }
+        val period = EditText(this).apply { hint = "Tempoh (Harian / Mingguan)" }
+        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 8, 24, 0); addView(type); addView(target); addView(unit); addView(period) }
+        AlertDialog.Builder(this).setTitle("Sasaran kecergasan").setView(layout).setNegativeButton("Batal", null).setPositiveButton("Simpan") { _, _ ->
+            val amount = target.text.toString().replace(',', '.').toDoubleOrNull()
+            if (type.text.isNotBlank() && amount != null && unit.text.isNotBlank()) lifecycleScope.launch {
+                db.fitnessDao().addGoal(FitnessGoal(patientId=selectedPatientId, goalType=type.text.toString().trim(), targetValue=amount, unit=unit.text.toString().trim(), period=period.text.toString().ifBlank { "Harian" }, startDate=java.time.LocalDate.now().toString()))
+                runOnUiThread { showFitness() }
+            }
+        }.show()
     }
 
     private fun showActivity() {
