@@ -1729,11 +1729,13 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     private fun confirmDeletePatientProfile(patient: Patient) {
         val uid = activeAccountUid ?: return
         val prefs = getSharedPreferences("medi_reminder", MODE_PRIVATE)
-        val masterId = prefs.getLong("offline_profile_patient_id_$uid", 0L)
-        val isMaster = patient.id == masterId
         lifecycleScope.launch {
-            val familyProfiles = db.dao().patients(uid).first()
-            val targetProfiles = if (isMaster) familyProfiles else listOf(patient)
+            val allFamilyProfiles = db.dao().allPatients().filter { it.ownerUid == uid }
+            val masterId = prefs.getLong("offline_profile_patient_id_$uid", 0L)
+                .takeIf { saved -> saved > 0L && allFamilyProfiles.any { it.id == saved } }
+                ?: allFamilyProfiles.minByOrNull { it.id }?.id ?: 0L
+            val isMaster = patient.id == masterId
+            val targetProfiles = if (isMaster) allFamilyProfiles else listOf(patient)
             val targetIds = targetProfiles.map { it.id }
             val targetMedicines = db.dao().allMedicines().filter { it.patientId in targetIds }
             val targetAppointments = db.dao().allAppointments().filter { it.patientId in targetIds }
