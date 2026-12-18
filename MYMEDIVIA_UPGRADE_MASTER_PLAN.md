@@ -101,3 +101,18 @@ The supplied Settings screenshot shows English selected but Malay text remains i
 
 ### Profile deletion safety
 Profile deletion must be scoped to the selected profile only. Before implementation, audit all linked medical records, medication reminders, appointments, attachments, reports, family-space membership and backup behavior. Do not silently cascade-delete medical history or unrelated profile data. Provide a clear confirmation and an appropriate export/backup path where needed. Do not implement destructive deletion until data relationships and migration behavior are tested.
+
+
+## Family Space screen defects reported from device screenshot (2026-12-18)
+
+| Requirement / defect | Acceptance criteria | Status |
+|---|---|---|
+| Prevent duplicate/accidental empty Family Spaces | Audit creation and migration logic. Do not create extra spaces automatically or on repeated taps/re-entry. Existing user spaces must remain visible and unchanged. | INVESTIGATE |
+| Empty spaces should be manageable | Show clear Edit/Rename and Delete/Archive actions for each space, with confirmation and protection for the default/last space. | NOT VERIFIED |
+| Profile counts must be accurate | Each Family Space count reflects only non-archived profiles belonging to that space; count must refresh immediately after create/edit/delete/move/switch. | INVESTIGATE |
+| Active space vs selected profile clarity | Clearly distinguish active Family Space from selected patient profile. If no patient is selected, show a localized "No profile selected" state and a clear action to add/select a profile. | KNOWN UX ISSUE |
+| Family Space list usability | Show meaningful space name, profile count, active indicator and management actions; avoid raw/cryptic labels where possible. | UX REVIEW REQUIRED |
+| Language consistency on Family Spaces screen | All labels, explanatory text, buttons and empty states must follow selected app language with no mixed Malay/English. | KNOWN ISSUE — FIX REQUIRED |
+
+### Screenshot evidence
+The supplied Family Spaces screen shows three spaces ("Keluarga Saya" with 2 profiles, "MUHAMMAD NAZRIN ALIAS" with 0 profiles and active, and "mn" with 0 profiles), while the header says "Active profile: None selected". The screen itself does not establish whether the two zero-profile spaces are accidental; audit the database creation history and user flows before removing anything. Do not auto-delete or merge any Family Space or move records without explicit user confirmation and a verified backup.
