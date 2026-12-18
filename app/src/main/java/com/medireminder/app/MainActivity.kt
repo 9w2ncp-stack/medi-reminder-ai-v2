@@ -84,45 +84,40 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     
 
     private val themeId: String
-        get() = securityPrefs.getString("app_theme", "ocean") ?: "ocean"
+        get() = securityPrefs.getString("app_theme", "malaysia_elegant") ?: "malaysia_elegant"
     private val green: Int get() = when (themeId) {
         "lavender" -> Color.rgb(130, 98, 190)
-        "emerald" -> Color.rgb(28, 145, 105)
         "midnight" -> Color.rgb(75, 125, 190)
-        else -> Color.rgb(0, 159, 164)
+        else -> Color.rgb(11, 107, 79)
     }
     private val darkGreen: Int get() = when (themeId) {
         "lavender" -> Color.rgb(54, 39, 86)
-        "emerald" -> Color.rgb(20, 66, 52)
         "midnight" -> Color.rgb(20, 31, 53)
-        else -> Color.rgb(13, 35, 73)
+        else -> Color.rgb(6, 70, 53)
     }
-    private val ink = Color.rgb(20, 39, 76)
-    private val muted = Color.rgb(103, 122, 145)
-    private val canvas = Color.rgb(242, 247, 252)
-    private val accent = Color.rgb(220, 246, 245)
+    private val ink = Color.rgb(23, 59, 48)
+    private val muted = Color.rgb(100, 119, 110)
+    private val canvas = Color.rgb(244, 248, 245)
+    private val accent = Color.rgb(232, 243, 236)
     private val themeHeaderEnd: Int get() = green
     private val themeSoft: Int get() = when (themeId) {
         "lavender" -> Color.rgb(239, 233, 249)
-        "emerald" -> Color.rgb(229, 244, 235)
         "midnight" -> Color.rgb(229, 236, 247)
-        else -> Color.rgb(220, 239, 242)
+        else -> Color.rgb(234, 244, 238)
     }
     private val themeBorder: Int get() = when (themeId) {
         "lavender" -> Color.rgb(220, 210, 237)
-        "emerald" -> Color.rgb(204, 229, 213)
         "midnight" -> Color.rgb(204, 216, 235)
-        else -> Color.rgb(213, 229, 233)
+        else -> Color.rgb(211, 230, 218)
     }
     private val themeButtonStart: Int get() = when (themeId) {
         "lavender" -> Color.rgb(91, 65, 145)
-        "emerald" -> Color.rgb(24, 104, 75)
         "midnight" -> Color.rgb(31, 55, 91)
-        else -> Color.rgb(17, 82, 101)
+        else -> Color.rgb(11, 107, 79)
     }
 
     private fun rounded(color: Int, radius: Float = 18f): GradientDrawable =
-        GradientDrawable().apply { setColor(color); cornerRadius = radius; setStroke(1, Color.rgb(213, 229, 233)) }
+        GradientDrawable().apply { setColor(color); cornerRadius = radius; setStroke(1, themeBorder) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -302,7 +297,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             gravity = Gravity.CENTER_VERTICAL
         }
         titleRow.addView(TextView(this).apply {
-            text = "MYMEDIVIA"
+            text = "MYMEDIVIA  🇲🇾"
             textSize = 23f
             letterSpacing = 0.015f
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
@@ -338,7 +333,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         }
         header.addView(titleRow)
         header.addView(TextView(this).apply {
-            text = "SMART HEALTHCARE  ·  $displayTitle"
+            text = "MALAYSIA HEALTH  ·  $displayTitle"
             textSize = 14f
             setTextColor(Color.rgb(220, 246, 247))
             setPadding(0, dp(5), 0, 0)
@@ -952,9 +947,8 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         label(tr("TEMA APLIKASI", "APP THEME"))
         card(tr("Pilih warna paparan MYMEDIVIA. Tema boleh ditukar pada bila-bila masa dan tidak mengubah rekod pesakit.", "Choose the MYMEDIVIA colour style. You can change themes at any time; patient records are not affected."))
         val themes = listOf(
-            Triple("ocean", tr("Biru Laut", "Ocean Blue"), Color.rgb(0, 159, 164)),
+            Triple("malaysia_elegant", tr("Malaysia Elegan", "Malaysia Elegance"), Color.rgb(11, 107, 79)),
             Triple("lavender", tr("Lavender", "Lavender"), Color.rgb(130, 98, 190)),
-            Triple("emerald", tr("Hijau Zamrud", "Emerald Green"), Color.rgb(28, 145, 105)),
             Triple("midnight", tr("Biru Malam", "Midnight Blue"), Color.rgb(75, 125, 190))
         )
         themes.forEach { (key, title, swatch) ->
@@ -1190,14 +1184,14 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(17), dp(18), dp(17))
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.rgb(220, 246, 245), Color.WHITE)).apply {
+                intArrayOf(themeSoft, Color.WHITE)).apply {
                 cornerRadius = 20f
-                setStroke(1, Color.rgb(190, 224, 229))
+                setStroke(1, themeBorder)
             }
             elevation = 1.5f
         }
         welcome.addView(TextView(this).apply {
-            text = "💠  ${ui("Selamat datang ke MYMEDIVIA")}"
+            text = "🇲🇾  ${ui("Selamat datang ke MYMEDIVIA")}"
             textSize = 19f
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
             setTextColor(darkGreen)
