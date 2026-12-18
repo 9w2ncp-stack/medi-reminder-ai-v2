@@ -86,6 +86,7 @@ class MainActivity : FragmentActivity() {
                 when (currentPageTitle) {
                     "Profil Pesakit" -> showHome()
                     "Senarai Ubat", "Temu Janji", "Rekod Kesihatan", "Laporan Kesihatan", "Backup & Pulihkan Data", "Draf Senarai Ubat" -> showHome()
+                    "Fitness & Aktiviti" -> showHome()
                     "Butiran Profil Pesakit" -> showPatients()
                     else -> {
                         isEnabled = false
@@ -692,11 +693,152 @@ class MainActivity : FragmentActivity() {
         menuButton("📅", "Temu Janji", "Jadual klinik dan peringatan") { showAppointments() }
         menuButton("🩺", "Rekod Kesihatan", "Bacaan kesihatan dan sejarah") { showRecords() }
         menuButton("📊", "Laporan Kesihatan", "Ringkasan rekod kesihatan") { showHealthReport() }
+        label("FITNESS & AKTIVITI")
+        menuButton("🏃", "Fitness & Aktiviti", "Aktiviti, air, tidur, sasaran dan kemajuan") { showFitness() }
         label("SOKONGAN & BACKUP")
         menuButton("☁️", "Backup / Pulihkan", "Simpan atau pulihkan salinan rekod") { backupInfo() }
         menuButton("📝", "Draf Senarai Ubat", "Susun maklumat ubat untuk disemak") { aiMedicationDraft() }
     }
 
+
+    private fun showFitness() {
+        if (!requirePatient()) return
+        base("Fitness & Aktiviti")
+        card("Rekod kecergasan disimpan secara berasingan mengikut profil keluarga yang sedang dipilih. Fungsi GPS, jam pintar dan bacaan sensor akan diaktifkan melalui fasa integrasi seterusnya.")
+        lifecycleScope.launch {
+            val sessions = db.fitnessDao().sessionsForProfile(selectedPatientId).first()
+            val metrics = db.fitnessDao().metricsForProfile(selectedPatientId).first()
+            val goals = db.fitnessDao().activeGoalsForProfile(selectedPatientId).first()
+            runOnUiThread {
+                label("RINGKASAN AKTIVITI")
+                val totalMinutes = sessions.sumOf { it.durationSeconds } / 60
+                val totalKm = sessions.sumOf { it.distanceMeters } / 1000.0
+                card("Jumlah sesi: ${sessions.size}\nMasa aktiviti: ${totalMinutes} minit\nJarak direkodkan: ${"%.2f".format(Locale.US, totalKm)} km\nSasaran aktif: ${goals.size}")
+                label("REKOD TERKINI")
+                if (sessions.isEmpty()) card("Belum ada aktiviti direkodkan untuk profil ini.")
+                sessions.take(8).forEach { session ->
+                    val distance = if (session.distanceMeters > 0) " · ${"%.2f".format(Locale.US, session.distanceMeters / 1000.0)} km" else ""
+                    menuButton("🏅", session.activityType, "${session.startedAt} · ${session.durationSeconds / 60} minit$distance") { showFitness() }
+                }
+                label("KESIHATAN & RUTIN")
+                metrics.take(8).forEach { metric ->
+                    val title = when (metric.metricType) {
+                        "HYDRATION_ML" -> "💧 Air diminum"
+                        "SLEEP_HOURS" -> "🌙 Tidur"
+                        "HEART_RATE_BPM" -> "❤️ Kadar denyutan"
+                        else -> metric.metricType
+                    }
+                    card("$title: ${metric.value} ${metric.unit}\n${metric.recordedAt}")
+                }
+                label("SASARAN PERIBADI")
+                if (goals.isEmpty()) card("Belum ada sasaran kecergasan.")
+                goals.forEach { goal -> card("${goal.goalType}: ${goal.targetValue} ${goal.unit} · ${goal.period}") }
+            }
+        }
+        button("＋ Rekod Aktiviti") { addFitnessSessionDialog() }
+        button("💧 Rekod Pengambilan Air") { addFitnessMetricDialog("HYDRATION_ML", "Pengambilan air", "ml") }
+        button("🌙 Rekod Tempoh Tidur") { addFitnessMetricDialog("SLEEP_HOURS", "Tempoh tidur", "jam") }
+        button("❤️ Rekod Denyutan Jantung") { addFitnessMetricDialog("HEART_RATE_BPM", "Denyutan jantung", "bpm") }
+        button("🎯 Tambah Sasaran") { addFitnessGoalDialog() }
+        button("Kembali ke Utama") { showHome() }
+    }
+
+    private fun addFitnessSessionDialog() {
+        val type = EditText(this).apply { hint = "Jenis aktiviti: berjalan, jogging, berbasikal, senaman, berenang" }
+        val duration = EditText(this).apply { hint = "Tempoh dalam minit"; inputType = android.text.InputType.TYPE_CLASS_NUMBER }
+        val distance = EditText(this).apply { hint = "Jarak dalam km (jika ada)"; inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL }
+        val steps = EditText(this).apply { hint = "Bilangan langkah (jika ada)"; inputType = android.text.InputType.TYPE_CLASS_NUMBER }
+        val notes = EditText(this).apply { hint = "Catatan (pilihan)" }
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+            listOf(type, duration, distance, steps, notes).forEach { addView(it, LayoutParams(-1, LayoutParams.WRAP_CONTENT)) }
+        }
+        AlertDialog.Builder(this).setTitle("Rekod aktiviti").setView(layout)
+            .setNegativeButton("Batal", null)
+            .setPositiveButton("Simpan") { _, _ ->
+                val activity = type.text.toString().trim()
+                val minutes = duration.text.toString().toLongOrNull() ?: 0L
+                val km = distance.text.toString().toDoubleOrNull() ?: 0.0
+                val stepCount = steps.text.toString().toLongOrNull() ?: 0L
+                if (activity.isBlank() || minutes <= 0 || km < 0 || stepCount < 0) {
+                    Toast.makeText(this, "Masukkan jenis aktiviti dan tempoh yang sah.", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
+                lifecycleScope.launch {
+                    val now = java.time.LocalDateTime.now().toString()
+                    db.fitnessDao().addSession(FitnessSession(
+                        patientId = selectedPatientId,
+                        activityType = activity,
+                        startedAt = now,
+                        endedAt = now,
+                        durationSeconds = minutes * 60,
+                        distanceMeters = km * 1000.0,
+                        steps = stepCount,
+                        notes = notes.text.toString().trim()
+                    ))
+                    runOnUiThread { showFitness() }
+                }
+            }.show()
+    }
+
+    private fun addFitnessMetricDialog(metricType: String, title: String, unit: String) {
+        val amount = EditText(this).apply {
+            hint = "Nilai ($unit)"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+        }
+        AlertDialog.Builder(this).setTitle(title).setView(amount)
+            .setNegativeButton("Batal", null)
+            .setPositiveButton("Simpan") { _, _ ->
+                val value = amount.text.toString().toDoubleOrNull()
+                if (value == null || value <= 0) {
+                    Toast.makeText(this, "Masukkan nilai yang sah.", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
+                lifecycleScope.launch {
+                    db.fitnessDao().addMetric(FitnessMetric(
+                        patientId = selectedPatientId,
+                        metricType = metricType,
+                        value = value,
+                        unit = unit,
+                        recordedAt = java.time.LocalDateTime.now().toString()
+                    ))
+                    runOnUiThread { showFitness() }
+                }
+            }.show()
+    }
+
+    private fun addFitnessGoalDialog() {
+        val type = EditText(this).apply { hint = "Sasaran: langkah, berjalan, air, tidur..." }
+        val target = EditText(this).apply { hint = "Nilai sasaran"; inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL }
+        val unit = EditText(this).apply { hint = "Unit: langkah, km, ml, jam" }
+        val period = EditText(this).apply { hint = "Tempoh: harian / mingguan / bulanan" }
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+            listOf(type, target, unit, period).forEach { addView(it, LayoutParams(-1, LayoutParams.WRAP_CONTENT)) }
+        }
+        AlertDialog.Builder(this).setTitle("Sasaran peribadi").setView(layout)
+            .setNegativeButton("Batal", null)
+            .setPositiveButton("Simpan") { _, _ ->
+                val value = target.text.toString().toDoubleOrNull()
+                if (type.text.isBlank() || value == null || value <= 0 || unit.text.isBlank() || period.text.isBlank()) {
+                    Toast.makeText(this, "Lengkapkan semua maklumat sasaran.", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
+                lifecycleScope.launch {
+                    db.fitnessDao().addGoal(FitnessGoal(
+                        patientId = selectedPatientId,
+                        goalType = type.text.toString().trim(),
+                        targetValue = value,
+                        unit = unit.text.toString().trim(),
+                        period = period.text.toString().trim(),
+                        startDate = java.time.LocalDate.now().toString()
+                    ))
+                    runOnUiThread { showFitness() }
+                }
+            }.show()
+    }
 
             private fun showPatients() {
         base("Profil Keluarga")
