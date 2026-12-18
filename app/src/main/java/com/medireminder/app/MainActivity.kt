@@ -365,7 +365,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
 
             runOnUiThread {
                 if (activePatient != null) {
-                    activeProfileLabel.text = "👤  PROFIL AKTIF: ${activePatient.name}"
+                    activeProfileLabel.text = "👤  ${ui("PROFIL AKTIF: ")}${activePatient.name}"
                 } else {
                     selectedPatientId = 0L
                     getSharedPreferences("medi_reminder", MODE_PRIVATE)
@@ -883,8 +883,74 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         "Peringatan mesra. Sudah tiba masa untuk mengambil ubat anda." to "Friendly reminder. It is time to take your medicine.",
         "Peringatan ubat." to "Medication reminder.",
         "Peringatan temu janji." to "Appointment reminder.",
-        "Batal" to "Cancel"
-    )
+        "Batal" to "Cancel",
+        "PROFIL AKTIF: " to "ACTIVE PROFILE: ",
+        "Kiraan menggunakan sensor langkah telefon. Untuk peringkat ini, bacaan dikemas kini ketika skrin aktiviti dibuka sahaja; ia bukan pemantauan latar belakang sepanjang hari. Bacaan bermula apabila pemantauan kali pertama diaktifkan pada hari tersebut." to "Step counting uses the phone's step sensor. At this stage, readings update only while the Activity screen is open; this is not all-day background monitoring. Counting begins when tracking is first enabled on that day.",
+        "Sedang menunggu sensor langkah…" to "Waiting for step sensor…",
+        "Telefon ini tidak mempunyai sensor kiraan langkah." to "This phone does not have a step-counting sensor.",
+        "Benarkan akses aktiviti" to "Allow activity access",
+        "Kembali" to "Back",
+        "Nama: " to "Name: ",
+        "Jenis darah: " to "Blood type: ",
+        "Belum dinyatakan" to "Not specified",
+        " (isytihar pengguna; belum disahkan)" to " (user-declared; not verified)",
+        "Waris: " to "Emergency contact: ",
+        "Belum diisi" to "Not provided",
+        "Telefon waris: " to "Emergency contact phone: ",
+        "Kemaskini Maklumat Kecemasan" to "Update Emergency Information",
+        "Nama waris" to "Emergency contact name",
+        "Telefon waris" to "Emergency contact phone",
+        "Maklumat waris" to "Emergency contact details",
+        "Rekod Alahan" to "Allergy Records",
+        "Belum ada alahan direkodkan. Rekodkan alahan yang diketahui; jangan anggap kosong sebagai tiada alahan." to "No allergies have been recorded. Add any known allergies; an empty list does not mean there are no allergies.",
+        "Reaksi: " to "Reaction: ",
+        "Tahap: " to "Severity: ",
+        "Tidak dinyatakan" to "Not specified",
+        "＋ Tambah Alahan" to "＋ Add Allergy",
+        "Alahan (ubat/makanan/bahan)" to "Allergy (medicine/food/substance)",
+        "Reaksi" to "Reaction",
+        "Tahap (ringan/sederhana/teruk/tidak pasti)" to "Severity (mild/moderate/severe/unknown)",
+        "Catatan" to "Notes",
+        "Tambah alahan" to "Add Allergy",
+        "Sejarah Perubatan" to "Medical History",
+        "Belum ada sejarah perubatan direkodkan." to "No medical history has been recorded.",
+        "Tarikh: " to "Date: ",
+        "＋ Tambah Sejarah" to "＋ Add History",
+        "Keadaan/penyakit" to "Condition/illness",
+        "Tarikh diagnosis (pilihan)" to "Diagnosis date (optional)",
+        "Tambah sejarah perubatan" to "Add Medical History",
+        "Cuaca Semasa" to "Current Weather",
+        "Lokasi hanya digunakan apabila anda menekan semak cuaca. Aplikasi tidak menjejak lokasi secara berterusan. Sambungan internet diperlukan untuk mendapatkan ramalan." to "Your location is used only when you request a weather check. The app does not track your location continuously. An internet connection is required to retrieve the forecast.",
+        "Sedang mendapatkan lokasi anggaran daripada telefon…" to "Getting an approximate location from your phone…",
+        "Tidak dapat mendapatkan lokasi. Semak tetapan lokasi telefon." to "Unable to get your location. Check your phone's location settings.",
+        "Maklumat cuaca tidak dapat diperoleh. Semak sambungan internet dan cuba lagi." to "Weather information is unavailable. Check your internet connection and try again.",
+        "Koordinat anggaran: %.3f, %.3f" to "Approximate coordinates: %.3f, %.3f",
+        "Suhu: " to "Temperature: ",
+        "Terasa seperti: " to "Feels like: ",
+        "Kelembapan: " to "Humidity: ",
+        "Hujan semasa: " to "Current precipitation: ",
+        "Angin: " to "Wind: ",
+        "Kebarangkalian hujan maksimum hari ini: " to "Maximum chance of rain today: ",
+        "Sumber: Open-Meteo. Data ramalan boleh berubah dan bukan amaran rasmi cuaca." to "Source: Open-Meteo. Forecast data may change and is not an official weather warning.",
+        "Nota & Arkib Dokumen Kesihatan" to "Health Documents & Archive",
+        "Simpan gambar arahan doktor, surat klinik, keputusan makmal dan nota kesihatan. Gambar asal serta maklumat lawatan disimpan pada telefon untuk rujukan kemudian." to "Save photos of doctors' instructions, clinic letters, lab results and health notes. Original images and visit details are stored on this phone for future reference.",
+        "📷 Ambil Gambar Dengan Kamera" to "📷 Take Photo with Camera",
+        "＋ Pilih Gambar Dari Galeri" to "＋ Choose Image from Gallery",
+        "Cari tajuk, klinik, kategori atau nota" to "Search title, clinic, category or notes",
+        "Belum ada dokumen disimpan." to "No documents saved yet.",
+        "Tiada dokumen sepadan dengan carian." to "No documents match your search.",
+        "Tarikh lawatan: " to "Visit date: ",
+        "Tempat: " to "Facility: ",
+        "Lihat nota & dokumen" to "View Notes & Document",
+        "Padam dokumen" to "Delete Document",
+        "Padam dokumen?" to "Delete document?",
+        "Gambar asal dan nota dokumen ini akan dipadam daripada telefon." to "The original image and notes for this document will be deleted from this phone.",
+        "Kebenaran aktiviti tidak diberi." to "Activity permission was not granted.",
+        "Kebenaran lokasi tidak diberi. Cuaca sekitar tidak dapat disemak." to "Location permission was not granted. Local weather cannot be checked.",
+        "Kamera tidak dapat dibuka. Sila cuba pilih gambar dari galeri." to "The camera could not be opened. Please choose an image from the gallery instead.",
+        "Gagal menyimpan gambar dokumen." to "Failed to save the document image.",
+        "Sedang menunggu sensor langkah…" to "Waiting for step sensor…"
+
 
     private fun ui(text: String): String = when (currentLanguage()) {
         "en" -> englishUi[text] ?: text
@@ -1363,7 +1429,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             }
             startActivityForResult(intent, 8111)
         }
-        val search = EditText(this).apply { hint = "Cari tajuk, klinik, kategori atau nota"; textSize = 14f }
+        val search = EditText(this).apply { hint = ui("Cari tajuk, klinik, kategori atau nota"); textSize = 14f }
         body.addView(search, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
         val listArea = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         body.addView(listArea, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
@@ -1377,7 +1443,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             }
             if (filtered.isEmpty()) {
                 val empty = TextView(this).apply {
-                    text = if (allDocs.isEmpty()) "Belum ada dokumen disimpan." else "Tiada dokumen sepadan dengan carian."
+                    text = ui(if (allDocs.isEmpty()) "Belum ada dokumen disimpan." else "Tiada dokumen sepadan dengan carian.")
                     textSize = 14f; setTextColor(muted); setPadding(0, dp(12), 0, dp(12))
                 }
                 listArea.addView(empty)
@@ -1648,12 +1714,12 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         lifecycleScope.launch {
             val p = db.dao().allPatients().firstOrNull { it.id == selectedPatientId } ?: return@launch
             runOnUiThread {
-                card("Nama: " + p.name + "\nJenis darah: " + p.bloodGroup.ifBlank { "Belum dinyatakan" } + " (isytihar pengguna; belum disahkan)\nWaris: " + p.emergencyContactName.ifBlank { "Belum diisi" } + "\nTelefon waris: " + p.emergencyContactPhone.ifBlank { "Belum diisi" })
+                card(ui("Nama: ") + p.name + "\n" + ui("Jenis darah: ") + ui(p.bloodGroup.ifBlank { "Belum dinyatakan" }) + ui(" (isytihar pengguna; belum disahkan)") + "\n" + ui("Waris: ") + ui(p.emergencyContactName.ifBlank { "Belum diisi" }) + "\n" + ui("Telefon waris: ") + ui(p.emergencyContactPhone.ifBlank { "Belum diisi" }))
                 button("Kemaskini Maklumat Kecemasan") {
-                    val n = EditText(this@MainActivity).apply { hint = "Nama waris"; setText(p.emergencyContactName) }
-                    val t = EditText(this@MainActivity).apply { hint = "Telefon waris"; setText(p.emergencyContactPhone); inputType = android.text.InputType.TYPE_CLASS_PHONE }
+                    val n = EditText(this@MainActivity).apply { hint = ui("Nama waris"); setText(p.emergencyContactName) }
+                    val t = EditText(this@MainActivity).apply { hint = ui("Telefon waris"); setText(p.emergencyContactPhone); inputType = android.text.InputType.TYPE_CLASS_PHONE }
                     val box = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL; setPadding(24,8,24,0); addView(n); addView(t) }
-                    AlertDialog.Builder(this@MainActivity).setTitle("Maklumat waris").setView(box).setNegativeButton("Batal",null).setPositiveButton("Simpan") { _,_ ->
+                    AlertDialog.Builder(this@MainActivity).setTitle(ui("Maklumat waris")).setView(box).setNegativeButton("Batal",null).setPositiveButton("Simpan") { _,_ ->
                         lifecycleScope.launch { db.dao().updatePatient(p.copy(emergencyContactName=n.text.toString().trim(), emergencyContactPhone=t.text.toString().trim())); runOnUiThread { showEmergencyCard() } }
                     }.show()
                 }
@@ -1669,9 +1735,9 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             val items = db.dao().allAllergies().filter { it.patientId == selectedPatientId }
             runOnUiThread {
                 if (items.isEmpty()) card("Belum ada alahan direkodkan. Rekodkan alahan yang diketahui; jangan anggap kosong sebagai tiada alahan.")
-                items.forEach { a -> card(a.allergen + "\nReaksi: " + a.reaction.ifBlank { "Tidak dinyatakan" } + "\nTahap: " + a.severity.ifBlank { "Tidak dinyatakan" } + "\n" + a.notes) }
+                items.forEach { a -> card(a.allergen + "\n" + ui("Reaksi: ") + ui(a.reaction.ifBlank { "Tidak dinyatakan" }) + "\n" + ui("Tahap: ") + ui(a.severity.ifBlank { "Tidak dinyatakan" }) + "\n" + a.notes) }
                 button("＋ Tambah Alahan") {
-                    val es = listOf("Alahan (ubat/makanan/bahan)","Reaksi","Tahap (ringan/sederhana/teruk/tidak pasti)","Catatan").map { EditText(this@MainActivity).apply { hint=it } }
+                    val es = listOf("Alahan (ubat/makanan/bahan)","Reaksi","Tahap (ringan/sederhana/teruk/tidak pasti)","Catatan").map { EditText(this@MainActivity).apply { hint=ui(it) } }
                     val box = LinearLayout(this@MainActivity).apply { orientation=LinearLayout.VERTICAL; setPadding(24,8,24,0); es.forEach { addView(it) } }
                     AlertDialog.Builder(this@MainActivity).setTitle("Tambah alahan").setView(box).setNegativeButton("Batal",null).setPositiveButton("Simpan") { _,_ ->
                         val v = es.map { it.text.toString().trim() }
@@ -1690,9 +1756,9 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             val items = db.dao().medicalHistory(selectedPatientId).first()
             runOnUiThread {
                 if (items.isEmpty()) card("Belum ada sejarah perubatan direkodkan.")
-                items.forEach { a -> card(a.condition + "\nTarikh: " + a.diagnosedAt.ifBlank { "Tidak dinyatakan" } + "\n" + a.notes) }
+                items.forEach { a -> card(a.condition + "\n" + ui("Tarikh: ") + a.diagnosedAt.ifBlank { ui("Tidak dinyatakan") } + "\n" + a.notes) }
                 button("＋ Tambah Sejarah") {
-                    val es = listOf("Keadaan/penyakit","Tarikh diagnosis (pilihan)","Catatan").map { EditText(this@MainActivity).apply { hint=it } }
+                    val es = listOf("Keadaan/penyakit","Tarikh diagnosis (pilihan)","Catatan").map { EditText(this@MainActivity).apply { hint=ui(it) } }
                     val box = LinearLayout(this@MainActivity).apply { orientation=LinearLayout.VERTICAL; setPadding(24,8,24,0); es.forEach { addView(it) } }
                     AlertDialog.Builder(this@MainActivity).setTitle("Tambah sejarah perubatan").setView(box).setNegativeButton("Batal",null).setPositiveButton("Simpan") { _,_ ->
                         val v = es.map { it.text.toString().trim() }
@@ -2003,7 +2069,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         base("Aktiviti & Langkah")
         card("Kiraan menggunakan sensor langkah telefon. Untuk peringkat ini, bacaan dikemas kini ketika skrin aktiviti dibuka sahaja; ia bukan pemantauan latar belakang sepanjang hari. Bacaan bermula apabila pemantauan kali pertama diaktifkan pada hari tersebut.")
         stepCounterView = TextView(this).apply {
-            text = "Sedang menunggu sensor langkah…"
+            text = ui("Sedang menunggu sensor langkah…")
             textSize = 22f
             gravity = Gravity.CENTER
             setTextColor(darkGreen)
@@ -2025,7 +2091,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         val manager = getSystemService(SENSOR_SERVICE) as SensorManager
         val sensor = manager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
         if (sensor == null) {
-            stepCounterView?.text = "Telefon ini tidak mempunyai sensor kiraan langkah."
+            stepCounterView?.text = ui("Telefon ini tidak mempunyai sensor kiraan langkah.")
             return
         }
         stepTrackingActive = true
