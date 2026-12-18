@@ -2643,7 +2643,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 return@button
             }
             if (parsedDateTime == null || parsedDateTime <= System.currentTimeMillis()) {
-                date.error = "Masukkan tarikh (YYYY-MM-DD) dan masa masa hadapan (HH:MM) yang sah"
+                date.error = "Masukkan tarikh (YYYY-MM-DD) dan masa (HH:MM) yang sah serta belum berlalu"
                 time.error = "Masa temu janji mesti sah dan belum berlalu"
                 return@button
             }
