@@ -22,9 +22,7 @@ import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.medireminder.app.data.AppDatabase
 import com.medireminder.app.data.FitnessSession
-import com.medireminder.app.data.MIGRATION_1_2
-import com.medireminder.app.data.MIGRATION_2_3
-import com.medireminder.app.data.MIGRATION_3_4
+import com.medireminder.app.data.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
