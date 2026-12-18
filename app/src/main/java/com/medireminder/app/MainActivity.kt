@@ -39,6 +39,7 @@ import java.util.UUID
 import java.util.concurrent.Executor
 
 class MainActivity : FragmentActivity() {
+    companion object { private const val FITNESS_LOCATION_PERMISSION_REQUEST = 742 }
 
     private lateinit var db: AppDatabase
     private lateinit var body: LinearLayout
@@ -48,6 +49,7 @@ class MainActivity : FragmentActivity() {
     private val RESTORE_BACKUP = 8102
     private val CREATE_REPORT_PDF = 8103
     private var pendingReportText: String = ""
+    private var pendingFitnessActivityType: String = ""
     private var pendingBackupPassword: CharArray? = null
     private var unlockPromptShowing = false
     private var appUnlocked = false
@@ -125,6 +127,49 @@ class MainActivity : FragmentActivity() {
     }
 
 
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == FITNESS_LOCATION_PERMISSION_REQUEST) {
+            val granted = grantResults.any { it == PackageManager.PERMISSION_GRANTED }
+            if (granted && pendingFitnessActivityType.isNotBlank()) {
+                launchFitnessTracking(pendingFitnessActivityType)
+            } else {
+                Toast.makeText(this, "Kebenaran lokasi diperlukan untuk penjejakan GPS.", Toast.LENGTH_LONG).show()
+            }
+            pendingFitnessActivityType = ""
+        }
+    }
+
+    private fun startFitnessGps(activityType: String) {
+        if (!requirePatient()) return
+        val fine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val coarse = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!fine && !coarse) {
+            pendingFitnessActivityType = activityType
+            ActivityCompat.requestPermissions(
+                this,
+                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+                FITNESS_LOCATION_PERMISSION_REQUEST
+            )
+            return
+        }
+        launchFitnessTracking(activityType)
+    }
+
+    private fun launchFitnessTracking(activityType: String) {
+        val intent = Intent(this, FitnessTrackingService::class.java).apply {
+            action = FitnessTrackingService.ACTION_START
+            putExtra(FitnessTrackingService.EXTRA_PATIENT_ID, selectedPatientId)
+            putExtra(FitnessTrackingService.EXTRA_ACTIVITY_TYPE, activityType)
+        }
+        try {
+            ContextCompat.startForegroundService(this, intent)
+            Toast.makeText(this, "Penjejakan GPS $activityType bermula. Gunakan notifikasi untuk menghentikannya.", Toast.LENGTH_LONG).show()
+        } catch (error: Exception) {
+            Toast.makeText(this, "Tidak dapat memulakan GPS: ${error.message ?: "ralat tidak diketahui"}", Toast.LENGTH_LONG).show()
+        }
+    }
 
     override fun onResume() {
         super.onResume()
@@ -736,6 +781,9 @@ class MainActivity : FragmentActivity() {
             }
         }
         button("＋ Rekod Aktiviti") { addFitnessSessionDialog() }
+        button("📍 Mulakan GPS Berjalan") { startFitnessGps("Walking") }
+        button("🏃 Mulakan GPS Jogging / Larian") { startFitnessGps("Running") }
+        button("🚴 Mulakan GPS Berbasikal") { startFitnessGps("Cycling") }
         button("💧 Rekod Pengambilan Air") { addFitnessMetricDialog("HYDRATION_ML", "Pengambilan air", "ml") }
         button("🌙 Rekod Tempoh Tidur") { addFitnessMetricDialog("SLEEP_HOURS", "Tempoh tidur", "jam") }
         button("❤️ Rekod Denyutan Jantung") { addFitnessMetricDialog("HEART_RATE_BPM", "Denyutan jantung", "bpm") }
