@@ -950,7 +950,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         "Kamera tidak dapat dibuka. Sila cuba pilih gambar dari galeri." to "The camera could not be opened. Please choose an image from the gallery instead.",
         "Gagal menyimpan gambar dokumen." to "Failed to save the document image.",
         "Sedang menunggu sensor langkah…" to "Waiting for step sensor…"
-
+    )
 
     private fun ui(text: String): String = when (currentLanguage()) {
         "en" -> englishUi[text] ?: text
@@ -1715,7 +1715,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             val p = db.dao().allPatients().firstOrNull { it.id == selectedPatientId } ?: return@launch
             runOnUiThread {
                 card(ui("Nama: ") + p.name + "\n" + ui("Jenis darah: ") + ui(p.bloodGroup.ifBlank { "Belum dinyatakan" }) + ui(" (isytihar pengguna; belum disahkan)") + "\n" + ui("Waris: ") + ui(p.emergencyContactName.ifBlank { "Belum diisi" }) + "\n" + ui("Telefon waris: ") + ui(p.emergencyContactPhone.ifBlank { "Belum diisi" }))
-                button("Kemaskini Maklumat Kecemasan") {
+                button(ui("Kemaskini Maklumat Kecemasan")) {
                     val n = EditText(this@MainActivity).apply { hint = ui("Nama waris"); setText(p.emergencyContactName) }
                     val t = EditText(this@MainActivity).apply { hint = ui("Telefon waris"); setText(p.emergencyContactPhone); inputType = android.text.InputType.TYPE_CLASS_PHONE }
                     val box = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL; setPadding(24,8,24,0); addView(n); addView(t) }
@@ -1734,12 +1734,12 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         lifecycleScope.launch {
             val items = db.dao().allAllergies().filter { it.patientId == selectedPatientId }
             runOnUiThread {
-                if (items.isEmpty()) card("Belum ada alahan direkodkan. Rekodkan alahan yang diketahui; jangan anggap kosong sebagai tiada alahan.")
+                if (items.isEmpty()) card(ui("Belum ada alahan direkodkan. Rekodkan alahan yang diketahui; jangan anggap kosong sebagai tiada alahan."))
                 items.forEach { a -> card(a.allergen + "\n" + ui("Reaksi: ") + ui(a.reaction.ifBlank { "Tidak dinyatakan" }) + "\n" + ui("Tahap: ") + ui(a.severity.ifBlank { "Tidak dinyatakan" }) + "\n" + a.notes) }
-                button("＋ Tambah Alahan") {
+                button(ui("＋ Tambah Alahan")) {
                     val es = listOf("Alahan (ubat/makanan/bahan)","Reaksi","Tahap (ringan/sederhana/teruk/tidak pasti)","Catatan").map { EditText(this@MainActivity).apply { hint=ui(it) } }
                     val box = LinearLayout(this@MainActivity).apply { orientation=LinearLayout.VERTICAL; setPadding(24,8,24,0); es.forEach { addView(it) } }
-                    AlertDialog.Builder(this@MainActivity).setTitle("Tambah alahan").setView(box).setNegativeButton("Batal",null).setPositiveButton("Simpan") { _,_ ->
+                    AlertDialog.Builder(this@MainActivity).setTitle(ui("Tambah alahan")).setView(box).setNegativeButton("Batal",null).setPositiveButton("Simpan") { _,_ ->
                         val v = es.map { it.text.toString().trim() }
                         if (v[0].isNotBlank()) lifecycleScope.launch { db.dao().addAllergy(AllergyRecord(patientId=selectedPatientId,allergen=v[0],reaction=v[1],severity=v[2],notes=v[3])); runOnUiThread { showAllergies() } }
                     }.show()
@@ -1757,10 +1757,10 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             runOnUiThread {
                 if (items.isEmpty()) card("Belum ada sejarah perubatan direkodkan.")
                 items.forEach { a -> card(a.condition + "\n" + ui("Tarikh: ") + a.diagnosedAt.ifBlank { ui("Tidak dinyatakan") } + "\n" + a.notes) }
-                button("＋ Tambah Sejarah") {
+                button(ui("＋ Tambah Sejarah")) {
                     val es = listOf("Keadaan/penyakit","Tarikh diagnosis (pilihan)","Catatan").map { EditText(this@MainActivity).apply { hint=ui(it) } }
                     val box = LinearLayout(this@MainActivity).apply { orientation=LinearLayout.VERTICAL; setPadding(24,8,24,0); es.forEach { addView(it) } }
-                    AlertDialog.Builder(this@MainActivity).setTitle("Tambah sejarah perubatan").setView(box).setNegativeButton("Batal",null).setPositiveButton("Simpan") { _,_ ->
+                    AlertDialog.Builder(this@MainActivity).setTitle(ui("Tambah sejarah perubatan")).setView(box).setNegativeButton("Batal",null).setPositiveButton("Simpan") { _,_ ->
                         val v = es.map { it.text.toString().trim() }
                         if (v[0].isNotBlank()) lifecycleScope.launch { db.dao().addMedicalHistory(MedicalHistoryRecord(patientId=selectedPatientId,condition=v[0],diagnosedAt=v[1],notes=v[2])); runOnUiThread { showMedicalHistory() } }
                     }.show()
