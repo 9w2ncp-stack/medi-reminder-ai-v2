@@ -116,3 +116,35 @@ Profile deletion must be scoped to the selected profile only. Before implementat
 
 ### Screenshot evidence
 The supplied Family Spaces screen shows three spaces ("Keluarga Saya" with 2 profiles, "MUHAMMAD NAZRIN ALIAS" with 0 profiles and active, and "mn" with 0 profiles), while the header says "Active profile: None selected". The screen itself does not establish whether the two zero-profile spaces are accidental; audit the database creation history and user flows before removing anything. Do not auto-delete or merge any Family Space or move records without explicit user confirmation and a verified backup.
+
+
+## Confirmed profile hierarchy and UI redesign requirements (2026-12-18)
+
+### Profile hierarchy
+- Present the active family workspace as the container, not as if it were a patient profile.
+- Inside that workspace, show exactly one clearly labelled MASTER PROFILE owner (editable and deletable only through the stronger master-deletion flow) and a separate SUB-PROFILES / FAMILY MEMBERS section containing any number of member profiles.
+- Each sub-profile has its own Edit and Delete actions. Deleting a sub-profile deletes only that member and all linked data after explicit confirmation; other profiles and the master remain untouched.
+- The master profile also has Edit and Delete. Master deletion requires three distinct confirmations: (1) clear warning explaining that the whole family workspace and all linked data will be deleted, (2) deliberate typed confirmation such as PADAM, and (3) device credential/biometric authentication. If any step is cancelled or fails, do not delete anything.
+- Do not confuse Family Space management with patient-profile management. If multiple family workspaces remain supported, place workspace switching/management in a separate, clearly named screen/section. Never show workspace names in the patient-profile list.
+- Do not automatically remove, merge or rename existing workspaces during the redesign. Audit their contents and obtain explicit confirmation before any destructive cleanup.
+
+### Profile screen visual and usability redesign
+- Replace the visually crowded mixed list with a clear hierarchy: page title; active family workspace; MASTER PROFILE card; SUB-PROFILES / FAMILY MEMBERS list; prominent Add Family Member action.
+- Use distinct visual treatment and text labels for MASTER PROFILE and SUB-PROFILE. Do not rely on color or icons alone to communicate the distinction.
+- Each profile row/card shows the person's name, role label and a consistent compact Edit action and Delete action. Avoid oversized full-width purple buttons for every profile.
+- Make the currently selected patient explicit and distinct from the active family workspace. Use separate labels such as “Active family space” and “Selected health profile”; never show “Active profile: None selected” when a profile is actually selected.
+- Put medication, health records, appointments, documents, reports and activity under the currently selected profile, with a persistent visible indication of whose records are being viewed.
+- Keep navigation and Settings consistent across the app: consistent spacing, typography, icon style, button sizes, card radius, contrast and back navigation; simplify Settings categories and avoid redundant controls.
+- Full Malay (Bahasa Melayu Malaysia) and English localization is required on every profile screen, dialog, button, validation/error message and empty state. No mixed-language screen. Persist the chosen language through navigation, Back, app restart and process recreation.
+- Layout must be responsive on the user's Android phone, accessible, readable and usable with large touch targets. Avoid clutter and excessive decorative gradients.
+
+### Acceptance tests
+- Create multiple sub-profiles under one master; verify each can be selected, edited and independently managed.
+- Verify all profile-linked modules always show the selected person's name and never mix data between members.
+- Delete one sub-profile and verify only that profile and its linked data are removed; master and other members remain intact.
+- Exercise all three master-deletion confirmations, cancellation at each step, failed biometric/device authentication and successful confirmation on a test copy only.
+- Verify Family Space switching is separate from profile selection and that existing empty spaces are not silently removed.
+- Run screenshot/UI checks for Malay and English on Profile, Family Space, Settings and linked module headers; verify no mixed strings and correct selected-profile state.
+- Do not run destructive deletion tests against the user's live v242 data. Use disposable test data and retain v242 as rollback baseline.
+
+Status: SPECIFICATION CONFIRMED BY USER; IMPLEMENTATION AND DEVICE TESTS NOT YET VERIFIED.
