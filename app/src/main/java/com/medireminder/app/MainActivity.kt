@@ -1875,46 +1875,94 @@ class MainActivity : FragmentActivity(), SensorEventListener {
 
     private fun showFamilySpaces() {
         base("Ruang Keluarga")
-        card("Setiap ruang menyimpan profil, ubat, rekod kesihatan, dokumen dan sesi jogging secara berasingan. Data sedia ada dikekalkan dalam ruang Keluarga Saya.")
+        label("PENGURUSAN RUANG")
+        card("Ruang keluarga ialah tempat penyimpanan. Profil kesihatan ahli keluarga diurus secara berasingan di dalam setiap ruang. Pilih satu ruang untuk melihat profil di dalamnya.")
+
         lifecycleScope.launch {
             val spaces = db.dao().allFamilySpaces()
-            val counts = spaces.associate { space ->
-                space.id to db.dao().allPatientsInFamilySpace(space.id).count { !it.archived }
+            val profilesBySpace = spaces.associate { space ->
+                space.id to db.dao().allPatientsInFamilySpace(space.id).filter { !it.archived }
             }
+            val activeProfiles = profilesBySpace[activeFamilySpaceId].orEmpty()
+            val selectedProfile = activeProfiles.firstOrNull { it.id == selectedPatientId }
+
             runOnUiThread {
-                if (spaces.isEmpty()) card("Tiada ruang keluarga ditemui.")
-                spaces.forEach { space ->
-                    val count = counts[space.id] ?: 0
-                    button("👨‍👩‍👧‍👦  ${space.name} · $count profil" + if (space.id == activeFamilySpaceId) "  ✓ Aktif" else "") {
-                        activeFamilySpaceId = space.id
-                        securityPrefs.edit().putLong("active_family_space_id", space.id).apply()
-                        selectedPatientId = 0L
-                        securityPrefs.edit().remove("selected_patient_id").apply()
-                        showHome()
+                label("RUANG KELUARGA AKTIF")
+                val activeSpace = spaces.firstOrNull { it.id == activeFamilySpaceId }
+                if (activeSpace != null) {
+                    card("RUANG AKTIF\n${activeSpace.name}\n${activeProfiles.size} profil ahli keluarga")
+                } else {
+                    card("Tiada ruang keluarga aktif. Sila pilih atau cipta ruang keluarga.")
+                }
+
+                label("PROFIL KESIHATAN DIPILIH")
+                card(
+                    if (selectedProfile != null) "Profil yang sedang dibuka: ${selectedProfile.name}"
+                    else "Belum ada profil kesihatan dipilih. Pilih profil ahli keluarga selepas membuka ruang."
+                )
+                button("Lihat / Urus Profil Ahli Keluarga") {
+                    selectedPatientId = 0L
+                    securityPrefs.edit().remove("selected_patient_id").apply()
+                    showPatients()
+                }
+
+                label("SEMUA RUANG KELUARGA")
+                if (spaces.isEmpty()) {
+                    card("Tiada ruang keluarga ditemui.")
+                } else {
+                    spaces.forEach { space ->
+                        val members = profilesBySpace[space.id].orEmpty()
+                        val isActive = space.id == activeFamilySpaceId
+                        menuButton(
+                            if (isActive) "✓" else "⌂",
+                            space.name,
+                            "${members.size} profil ahli keluarga" + if (isActive) " · Ruang aktif" else " · Tekan untuk tukar ruang"
+                        ) {
+                            activeFamilySpaceId = space.id
+                            selectedPatientId = 0L
+                            securityPrefs.edit()
+                                .putLong("active_family_space_id", space.id)
+                                .remove("selected_patient_id")
+                                .apply()
+                            showPatients()
+                        }
                     }
                 }
-                button("+ Daftar Ruang Keluarga") {
-                    val name = EditText(this@MainActivity).apply { hint = "Nama ruang keluarga" }
+
+                button("+ Cipta Ruang Keluarga") {
+                    val name = EditText(this@MainActivity).apply {
+                        hint = ui("Nama ruang keluarga")
+                        textSize = 16f
+                        setSingleLine(true)
+                    }
                     AlertDialog.Builder(this@MainActivity)
-                        .setTitle("Daftar Ruang Keluarga")
+                        .setTitle(ui("Cipta Ruang Keluarga"))
                         .setView(name)
-                        .setPositiveButton("Simpan") { _, _ ->
+                        .setNegativeButton(ui("Batal"), null)
+                        .setPositiveButton(ui("Simpan")) { _, _ ->
                             val value = name.text.toString().trim()
-                            if (value.isBlank()) Toast.makeText(this@MainActivity, "Nama ruang diperlukan.", Toast.LENGTH_LONG).show()
-                            else lifecycleScope.launch {
+                            if (value.isBlank()) {
+                                Toast.makeText(this@MainActivity, ui("Nama ruang diperlukan."), Toast.LENGTH_LONG).show()
+                            } else lifecycleScope.launch {
                                 val now = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US).format(java.util.Date())
-                                val id = runCatching { db.dao().addFamilySpace(FamilySpace(name = value, createdAt = now, updatedAt = now)) }.getOrDefault(-1L)
+                                val id = runCatching {
+                                    db.dao().addFamilySpace(FamilySpace(name = value, createdAt = now, updatedAt = now))
+                                }.getOrDefault(-1L)
                                 runOnUiThread {
                                     if (id > 0) {
                                         activeFamilySpaceId = id
-                                        securityPrefs.edit().putLong("active_family_space_id", id).remove("selected_patient_id").apply()
                                         selectedPatientId = 0L
+                                        securityPrefs.edit()
+                                            .putLong("active_family_space_id", id)
+                                            .remove("selected_patient_id")
+                                            .apply()
                                         showPatients()
-                                    } else Toast.makeText(this@MainActivity, "Nama ruang sudah digunakan atau tidak dapat disimpan.", Toast.LENGTH_LONG).show()
+                                    } else {
+                                        Toast.makeText(this@MainActivity, ui("Nama ruang sudah digunakan atau tidak dapat disimpan."), Toast.LENGTH_LONG).show()
+                                    }
                                 }
                             }
                         }
-                        .setNegativeButton("Batal", null)
                         .show()
                 }
                 button("Kembali ke Utama") { showHome() }
