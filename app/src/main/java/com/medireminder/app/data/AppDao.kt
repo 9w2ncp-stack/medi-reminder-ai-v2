@@ -131,7 +131,7 @@ interface AppDao {
     @Query("DELETE FROM caregiver_permissions WHERE patientId = :patientId")
     suspend fun deleteCaregiverPermissionsForPatient(patientId: Long)
 
-    @Query("DELETE FROM audit_logs WHERE entityId = :patientId")
+    @Query("DELETE FROM audit_logs WHERE entityType = 'PATIENT' AND entityId = :patientId")
     suspend fun deleteAuditLogsForPatient(patientId: Long)
 
     @Query("DELETE FROM patients WHERE id = :patientId")
