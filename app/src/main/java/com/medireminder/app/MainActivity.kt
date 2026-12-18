@@ -1231,6 +1231,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         base("Rekod & Pemantauan")
         menuButton("🩺", "Rekod Kesihatan", "Masukkan bacaan kesihatan") { showRecords() }
         menuButton("📈", "Trend Kesihatan", "Lihat perubahan berdasarkan rekod tersimpan") { showHealthTrends() }
+        menuButton("🏃", "Fitness & Aktiviti", "GPS, senaman, hidrasi, tidur dan sasaran") { showFitness() }
         menuButton("👟", "Aktiviti & Langkah", "Bacaan langkah daripada sensor telefon semasa skrin ini dibuka") { showActivity() }
         menuButton("📊", "Laporan Kesihatan", "Ringkasan rekod kesihatan") { showHealthReport() }
         button("Kembali ke Utama") { showHome() }
