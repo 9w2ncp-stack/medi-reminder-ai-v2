@@ -2198,7 +2198,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                     val distanceKm = session.distanceMeters / 1000.0
                     val averageSpeed = if (session.durationSeconds > 0 && session.distanceMeters > 0) session.distanceMeters / session.durationSeconds * 3.6 else 0.0
                     card("${session.activityType} · ${session.startedAt}\nTempoh: ${session.durationSeconds / 60} minit · Jarak: ${"%.2f".format(Locale.US, distanceKm)} km\nKelajuan purata: ${"%.2f".format(Locale.US, averageSpeed)} km/j")
-                    button("🗺 Lihat laluan peta & butiran") { showFitnessRouteDetails(session) }
+                    button("📋 Buka halaman aktiviti") { showFitnessRouteDetails(session) }
                     button("🖨 Cetak rekod aktiviti") { exportFitnessReport(session) }
                 }
                 label("METRIK TERKINI")
@@ -2246,56 +2246,81 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         val calorieText = if (session.calories > 0.0 && meta.optBoolean("caloriesEstimated", false)) {
             "${"%.0f".format(Locale.US, session.calories)} kcal (anggaran berdasarkan rekod berat terkini)"
         } else "Belum tersedia — rekod berat badan diperlukan untuk anggaran lebih sesuai."
-        val details = TextView(this).apply {
-            textSize = 14f
-            setTextColor(ink)
-            setPadding(dp(16), dp(12), dp(16), dp(12))
-            text = "Aktiviti: ${session.activityType}\nTarikh & masa mula: $startTime\nTarikh & masa tamat: $endTime\nMula: $startPlace\nTamat: $endPlace\nJarak: ${"%.2f".format(Locale.US, distanceKm)} km\nTempoh: ${session.durationSeconds / 60} minit\nKelajuan purata: ${"%.2f".format(Locale.US, averageSpeed)} km/j\nKelajuan maksimum: ${"%.2f".format(Locale.US, maxSpeed)} km/j\nPace purata: ${if (pace > 0) "${"%.1f".format(Locale.US, pace)} min/km" else "Tidak tersedia"}\nKalori: $calorieText\nCuaca ketika aktiviti tamat: $weatherText\n\nNota: Data cuaca ialah snapshot ketika aktiviti ditamatkan, bukan bacaan sepanjang keseluruhan laluan. Kalori ialah anggaran, bukan ukuran perubatan."
+        val hasRoute = runCatching {
+            val points = org.json.JSONArray(session.routePointsJson)
+            (0 until points.length()).count { index ->
+                val point = points.optJSONObject(index)
+                point != null && point.optDouble("lat", Double.NaN).isFinite() &&
+                    point.optDouble("lon", Double.NaN).isFinite()
+            } >= 2
+        }.getOrDefault(false)
+
+        base("Butiran Aktiviti · ${session.activityType}")
+        label("RINGKASAN AKTIVITI")
+        card("Aktiviti: ${session.activityType}\nTarikh & masa mula: $startTime\nTarikh & masa tamat: $endTime\nTempoh: ${session.durationSeconds / 60} minit\nJarak: ${"%.2f".format(Locale.US, distanceKm)} km\nKelajuan purata: ${"%.2f".format(Locale.US, averageSpeed)} km/j\nKelajuan maksimum: ${"%.2f".format(Locale.US, maxSpeed)} km/j\nPace purata: ${if (pace > 0) "${"%.1f".format(Locale.US, pace)} min/km" else "Tidak tersedia"}\nKalori: $calorieText")
+        label("LOKASI & LALUAN")
+        card("Mula: $startPlace\nTamat: $endPlace")
+        if (hasRoute) {
+            button("🗺 BUKA PETA LALUAN") { showFitnessRouteMap(session) }
+        } else {
+            card("Peta laluan tidak tersedia untuk rekod ini. Aktiviti manual atau rekod GPS tanpa titik lokasi tidak mempunyai laluan untuk dipaparkan.")
         }
-        val routePoints = runCatching { org.json.JSONArray(session.routePointsJson) }.getOrNull()
-        val mapView = WebView(this).apply {
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = false
-            settings.allowFileAccess = false
-            settings.allowContentAccess = false
-            settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            setBackgroundColor(Color.rgb(239, 245, 241))
-            val pointsLiteral = org.json.JSONObject.quote(session.routePointsJson)
-            val html = """
-                <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1.0">
-                <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
-                <style>html,body,#map{height:100%;margin:0;background:#edf4ef;font-family:Arial}#msg{padding:16px;color:#234}</style>
-                </head><body><div id="map"></div><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-                <script>
-                try {
-                  const points = JSON.parse($pointsLiteral);
-                  const valid = points.filter(p => Number.isFinite(p.lat) && Number.isFinite(p.lon));
-                  if (!valid.length) { document.getElementById('map').innerHTML='<div id="msg">Tiada titik GPS untuk dipaparkan.</div>'; }
-                  else {
-                    const map = L.map('map');
-                    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
-                    const line = valid.map(p => [p.lat,p.lon]);
-                    const route = L.polyline(line,{color:'#087f5b',weight:5,opacity:0.9}).addTo(map);
-                    L.marker(line[0]).addTo(map).bindPopup('Mula');
-                    L.marker(line[line.length-1]).addTo(map).bindPopup('Tamat');
-                    map.fitBounds(route.getBounds(),{padding:[24,24]});
-                  }
-                } catch(e) { document.getElementById('map').innerHTML='<div id="msg">Peta tidak dapat dipaparkan. Data laluan masih disimpan.</div>'; }
-                </script></body></html>
-            """.trimIndent()
-            loadDataWithBaseURL("https://unpkg.com", html, "text/html", "UTF-8", null)
+        label("KEADAAN CUACA")
+        card("$weatherText\n\nNota: Cuaca ialah snapshot ketika aktiviti tamat, bukan bacaan sepanjang keseluruhan laluan. Kalori ialah anggaran, bukan ukuran perubatan.")
+        button("Cetak / Simpan PDF") { exportFitnessReport(session) }
+        button("Kembali ke Sejarah Aktiviti") { showFitness() }
+    }
+
+    private fun showFitnessRouteMap(session: FitnessSession) {
+        val points = runCatching { org.json.JSONArray(session.routePointsJson) }.getOrNull()
+        val validCount = points?.let { array ->
+            (0 until array.length()).count { index ->
+                val point = array.optJSONObject(index)
+                point != null && point.optDouble("lat", Double.NaN).isFinite() &&
+                    point.optDouble("lon", Double.NaN).isFinite()
+            }
+        } ?: 0
+        base("Peta Laluan · ${session.activityType}")
+        card("${session.activityType} · ${"%.2f".format(Locale.US, session.distanceMeters / 1000.0)} km · ${session.durationSeconds / 60} minit")
+        if (validCount < 2) {
+            card("Data GPS tidak mencukupi untuk melukis laluan. Butiran aktiviti masih boleh dilihat.")
+        } else {
+            val mapView = WebView(this).apply {
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = false
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
+                settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                setBackgroundColor(Color.rgb(239, 245, 241))
+                val pointsLiteral = org.json.JSONObject.quote(session.routePointsJson)
+                val html = """
+                    <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1.0">
+                    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+                    <style>html,body,#map{height:100%;margin:0;background:#edf4ef;font-family:Arial}#msg{padding:16px;color:#234}</style>
+                    </head><body><div id="map"></div><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+                    <script>
+                    try {
+                      const points = JSON.parse($pointsLiteral);
+                      const valid = points.filter(p => Number.isFinite(p.lat) && Number.isFinite(p.lon));
+                      if (!valid.length) { document.getElementById('map').innerHTML='<div id="msg">Tiada titik GPS untuk dipaparkan.</div>'; }
+                      else {
+                        const map = L.map('map');
+                        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+                        const line = valid.map(p => [p.lat,p.lon]);
+                        const route = L.polyline(line,{color:'#087f5b',weight:5,opacity:0.9}).addTo(map);
+                        L.marker(line[0]).addTo(map).bindPopup('Mula');
+                        L.marker(line[line.length-1]).addTo(map).bindPopup('Tamat');
+                        map.fitBounds(route.getBounds(),{padding:[24,24]});
+                      }
+                    } catch(e) { document.getElementById('map').innerHTML='<div id="msg">Peta tidak dapat dipaparkan. Data laluan masih disimpan.</div>'; }
+                    </script></body></html>
+                """.trimIndent()
+                loadDataWithBaseURL("https://unpkg.com", html, "text/html", "UTF-8", null)
+            }
+            body.addView(mapView, LayoutParams(-1, dp(420)))
+            card("Peta memerlukan sambungan internet untuk memuatkan peta asas. Titik laluan GPS disimpan secara setempat pada telefon.")
         }
-        val layout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(mapView, LinearLayout.LayoutParams(-1, dp(260)))
-            addView(details, LinearLayout.LayoutParams(-1, 0, 1f))
-        }
-        AlertDialog.Builder(this)
-            .setTitle("Peta & Butiran Aktiviti")
-            .setView(layout)
-            .setPositiveButton("Tutup", null)
-            .setNeutralButton("Cetak / Simpan PDF") { _, _ -> exportFitnessReport(session) }
-            .show()
+        button("Kembali ke Butiran Aktiviti") { showFitnessRouteDetails(session) }
     }
 
     private fun exportFitnessReport(session: FitnessSession? = null) {
