@@ -2384,7 +2384,75 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             }
         }
 
+
+        button("🗑️ Padam Profil Secara Kekal") {
+            confirmPermanentProfileDeletion(patient)
+        }
+
         button("Kembali") { goBack() }
+    }
+
+    private fun confirmPermanentProfileDeletion(patient: Patient) {
+        AlertDialog.Builder(this)
+            .setTitle(ui("Pengesahan 1 daripada 3"))
+            .setMessage(ui("Anda memilih untuk memadam profil ${patient.name}. Tindakan ini berbeza daripada arkib dan tidak boleh dibuat asal. Teruskan?"))
+            .setNegativeButton(ui("Batal"), null)
+            .setPositiveButton(ui("Teruskan")) { _, _ ->
+                AlertDialog.Builder(this)
+                    .setTitle(ui("Pengesahan 2 daripada 3"))
+                    .setMessage(ui("Semua data milik ${patient.name} akan dipadam bersama profil ini: ubat, peringatan, log pengambilan, stok, temu janji, rekod kesihatan, alahan, sejarah perubatan, vaksinasi, dokumen dan kebenaran penjaga. Profil ahli keluarga lain tidak akan disentuh."))
+                    .setNegativeButton(ui("Batal"), null)
+                    .setPositiveButton(ui("Saya faham")) { _, _ ->
+                        val confirmation = EditText(this).apply {
+                            hint = ui("Taip nama profil tepat: ${patient.name}")
+                            setSingleLine(true)
+                            textSize = 16f
+                        }
+                        AlertDialog.Builder(this)
+                            .setTitle(ui("Pengesahan 3 daripada 3"))
+                            .setMessage(ui("Untuk mengelakkan pemadaman tersilap, taip nama profil ini dengan tepat."))
+                            .setView(confirmation)
+                            .setNegativeButton(ui("Batal"), null)
+                            .setPositiveButton(ui("PADAM SECARA KEKAL")) { _, _ ->
+                                if (confirmation.text.toString().trim() != patient.name.trim()) {
+                                    Toast.makeText(this, ui("Nama tidak sepadan. Profil tidak dipadam."), Toast.LENGTH_LONG).show()
+                                    return@setPositiveButton
+                                }
+                                lifecycleScope.launch {
+                                    try {
+                                        val medicines = db.dao().allMedicines().filter { it.patientId == patient.id }
+                                        val appointments = db.dao().allAppointments().filter { it.patientId == patient.id }
+                                        val documents = db.dao().allHealthDocuments().filter { it.patientId == patient.id }
+                                        medicines.forEach { ReminderScheduler.cancelMedicine(this@MainActivity, it.id) }
+                                        appointments.forEach { ReminderScheduler.cancelAppointment(this@MainActivity, it.id) }
+                                        db.dao().permanentlyDeletePatient(patient.id)
+                                        withContext(Dispatchers.IO) {
+                                            documents.forEach { doc ->
+                                                if (doc.filePath.isNotBlank()) runCatching { File(doc.filePath).delete() }
+                                            }
+                                        }
+                                        if (selectedPatientId == patient.id) {
+                                            selectedPatientId = 0L
+                                            getSharedPreferences("medi_reminder", MODE_PRIVATE).edit()
+                                                .remove("selected_patient_id")
+                                                .apply()
+                                        }
+                                        runOnUiThread {
+                                            Toast.makeText(this@MainActivity, ui("Profil ${patient.name} dan data berkaitannya telah dipadam."), Toast.LENGTH_LONG).show()
+                                            showPatients()
+                                        }
+                                    } catch (_: Exception) {
+                                        runOnUiThread {
+                                            Toast.makeText(this@MainActivity, ui("Pemadaman gagal. Data mungkin masih ada. Sila cuba lagi atau semak backup."), Toast.LENGTH_LONG).show()
+                                        }
+                                    }
+                                }
+                            }
+                            .show()
+                    }
+                    .show()
+            }
+            .show()
     }
 
     private fun requirePatient(): Boolean {
