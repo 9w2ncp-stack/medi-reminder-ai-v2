@@ -78,7 +78,7 @@ class MainActivity : FragmentActivity() {
             applicationContext,
             AppDatabase::class.java,
             "medi-reminder-v2.db"
-        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
+        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
 
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
