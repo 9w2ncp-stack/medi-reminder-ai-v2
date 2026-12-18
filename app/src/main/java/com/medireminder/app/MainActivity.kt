@@ -911,18 +911,21 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         button(tr("Bahasa Melayu", "Bahasa Melayu") + if (currentLanguage() == "ms") " ✓" else "") {
             getSharedPreferences("medi_reminder", MODE_PRIVATE).edit().putString("app_language", "ms").apply()
             pageHistory.clear()
+            currentRootView = null
             ReminderScheduler.scheduleDailyHealthTips(this)
             showSettings()
         }
         button("English (UK)" + if (currentLanguage() == "en") " ✓" else "") {
             getSharedPreferences("medi_reminder", MODE_PRIVATE).edit().putString("app_language", "en").apply()
             pageHistory.clear()
+            currentRootView = null
             ReminderScheduler.scheduleDailyHealthTips(this)
             showSettings()
         }
         button("Loghat Perak – Mod Ceria" + if (currentLanguage() == "ms_perak") " ✓" else "") {
             getSharedPreferences("medi_reminder", MODE_PRIVATE).edit().putString("app_language", "ms_perak").apply()
             pageHistory.clear()
+            currentRootView = null
             ReminderScheduler.scheduleDailyHealthTips(this)
             showSettings()
         }
