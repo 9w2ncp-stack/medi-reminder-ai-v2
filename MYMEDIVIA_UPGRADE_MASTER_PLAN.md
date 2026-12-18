@@ -1,0 +1,66 @@
+# MYMEDIVIA — Master Upgrade Register
+
+Baseline protection:
+- Stable user reference build: MYMEDI-APK-build-242.zip. Do not replace or uninstall it until a newer APK is installed and verified on the user's phone.
+- Current audited snapshot: commit 07f8c2e8ba5659de2b0be29c0218e1243b7337af (Build #354).
+- Build #354 CI passed: debug/release build, APK verification, Room migration instrumentation, schema preservation checks. This is not device-level verification or proof that every requested feature is complete.
+- Keep existing local data and database migrations intact. No destructive reset.
+
+Status meanings:
+- VERIFIED: supported by source and relevant automated test.
+- PRESENT—TEST REQUIRED: implementation exists; real device or end-to-end test remains.
+- PARTIAL / AUDIT: some code exists, but completeness is not established.
+- GAP / FIX REQUIRED: known missing or correctness issue.
+- NOT VERIFIED: no sufficient evidence yet.
+
+## Master requirements
+
+| Area | Requirement | Current evidence/status | Acceptance evidence required |
+|---|---|---|---|
+| Release safety | Preserve build 242 as rollback baseline | VERIFIED as project constraint | New APK installed alongside/over compatible package without losing data |
+| Build | Build debug and release APKs | VERIFIED in #354 | Repeat on final commit |
+| Database | Room migration and schema preservation | VERIFIED in #354 configured tests | Test all supported old DB versions and preserve user rows |
+| Profiles | Multiple family profiles, no online account/login | PARTIAL: local owner UID and family-space flow exist; legacy master-account methods remain in MainActivity | Remove dead/active legacy account flows safely; first-run and multi-profile device tests |
+| Profile fields | DOB, automatic age, gender, height, weight, BMI | NOT VERIFIED | Inspect model, forms, persistence, validation, report |
+| Profile medical context | Allergies, blood group, medical/family history, emergency contact, doctor/clinic | PARTIAL: blood group/emergency fields exist; allergy/history tables exist; doctor/clinic and family history need audit | Per-profile CRUD, persistence, isolation, export |
+| App lock | Android device biometric/credential lock | PRESENT—TEST REQUIRED: biometric lock preference and prompt exist | Verify enable/disable, cancellation, resume/relaunch, devices without biometric |
+| Medication | Medicine entries, editable dose/instructions, before/after meal | PARTIAL—AUDIT | Verify fields, editing, per-profile association, migrations |
+| Medication schedule | Multiple times/repeat days and reminders | PRESENT—TEST REQUIRED: scheduler/receivers exist | Verify Android 13+ notifications, exact alarms, reboot/timezone, battery restrictions |
+| Intake history | Taken/missed/late confirmations and history | PARTIAL—AUDIT: intake log and stock entities exist | Verify complete UI, edits, profile filtering, reports |
+| Stock | Medicine stock, batches, expiry and movements | PARTIAL—AUDIT: stock tables exist | Verify CRUD, expiry alerts, low-stock alerts, history |
+| Appointments | Doctor/clinic appointments and reminders | PRESENT—TEST REQUIRED | Verify CRUD, reminders, Calendar export |
+| Android Calendar | Add appointments/reminders to Android Calendar | NOT VERIFIED | Verify permission, event creation, no duplicate events |
+| Health records | Blood glucose, BP, pulse, cholesterol, uric acid | PARTIAL—AUDIT | Verify fields, units, dates, charts and per-profile isolation |
+| Additional health metrics | HbA1c and kidney function | NOT VERIFIED | Confirm whether requested/implemented; add only with safe reference ranges and units |
+| Health interpretation | Simple system comments based on readings | PARTIAL—AUDIT | Validate ranges, units, wording, disclaimers, no diagnosis claims |
+| PDF reports | Export/print per profile and date range | PARTIAL—AUDIT | Verify complete content, profile identity, readable PDF and share/print |
+| Documents/OCR | Camera/document capture, OCR and saved health documents | PRESENT—TEST REQUIRED: ML Kit text recognition and CameraX remain | Verify offline model availability, review-before-save, image storage and restore |
+| Activity history | App audit log/history and navigation/history requested | PARTIAL—AUDIT: auditLogs table exists | Verify UI, filters, retention, accurate old/new values |
+| Steps | Step tracking | PARTIAL—AUDIT: sensor listener fields exist | Verify sensor availability, background behavior, persistence |
+| Jogging/GPS | Route, distance, duration, speed and session history | PRESENT—TEST REQUIRED: service and entities exist | Test permission flow, foreground notification, GPS loss, pause/stop, battery and map/route display |
+| Wi-Fi sharing | Offline local sharing between phones | NOT VERIFIED | Implement secure local transfer, device discovery/pairing, confirmation, conflict handling and tests |
+| Backup | Offline export/import of all data | GAP / FIX REQUIRED: export is plain JSON; family spaces/familySpaceId are not preserved; restore merge and orphan-file risks need fixing; encrypted legacy restore mismatch | Round-trip tests with multiple family spaces, non-empty DB, duplicate IDs, all tables and documents; explicit UX for encryption |
+| Offline | Core features usable without internet | PARTIAL—AUDIT: local Room and on-device features exist; INTERNET permission and LiteRT/ML Kit model behavior need audit | Network-disabled functional test; clearly identify any feature requiring connectivity |
+| Language | Malay/English selection persists across navigation/relaunch | NOT VERIFIED: prior language/back-navigation issue reported | Test all screens, back navigation, app restart and locale persistence |
+| UI/UX | Consistent polished dashboard, menus, settings and navigation | PARTIAL—AUDIT | Screen-by-screen review on phone dimensions; accessible touch targets and no clutter |
+| Branding | Full MYMEDIVIA logo in header and app launcher icons | PARTIAL—AUDIT: launcher mipmap references exist; drawable ic_medical_shield exists | Inspect actual rendered launcher/header assets |
+| Ads | No advertisements | NOT VERIFIED: no ad SDK visible in app Gradle dependencies inspected so far | Scan all modules/dependencies/source/manifest and confirm no ad placement |
+| Google services | Remove Google Login and Google Drive backup | PARTIAL VERIFIED: Drive store and play-services-auth dependency removed; residual plugin declarations/source strings need scan | Full repository scan; confirm no login/Drive UI or runtime dependency |
+| Family data isolation | Every record belongs to correct profile/family space | PARTIAL—AUDIT: many records keyed by patientId; jogging sessions use familySpaceId; foreign keys absent on some tables | Audit all DAO queries and UI paths; tests preventing cross-profile leakage |
+| Free/non-commercial | Free, no ads, not commercial | REQUIREMENT RECORDED | Ensure no billing/subscription/ads; no claim of public distribution terms without review |
+
+## Known immediate fixes
+1. Audit and remove obsolete master-account setup/login/recovery/biometric methods and all call sites without deleting current device-lock preferences or changing owner UID/data.
+2. Redesign BackupRestore round-trip format to preserve family spaces and every entity relationship; validate before transaction and clean up staged document files on failure. Do not silently discard duplicate/conflicting rows.
+3. Audit all requested profile fields and per-profile isolation.
+4. Confirm actual local Wi-Fi transfer implementation; if absent, implement only after defining safe transfer and conflict behavior.
+5. Audit language persistence, history/report UI, Calendar integration, step/jogging behavior, launcher/header logo and ads.
+6. Add feature-level automated tests and a single final CI workflow that runs all checks before publishing a candidate APK.
+
+## Release gate
+Do not call the project complete or replace build 242 until:
+- All requirements above have an evidence-backed status.
+- All GAP/FIX REQUIRED items are fixed and covered by tests.
+- CI passes on the final commit.
+- APK installs and upgrades on the user's actual Android phone without data loss.
+- User confirms critical flows (profiles, medicine reminders, records, backup/restore, language and lock).
