@@ -1,17 +1,22 @@
-# MEDI-REMINDER AI V2.0 — Native Android source
+# MYMEDIVIA — Native Android application
 
 Package: `com.medireminder.app` | Version: `2.0`
 
-Included:
-- Native Android Kotlin app shell and launcher icon (Medical Shield).
-- Room/SQLite entities and DAO for patients, medicines, appointments, health records.
-- Basic offline create/list/delete screens for these records.
-- GitHub Actions debug APK workflow.
+## Current implemented areas
+- Local-first patient and family profiles with profile-scoped health records.
+- Medicine records, configurable reminder times, medication intake history and stock batches.
+- Appointment records with validated date/time and reminder scheduling.
+- Health readings, history, reports and trend summaries.
+- Fitness activity records, GPS walking/running/cycling sessions, saved route coordinates and dedicated activity/map detail screens.
+- Manual workout/swimming records, fitness metrics and goals.
+- English, Bahasa Melayu and Perak Malay UI options; translation coverage is still being reviewed page by page.
+- Device biometric/system-lock option and local data storage.
+- GitHub Actions debug/release APK build and Room migration instrumentation tests.
 
-Not yet implemented/tested:
-- Edit forms for all records, alarm scheduling and notification receiver.
-- Encrypted export/restore, multi-user/caregiver permissions.
-- Gemini server integration and image/PDF upload.
-- Full accessibility, data validation, backup testing and device testing.
+## Fitness map behavior
+GPS routes are stored locally with the corresponding patient profile. Open Fitness & Activity, select a saved session, open its activity detail page, then choose **Open Route Map**. OpenStreetMap map tiles require an internet connection; the activity summary and locally stored route coordinates remain on-device.
 
-This is a functional development milestone, not a clinically validated or production-ready health app. Use dummy data during testing. Verify medicine details with the medicine label or qualified health professional.
+## Validation status
+A successful CI build does not prove installation or runtime behavior on every Android device. Validate the APK on a physical device, including notification permissions, reboot/time-change reminder restoration, location permission, GPS tracking, map rendering, profile switching, backup/restore and language coverage.
+
+This project is not clinically validated. Use medicine details exactly as confirmed against the current medicine label/prescription and a qualified healthcare professional. The app must not be used to diagnose conditions or independently change treatment.
