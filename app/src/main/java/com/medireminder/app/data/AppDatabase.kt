@@ -33,21 +33,40 @@ val MIGRATION_1_2: Migration = object : Migration(1, 2) {
     }
 }
 
-@Database(
-    entities = [Patient::class, Medicine::class, Appointment::class, HealthRecord::class,
-        MedicationSchedule::class, MedicationIntakeLog::class, MedicineStockBatch::class,
-        StockMovement::class, CaregiverPermission::class, AuditLog::class],
-    version = 3,
-    exportSchema = true
-)
-abstract class AppDatabase : RoomDatabase() {
-    abstract fun dao(): AppDao
-}
-
-
 val MIGRATION_2_3: Migration = object : Migration(2, 3) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE patients ADD COLUMN ownerUid TEXT NOT NULL DEFAULT ''")
         db.execSQL("CREATE INDEX IF NOT EXISTS index_patients_ownerUid ON patients(ownerUid)")
     }
+}
+
+val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS fitness_sessions (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, patientId INTEGER NOT NULL, activityType TEXT NOT NULL, startedAt TEXT NOT NULL, endedAt TEXT NOT NULL, durationSeconds INTEGER NOT NULL, distanceMeters REAL NOT NULL, steps INTEGER NOT NULL, calories REAL NOT NULL, averageHeartRateBpm INTEGER, routePointsJson TEXT NOT NULL, notes TEXT NOT NULL)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_fitness_sessions_patientId ON fitness_sessions(patientId)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_fitness_sessions_startedAt ON fitness_sessions(startedAt)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_fitness_sessions_patientId_activityType ON fitness_sessions(patientId, activityType)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS fitness_metrics (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, patientId INTEGER NOT NULL, metricType TEXT NOT NULL, value REAL NOT NULL, unit TEXT NOT NULL, recordedAt TEXT NOT NULL, source TEXT NOT NULL, notes TEXT NOT NULL)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_fitness_metrics_patientId ON fitness_metrics(patientId)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_fitness_metrics_patientId_metricType ON fitness_metrics(patientId, metricType)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_fitness_metrics_recordedAt ON fitness_metrics(recordedAt)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS fitness_goals (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, patientId INTEGER NOT NULL, goalType TEXT NOT NULL, targetValue REAL NOT NULL, unit TEXT NOT NULL, period TEXT NOT NULL, startDate TEXT NOT NULL, endDate TEXT NOT NULL, active INTEGER NOT NULL)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_fitness_goals_patientId ON fitness_goals(patientId)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_fitness_goals_patientId_goalType ON fitness_goals(patientId, goalType)")
+    }
+}
+
+@Database(
+    entities = [
+        Patient::class, Medicine::class, Appointment::class, HealthRecord::class,
+        MedicationSchedule::class, MedicationIntakeLog::class, MedicineStockBatch::class,
+        StockMovement::class, CaregiverPermission::class, AuditLog::class,
+        FitnessSession::class, FitnessMetric::class, FitnessGoal::class
+    ],
+    version = 4,
+    exportSchema = true
+)
+abstract class AppDatabase : RoomDatabase() {
+    abstract fun dao(): AppDao
+    abstract fun fitnessDao(): FitnessDao
 }
