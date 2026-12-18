@@ -1872,7 +1872,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     private fun showFitness() {
         if (!requirePatient()) return
         base("Fitness & Aktiviti")
-        card("Rekod kecergasan disimpan mengikut profil keluarga yang dipilih. GPS memerlukan kebenaran lokasi dan boleh menggunakan bateri tambahan.")
+        card("Rekod kecergasan disimpan mengikut profil keluarga yang dipilih. GPS memerlukan kebenaran lokasi dan boleh menggunakan bateri tambahan. Rekod yang telah disimpan boleh dibuka semula dan dicetak sebagai PDF.")
         lifecycleScope.launch {
             val sessions = db.fitnessDao().sessionsForProfile(selectedPatientId).first()
             val metrics = db.fitnessDao().metricsForProfile(selectedPatientId).first()
@@ -1887,21 +1887,76 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 button("🚴 Berbasikal") { startFitnessGps("Cycling") }
                 label("REKOD MANUAL")
                 button("💪 Senaman / Aktiviti lain") { addFitnessSession() }
+                button("🏊 Rekod berenang") { addFitnessSession("Swimming") }
                 button("💧 Pengambilan air") { addFitnessMetric("Hydration", "ml") }
                 button("😴 Rekod tidur") { addFitnessMetric("Sleep", "jam") }
                 button("❤️ Kadar denyutan jantung") { addFitnessMetric("Heart Rate", "bpm") }
                 button("🎯 Tambah sasaran") { addFitnessGoal() }
                 label("SEJARAH AKTIVITI")
+                button("🖨 Cetak / Eksport semua rekod PDF") { exportFitnessReport() }
                 if (sessions.isEmpty()) card("Belum ada aktiviti direkodkan.")
-                sessions.take(15).forEach { s -> card("${s.activityType} · ${s.startedAt}\nTempoh: ${s.durationSeconds / 60} minit · Jarak: ${"%.2f".format(Locale.US, s.distanceMeters / 1000.0)} km") }
+                sessions.forEach { session ->
+                    val distanceKm = session.distanceMeters / 1000.0
+                    val averageSpeed = if (session.durationSeconds > 0 && session.distanceMeters > 0) session.distanceMeters / session.durationSeconds * 3.6 else 0.0
+                    card("${session.activityType} · ${session.startedAt}\nTempoh: ${session.durationSeconds / 60} minit · Jarak: ${"%.2f".format(Locale.US, distanceKm)} km\nKelajuan purata: ${"%.2f".format(Locale.US, averageSpeed)} km/j")
+                    button("Lihat butiran & cetak rekod") { exportFitnessReport(session) }
+                }
                 label("METRIK TERKINI")
-                metrics.take(12).forEach { m -> card("${m.metricType}: ${m.value} ${m.unit} · ${m.recordedAt}") }
+                metrics.take(12).forEach { metric -> card("${metric.metricType}: ${metric.value} ${metric.unit} · ${metric.recordedAt}") }
                 label("SASARAN")
                 if (goals.isEmpty()) card("Belum ada sasaran aktif.")
-                goals.forEach { g -> card("${g.goalType}: ${g.targetValue} ${g.unit} · ${g.period}") }
+                goals.forEach { goal -> card("${goal.goalType}: ${goal.targetValue} ${goal.unit} · ${goal.period}") }
             }
         }
         button("Kembali") { goBack() }
+    }
+
+    private fun exportFitnessReport(session: FitnessSession? = null) {
+        if (!requirePatient()) return
+        lifecycleScope.launch {
+            val records = if (session == null) db.fitnessDao().sessionsForProfile(selectedPatientId).first()
+                else listOf(session)
+            val profileName = db.dao().allPatients().firstOrNull { it.id == selectedPatientId }?.name ?: "Profil keluarga"
+            val report = StringBuilder()
+            report.append("MYMEDIVIA - LAPORAN FITNESS & AKTIVITI\n")
+            report.append("Profil: ").append(profileName).append("\n")
+            report.append("ID profil: ").append(selectedPatientId).append("\n")
+            report.append("Tarikh laporan: ").append(java.time.LocalDateTime.now()).append("\n")
+            report.append("Jumlah rekod: ").append(records.size).append("\n")
+            report.append("=".repeat(54)).append("\n\n")
+            records.forEachIndexed { index, item ->
+                val averageSpeed = if (item.durationSeconds > 0 && item.distanceMeters > 0) item.distanceMeters / item.durationSeconds * 3.6 else 0.0
+                report.append("REKOD ").append(index + 1).append("\n")
+                report.append("Aktiviti: ").append(item.activityType).append("\n")
+                report.append("Mula: ").append(item.startedAt).append("\n")
+                report.append("Tamat: ").append(item.endedAt.ifBlank { "Tidak direkodkan" }).append("\n")
+                report.append("Tempoh: ").append(item.durationSeconds / 60).append(" minit\n")
+                report.append("Jarak: ").append(String.format(Locale.US, "%.2f km", item.distanceMeters / 1000.0)).append("\n")
+                report.append("Kelajuan purata anggaran: ").append(String.format(Locale.US, "%.2f km/j", averageSpeed)).append("\n")
+                report.append("Langkah: ").append(if (item.steps > 0) item.steps.toString() else "Tidak direkodkan").append("\n")
+                report.append("Kalori: ").append(if (item.calories > 0) String.format(Locale.US, "%.0f kcal", item.calories) else "Tidak direkodkan").append("\n")
+                report.append("Purata denyutan jantung: ").append(item.averageHeartRateBpm?.let { "$it bpm" } ?: "Tidak direkodkan").append("\n")
+                report.append("Catatan: ").append(item.notes.ifBlank { "Tiada" }).append("\n")
+                val routePoints = runCatching { org.json.JSONArray(item.routePointsJson) }.getOrNull()
+                if (routePoints != null && routePoints.length() > 0) {
+                    report.append("Titik laluan GPS: ").append(routePoints.length()).append("\n")
+                    for (pointIndex in 0 until routePoints.length()) {
+                        val point = routePoints.optJSONObject(pointIndex) ?: continue
+                        report.append("  ").append(point.optDouble("lat")).append(", ").append(point.optDouble("lon")).append("\n")
+                    }
+                } else report.append("Laluan GPS: Tiada data laluan\n")
+                report.append("-".repeat(54)).append("\n\n")
+            }
+            pendingReportText = report.toString()
+            val fileName = if (session == null) "MYMEDIVIA-Fitness-${java.time.LocalDate.now()}.pdf"
+                else "MYMEDIVIA-Aktiviti-${session.id}.pdf"
+            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "application/pdf"
+                putExtra(Intent.EXTRA_TITLE, fileName)
+            }
+            startActivityForResult(intent, CREATE_REPORT_PDF)
+        }
     }
 
     private fun addFitnessSession() {
