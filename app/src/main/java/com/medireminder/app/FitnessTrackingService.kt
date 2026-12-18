@@ -118,7 +118,13 @@ class FitnessTrackingService : Service() {
         val endedAt = System.currentTimeMillis()
         val routeJson = JSONArray().apply {
             route.forEach { point ->
-                put(JSONObject().put("lat", point.latitude).put("lon", point.longitude).put("accuracy", point.accuracy))
+                put(JSONObject()
+                    .put("lat", point.latitude)
+                    .put("lon", point.longitude)
+                    .put("accuracy", point.accuracy)
+                    .put("altitudeMeters", if (point.hasAltitude()) point.altitude else JSONObject.NULL)
+                    .put("speedKmh", if (point.hasSpeed()) point.speed * 3.6f else JSONObject.NULL)
+                    .put("timestampMillis", point.time))
             }
         }.toString()
         val duration = ((endedAt - startedAtMillis).coerceAtLeast(0L)) / 1000L
