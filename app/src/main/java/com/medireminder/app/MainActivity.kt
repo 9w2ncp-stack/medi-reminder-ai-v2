@@ -749,7 +749,7 @@ class MainActivity : FragmentActivity() {
     private fun showFitness() {
         if (!requirePatient()) return
         base("Fitness & Aktiviti")
-        card("Rekod kecergasan disimpan secara berasingan mengikut profil keluarga yang sedang dipilih. Fungsi GPS, jam pintar dan bacaan sensor akan diaktifkan melalui fasa integrasi seterusnya.")
+        card("Rekod kecergasan disimpan secara berasingan mengikut profil keluarga. GPS berjalan, jogging dan berbasikal boleh dimulakan secara manual; penjejakan berjalan dalam notifikasi sehingga dihentikan.")
         lifecycleScope.launch {
             val sessions = db.fitnessDao().sessionsForProfile(selectedPatientId).first()
             val metrics = db.fitnessDao().metricsForProfile(selectedPatientId).first()
