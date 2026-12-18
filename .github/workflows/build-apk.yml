@@ -96,22 +96,16 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Preinstall Android Emulator with retry
+      - name: Set up Android SDK and Emulator
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools emulator'
+
+      - name: Verify Android Emulator installation
         run: |
           set -euo pipefail
-          yes | sdkmanager --licenses >/dev/null
-          for attempt in 1 2 3; do
-            echo "Android Emulator SDK install attempt $attempt/3"
-            if sdkmanager --install emulator --channel=0; then
-              break
-            fi
-            if [ "$attempt" -eq 3 ]; then
-              echo "Android Emulator SDK installation failed after 3 attempts."
-              exit 1
-            fi
-            rm -rf "$ANDROID_HOME/.temp" "$ANDROID_HOME/emulator"
-            sleep 10
-          done
+          command -v sdkmanager
+          command -v adb
           test -x "$ANDROID_HOME/emulator/emulator"
           "$ANDROID_HOME/emulator/emulator" -version
 
