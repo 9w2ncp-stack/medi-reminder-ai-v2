@@ -79,6 +79,94 @@ interface AppDao {
 
     @Query("UPDATE patients SET archived = 1 WHERE id = :patientId")
     suspend fun archivePatient(patientId: Long)
+
+    @Query("SELECT id FROM patients WHERE ownerUid = :ownerUid")
+    suspend fun patientIdsForOwner(ownerUid: String): List<Long>
+
+    @Query("SELECT * FROM health_documents WHERE patientId IN (:patientIds)")
+    suspend fun healthDocumentsForPatients(patientIds: List<Long>): List<HealthDocument>
+
+    @Query("DELETE FROM medication_intake_logs WHERE medicineId IN (SELECT id FROM medicines WHERE patientId = :patientId)")
+    suspend fun deleteIntakeLogsForPatient(patientId: Long)
+
+    @Query("DELETE FROM stock_movements WHERE medicineId IN (SELECT id FROM medicines WHERE patientId = :patientId)")
+    suspend fun deleteStockMovementsForPatient(patientId: Long)
+
+    @Query("DELETE FROM medicine_stock_batches WHERE medicineId IN (SELECT id FROM medicines WHERE patientId = :patientId)")
+    suspend fun deleteStockBatchesForPatient(patientId: Long)
+
+    @Query("DELETE FROM medication_schedules WHERE medicineId IN (SELECT id FROM medicines WHERE patientId = :patientId)")
+    suspend fun deleteSchedulesForPatient(patientId: Long)
+
+    @Query("DELETE FROM medicines WHERE patientId = :patientId")
+    suspend fun deleteMedicinesForPatient(patientId: Long)
+
+    @Query("DELETE FROM appointments WHERE patientId = :patientId")
+    suspend fun deleteAppointmentsForPatient(patientId: Long)
+
+    @Query("DELETE FROM health_records WHERE patientId = :patientId")
+    suspend fun deleteHealthRecordsForPatient(patientId: Long)
+
+    @Query("DELETE FROM allergy_records WHERE patientId = :patientId")
+    suspend fun deleteAllergiesForPatient(patientId: Long)
+
+    @Query("DELETE FROM medical_history_records WHERE patientId = :patientId")
+    suspend fun deleteMedicalHistoryForPatient(patientId: Long)
+
+    @Query("DELETE FROM vaccination_records WHERE patientId = :patientId")
+    suspend fun deleteVaccinationsForPatient(patientId: Long)
+
+    @Query("DELETE FROM health_documents WHERE patientId = :patientId")
+    suspend fun deleteHealthDocumentsForPatient(patientId: Long)
+
+    @Query("DELETE FROM fitness_sessions WHERE patientId = :patientId")
+    suspend fun deleteFitnessSessionsForPatient(patientId: Long)
+
+    @Query("DELETE FROM fitness_metrics WHERE patientId = :patientId")
+    suspend fun deleteFitnessMetricsForPatient(patientId: Long)
+
+    @Query("DELETE FROM fitness_goals WHERE patientId = :patientId")
+    suspend fun deleteFitnessGoalsForPatient(patientId: Long)
+
+    @Query("DELETE FROM caregiver_permissions WHERE patientId = :patientId")
+    suspend fun deleteCaregiverPermissionsForPatient(patientId: Long)
+
+    @Query("DELETE FROM audit_logs WHERE entityId = :patientId")
+    suspend fun deleteAuditLogsForPatient(patientId: Long)
+
+    @Query("DELETE FROM patients WHERE id = :patientId")
+    suspend fun deletePatientRow(patientId: Long)
+
+    @Query("DELETE FROM patients WHERE ownerUid = :ownerUid")
+    suspend fun deletePatientsForOwner(ownerUid: String)
+
+    @Transaction
+    suspend fun deletePatientAndRelatedData(patientId: Long) {
+        deleteIntakeLogsForPatient(patientId)
+        deleteStockMovementsForPatient(patientId)
+        deleteStockBatchesForPatient(patientId)
+        deleteSchedulesForPatient(patientId)
+        deleteMedicinesForPatient(patientId)
+        deleteAppointmentsForPatient(patientId)
+        deleteHealthRecordsForPatient(patientId)
+        deleteAllergiesForPatient(patientId)
+        deleteMedicalHistoryForPatient(patientId)
+        deleteVaccinationsForPatient(patientId)
+        deleteHealthDocumentsForPatient(patientId)
+        deleteFitnessSessionsForPatient(patientId)
+        deleteFitnessMetricsForPatient(patientId)
+        deleteFitnessGoalsForPatient(patientId)
+        deleteCaregiverPermissionsForPatient(patientId)
+        deleteAuditLogsForPatient(patientId)
+        deletePatientRow(patientId)
+    }
+
+    @Transaction
+    suspend fun deleteFamilyAndRelatedData(ownerUid: String) {
+        val profileIds = patientIdsForOwner(ownerUid)
+        profileIds.forEach { deletePatientAndRelatedData(it) }
+        deletePatientsForOwner(ownerUid)
+    }
     @Query("UPDATE medicines SET active = 0 WHERE id = :medicineId")
     suspend fun archiveMedicine(medicineId: Long)
 
