@@ -359,18 +359,20 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         })
 
         lifecycleScope.launch {
+            // Header rendering must never change or erase the user's selected profile.
+            // A temporary/missing lookup is a display state, not permission to clear saved selection.
             val activePatient = if (selectedPatientId > 0L) {
                 db.dao().allPatients().firstOrNull { it.id == selectedPatientId && !it.archived }
             } else null
 
             runOnUiThread {
-                if (activePatient != null) {
-                    activeProfileLabel.text = "👤  ${ui("PROFIL AKTIF: ")}${activePatient.name}"
-                } else {
-                    selectedPatientId = 0L
-                    getSharedPreferences("medi_reminder", MODE_PRIVATE)
-                        .edit().remove("selected_patient_id").apply()
-                    activeProfileLabel.text = "👤  ${ui("PROFIL AKTIF: BELUM DIPILIH  ·  Tekan untuk pilih")}"
+                activeProfileLabel.text = when {
+                    activePatient != null ->
+                        "👤  ${ui("PROFIL AKTIF: ")}${activePatient.name}"
+                    selectedPatientId > 0L ->
+                        "👤  ${ui("PROFIL DIPILIH · SEMAKAN PROFIL")} "
+                    else ->
+                        "👤  ${ui("PROFIL AKTIF: BELUM DIPILIH  ·  Tekan untuk pilih")}"
                 }
             }
         }
