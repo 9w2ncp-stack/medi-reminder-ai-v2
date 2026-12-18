@@ -1926,6 +1926,51 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                                 .apply()
                             showPatients()
                         }
+
+                        if (!space.isDefault) {
+                            button("🗑️ Padam Ruang ${space.name}") {
+                                if (members.isNotEmpty()) {
+                                    AlertDialog.Builder(this@MainActivity)
+                                        .setTitle(ui("Ruang masih mempunyai profil"))
+                                        .setMessage(ui("Ruang ini mempunyai ${members.size} profil ahli keluarga. Untuk keselamatan, padam atau pindahkan semua profil tersebut dahulu. Ruang ini belum dipadam."))
+                                        .setPositiveButton(ui("Faham"), null)
+                                        .show()
+                                } else {
+                                    AlertDialog.Builder(this@MainActivity)
+                                        .setTitle(ui("Padam ruang keluarga?"))
+                                        .setMessage(ui("Ruang '${space.name}' kosong dan akan dipadam secara kekal. Tindakan ini tidak boleh dibuat asal. Ruang Keluarga Saya yang asal dilindungi dan tidak boleh dipadam."))
+                                        .setNegativeButton(ui("Batal"), null)
+                                        .setPositiveButton(ui("Padam")) { _, _ ->
+                                            lifecycleScope.launch {
+                                                try {
+                                                    db.dao().deleteFamilySpace(space)
+                                                    val remaining = db.dao().allFamilySpaces()
+                                                    if (activeFamilySpaceId == space.id) {
+                                                        val fallback = remaining.firstOrNull { it.isDefault } ?: remaining.firstOrNull()
+                                                        if (fallback != null) {
+                                                            activeFamilySpaceId = fallback.id
+                                                            selectedPatientId = 0L
+                                                            securityPrefs.edit()
+                                                                .putLong("active_family_space_id", fallback.id)
+                                                                .remove("selected_patient_id")
+                                                                .apply()
+                                                        }
+                                                    }
+                                                    runOnUiThread {
+                                                        Toast.makeText(this@MainActivity, ui("Ruang keluarga telah dipadam."), Toast.LENGTH_LONG).show()
+                                                        showFamilySpaces()
+                                                    }
+                                                } catch (_: Exception) {
+                                                    runOnUiThread {
+                                                        Toast.makeText(this@MainActivity, ui("Ruang tidak dapat dipadam. Tiada data diubah."), Toast.LENGTH_LONG).show()
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        .show()
+                                }
+                            }
+                        }
                     }
                 }
 
