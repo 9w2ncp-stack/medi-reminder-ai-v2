@@ -1156,9 +1156,90 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         }
     }
 
+
+    // MYMEDIVIA AI provider bridge: local-first, with explicit hand-off to compatible installed apps.
+    private data class AiProvider(val id: String, val title: String, val packageName: String = "")
+
+    private fun availableAiProviders(): List<AiProvider> {
+        val providers = listOf(
+            AiProvider("local", "MYMEDIVIA Smart Parser (luar talian)"),
+            AiProvider("chatgpt", "ChatGPT", "com.openai.chatgpt"),
+            AiProvider("gemini", "Google Gemini", "com.google.android.apps.bard"),
+            AiProvider("copilot", "Microsoft Copilot", "com.microsoft.copilot"),
+            AiProvider("claude", "Claude", "com.anthropic.claude"),
+            AiProvider("perplexity", "Perplexity", "ai.perplexity.app.android")
+        )
+        return providers.filter { provider ->
+            provider.id == "local" || runCatching {
+                if (android.os.Build.VERSION.SDK_INT >= 33) {
+                    packageManager.getPackageInfo(provider.packageName, PackageManager.PackageInfoFlags.of(0))
+                } else {
+                    @Suppress("DEPRECATION")
+                    packageManager.getPackageInfo(provider.packageName, 0)
+                }
+            }.isSuccess
+        }
+    }
+
+    private fun selectedAiProvider(): AiProvider {
+        val id = securityPrefs.getString("ai_provider_id", "local") ?: "local"
+        return availableAiProviders().firstOrNull { it.id == id } ?: availableAiProviders().first()
+    }
+
+    private fun showAiHub() {
+        base("MYMEDIVIA AI")
+        card("Pembantu AI dalam paparan MYMEDIVIA. Pilih penyedia yang serasi dalam Tetapan AI. Mod setempat tidak memerlukan internet. Penyedia aplikasi luar hanya dibuka apabila anda sendiri menekan butang hantar.")
+        val provider = selectedAiProvider()
+        card("Penyedia dipilih: ${provider.title}")
+        menuButton("💊", "Medical Draft AI", "Susun maklumat ubat sebagai draf untuk semakan") { aiMedicationDraft() }
+        menuButton("💬", "Ask About Health AI", "Tanya soalan kesihatan atau fahami rekod") { showHealthChat() }
+        menuButton("⚙️", "Tetapan Penyedia AI", "Pilih penyedia yang tersedia pada telefon") { showAiSettings() }
+        button("Kembali ke Utama") { showHome() }
+    }
+
+    private fun showAiSettings() {
+        base("Tetapan Penyedia AI")
+        val providers = availableAiProviders()
+        val selected = selectedAiProvider()
+        card("MYMEDIVIA hanya menyemak aplikasi yang mempunyai integrasi yang diketahui dan disokong. Android tidak menyediakan senarai universal semua aplikasi AI. Aplikasi luar akan dibuka berasingan; ia bukan model yang berjalan di dalam MYMEDIVIA.")
+        label("PENYEDIA YANG DIKESAN")
+        val providerNames = providers.map { it.title }
+        val spinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, providerNames)
+            setSelection(providers.indexOfFirst { it.id == selected.id }.coerceAtLeast(0))
+        }
+        body.addView(spinner, LayoutParams(-1, dp(52)))
+        button("Simpan Penyedia AI") {
+            val chosen = providers.getOrNull(spinner.selectedItemPosition) ?: providers.first()
+            securityPrefs.edit().putString("ai_provider_id", chosen.id).apply()
+            Toast.makeText(this, "Penyedia AI dipilih: ${chosen.title}", Toast.LENGTH_LONG).show()
+            showAiSettings()
+        }
+        card("Privasi: MYMEDIVIA tidak menghantar rekod pesakit secara automatik. Jika anda memilih aplikasi luar, hanya teks soalan yang anda pilih untuk dihantar akan dikongsi selepas anda menekan butang hantar. Semak polisi privasi aplikasi tersebut.")
+        card("Jika tiada aplikasi AI yang serasi, MYMEDIVIA Smart Parser dan panduan offline masih boleh digunakan.")
+        button("Kembali ke MYMEDIVIA AI") { showAiHub() }
+    }
+
+    private fun handOffQuestionToSelectedAi(question: String): Boolean {
+        val provider = selectedAiProvider()
+        if (provider.id == "local") return false
+        return runCatching {
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, question)
+                setPackage(provider.packageName)
+            }
+            startActivity(intent)
+            true
+        }.getOrElse {
+            Toast.makeText(this, "Aplikasi ${provider.title} tidak dapat dibuka. Pilih penyedia lain atau gunakan mod setempat.", Toast.LENGTH_LONG).show()
+            false
+        }
+    }
+
     private fun showHealthChat() {
         base("Soal Jawab Kesihatan")
-        card("Pembantu panduan offline MYMEDIVIA. Taip soalan tentang ubat atau rekod kesihatan. Jawapan berdasarkan panduan umum dan data yang tersimpan pada profil ini; ia bukan diagnosis atau pengganti nasihat doktor/farmasi.")
+        card("Ask About Health AI. Mod setempat memberi panduan asas berdasarkan soalan dan rekod tersimpan pada profil aktif. Penyedia luar hanya menerima soalan yang anda hantar secara jelas; rekod pesakit tidak dilampirkan. Jawapan bukan diagnosis atau pengganti nasihat doktor/farmasi.")
         val conversation = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         body.addView(conversation, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
         fun addMessage(who: String, message: String, fromUser: Boolean) {
@@ -1194,9 +1275,22 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             }
             addMessage("Anda", q, true)
             question.setText("")
-            lifecycleScope.launch {
-                val reply = answerOfflineHealthQuestion(q)
-                runOnUiThread { addMessage("MYMEDIVIA", reply, false) }
+            val provider = selectedAiProvider()
+            if (provider.id != "local") {
+                AlertDialog.Builder(this)
+                    .setTitle("Hantar kepada ${provider.title}?")
+                    .setMessage("Soalan ini akan dihantar kepada aplikasi luar. Tiada rekod pesakit dilampirkan. Semak polisi privasi penyedia tersebut.")
+                    .setNegativeButton("Batal", null)
+                    .setPositiveButton("Teruskan") { _, _ ->
+                        if (handOffQuestionToSelectedAi(q)) {
+                            addMessage("MYMEDIVIA", "Aplikasi ${provider.title} dibuka. Jawapan akan dipaparkan di aplikasi tersebut, bukan di dalam MYMEDIVIA.", false)
+                        }
+                    }.show()
+            } else {
+                lifecycleScope.launch {
+                    val reply = answerOfflineHealthQuestion(q)
+                    runOnUiThread { addMessage("MYMEDIVIA Smart Parser", reply, false) }
+                }
             }
         }
         card("Nota keselamatan: jangan ubah dos, hentikan ubat atau gandakan dos berdasarkan chat ini. Untuk arahan khusus, semak label/preskripsi dan hubungi doktor atau ahli farmasi. Jika mengalami gejala kecemasan, dapatkan bantuan perubatan segera.")
@@ -1293,6 +1387,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         body.addView(welcome, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(16) })
         label("KATEGORI FUNGSI")
         menuButton("💊", "Ubat & Rawatan", "Senarai ubat, waktu pengambilan, stok dan temu janji") { showMedicationHub() }
+        menuButton("✨", "MYMEDIVIA AI", "Draf ubat dan bantuan kesihatan pintar") { showAiHub() }
         menuButton("🩺", "Rekod & Pemantauan", "Bacaan kesihatan, trend dan laporan") { showHealthHub() }
         menuButton("🛡️", "Maklumat & Keselamatan Pesakit", "Kad kecemasan, alahan, sejarah dan vaksinasi") { showPatientSafetyHub() }
         menuButton("💡", "Bantuan Kesihatan & Data", "Panduan offline dan backup/pulihkan data") { showSupportHub() }
@@ -1329,7 +1424,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
 
     private fun showSupportHub() {
         base("Bantuan Kesihatan & Data")
-        menuButton("💬", "Tanya Ubat & Kesihatan", "Soal jawab panduan umum secara offline") { showHealthChat() }
+        menuButton("✨", "MYMEDIVIA AI", "Medical Draft AI, bantuan kesihatan dan pilihan penyedia") { showAiHub() }
         menuButton("🌦️", "Cuaca Semasa", "Semak cuaca sekitar lokasi apabila diminta") { showWeather() }
         menuButton("📄", "Dokumen Kesihatan", "Imbas dan simpan dokumen klinik secara setempat") { showHealthDocuments() }
         menuButton("☁️", "Backup / Pulihkan", "Simpan atau pulihkan salinan rekod") { backupInfo() }
