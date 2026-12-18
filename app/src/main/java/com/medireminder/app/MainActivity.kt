@@ -1959,8 +1959,8 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         }
     }
 
-    private fun addFitnessSession() {
-        val type = EditText(this).apply { hint = "Jenis aktiviti (Yoga, Workout, Swimming dan lain-lain)" }
+    private fun addFitnessSession(presetType: String = "") {
+        val type = EditText(this).apply { hint = "Jenis aktiviti (Yoga, Workout, Swimming dan lain-lain)"; setText(presetType) }
         val duration = EditText(this).apply { hint = "Tempoh dalam minit"; inputType = 2 }
         val notes = EditText(this).apply { hint = "Nota (pilihan)" }
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 8, 24, 0); addView(type); addView(duration); addView(notes) }
