@@ -1799,6 +1799,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                                                         }
                                                     }
                                                 }
+                                                val remainingProfiles = if (isMaster) emptyList() else db.dao().patients(uid).first()
                                                 runOnUiThread {
                                                     if (isMaster) {
                                                         prefs.edit()
@@ -1815,8 +1816,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                                                         Toast.makeText(this@MainActivity, "Profil utama dan semua data keluarga telah dipadam.", Toast.LENGTH_LONG).show()
                                                         showFirstRunRegistration()
                                                     } else {
-                                                        val remaining = db.dao().patients(uid).first()
-                                                        val fallback = remaining.firstOrNull { it.id == masterId } ?: remaining.firstOrNull()
+                                                        val fallback = remainingProfiles.firstOrNull { it.id == masterId } ?: remainingProfiles.firstOrNull()
                                                         if (selectedPatientId == patient.id || fallback == null) {
                                                             selectedPatientId = fallback?.id ?: 0L
                                                             prefs.edit().putLong("selected_patient_id", selectedPatientId).apply()
