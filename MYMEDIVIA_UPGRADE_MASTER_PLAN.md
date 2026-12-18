@@ -83,3 +83,21 @@ Do not call the project complete or replace build 242 until:
 | Family profile-specific health reports | Reports must clearly identify the selected family space and patient, and must never include another profile's data. | NOT VERIFIED |
 
 These items are explicit project constraints or necessary acceptance details derived from the user's previously agreed architecture. They are not claims that the features already exist.
+
+
+## Confirmed additions from Settings review (2026-12-18)
+
+| Requirement | Acceptance criteria | Status |
+|---|---|---|
+| Edit family/patient profiles | Each profile has a clear Edit action; saved changes persist and are reflected consistently across the app. | NOT VERIFIED |
+| Delete family/patient profiles | Each profile has a Delete action with explicit confirmation; prevent accidental deletion and explain the effect on linked records/backups before final confirmation. Preserve data integrity and avoid deleting other profiles' data. | NOT VERIFIED |
+| Complete English localization | When English is selected, every Settings heading, category, description, button, dialog, validation message and profile label shown on the Settings screen must be English. No mixed Malay/English strings. | KNOWN ISSUE — FIX REQUIRED |
+| Complete Malay localization | When Bahasa Melayu is selected, all corresponding Settings UI strings must be Bahasa Melayu Malaysia consistently. | NOT VERIFIED |
+| Persist language selection | Selected language remains active after Back navigation, page changes, app restart and process recreation. | KNOWN ISSUE — FIX REQUIRED |
+| Localization regression test | Add UI/string tests or equivalent checks covering both languages on Settings and profile management, including navigation/back behavior. | NOT VERIFIED |
+
+### Screenshot review note
+The supplied Settings screenshot shows English selected but Malay text remains in category labels/descriptions (for example “Bahasa”, “Paparan & Tema”, “Maklumat Aplikasi”, and Malay descriptions). This is a confirmed mixed-localization defect, not an approved bilingual design.
+
+### Profile deletion safety
+Profile deletion must be scoped to the selected profile only. Before implementation, audit all linked medical records, medication reminders, appointments, attachments, reports, family-space membership and backup behavior. Do not silently cascade-delete medical history or unrelated profile data. Provide a clear confirmation and an appropriate export/backup path where needed. Do not implement destructive deletion until data relationships and migration behavior are tested.
