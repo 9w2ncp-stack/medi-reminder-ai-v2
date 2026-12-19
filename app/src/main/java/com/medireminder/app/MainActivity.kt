@@ -342,6 +342,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         })
 
         val activeProfileLabel = TextView(this).apply {
+            tag = "mymedivia_active_profile_label"
             text = "👤  Profil aktif: Memuatkan..."
             textSize = 14f
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
@@ -397,6 +398,25 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         currentRootView = root
     }
 
+    private fun refreshActiveProfileLabel(root: View) {
+        val label = root.findViewWithTag<TextView>("mymedivia_active_profile_label") ?: return
+        lifecycleScope.launch {
+            val activePatient = if (selectedPatientId > 0L) {
+                db.dao().allPatients().firstOrNull { it.id == selectedPatientId && !it.archived }
+            } else null
+            runOnUiThread {
+                label.text = when {
+                    activePatient != null ->
+                        "👤  ${ui("PROFIL AKTIF: ")}${activePatient.name}"
+                    selectedPatientId > 0L ->
+                        "👤  ${ui("PROFIL DIPILIH · SEMAKAN PROFIL")} "
+                    else ->
+                        "👤  ${ui("PROFIL AKTIF: BELUM DIPILIH  ·  Tekan untuk pilih")}"
+                }
+            }
+        }
+    }
+
     private fun goBack(): Boolean {
         if (pageHistory.isEmpty()) return false
         val previous = pageHistory.removeLast()
@@ -404,6 +424,9 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         currentPageTitle = previous.second
         currentPageKey = previous.third
         setContentView(previous.first)
+        // Back restores an older view snapshot; refresh its profile indicator from the
+        // current persisted selection instead of showing the profile captured earlier.
+        refreshActiveProfileLabel(previous.first)
         return true
     }
 
