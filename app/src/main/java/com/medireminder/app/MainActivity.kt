@@ -88,6 +88,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         }
     }
     private var stepCounterView: TextView? = null
+    private var headerStepsView: TextView? = null
     private var unlockPromptShowing = false
     private var appUnlocked = false
     private var previewTts: TextToSpeech? = null
@@ -370,6 +371,28 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         header.addView(headerClockView, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
         headerClockHandler.removeCallbacks(headerClockTicker)
         headerClockTicker.run()
+        headerStepsView = TextView(this).apply {
+            textSize = 12f
+            gravity = Gravity.END
+            setTextColor(Color.rgb(220, 246, 247))
+            setPadding(0, dp(2), 0, dp(2))
+            contentDescription = ui("Kiraan langkah hari ini")
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { showActivity() }
+            val manager = getSystemService(SENSOR_SERVICE) as SensorManager
+            val sensorAvailable = manager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER) != null
+            val permissionGranted = android.os.Build.VERSION.SDK_INT < 29 ||
+                ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED
+            val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
+            val steps = getSharedPreferences("medi_reminder_steps", MODE_PRIVATE).getLong("steps_$today", 0L)
+            text = when {
+                !sensorAvailable -> "👟  " + tr("Sensor langkah tidak tersedia", "Step sensor unavailable")
+                !permissionGranted -> "👟  " + tr("Tekan untuk aktifkan kiraan langkah", "Tap to enable step counting")
+                else -> "👟  $steps " + tr("langkah hari ini", "steps today")
+            }
+        }
+        header.addView(headerStepsView, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
         header.addView(TextView(this).apply {
             text = "MALAYSIA HEALTH  ·  $displayTitle"
             textSize = 14f
@@ -2661,8 +2684,8 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     }
 
     private fun stopStepTracking() {
-        stepTrackingActive = false
-        (getSystemService(SENSOR_SERVICE) as SensorManager).unregisterListener(this)
+        // Keep the sensor listener active while the app is in the foreground so
+        // the persistent header count stays current across pages.
         stepCounterView = null
     }
 
@@ -2679,6 +2702,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         val dailySteps = (totalSinceBoot - baseline).coerceAtLeast(0)
         prefs.edit().putLong("steps_$today", dailySteps).apply()
         stepCounterView?.text = "👟  $dailySteps langkah sejak pemantauan diaktifkan hari ini"
+        headerStepsView?.text = "👟  $dailySteps " + tr("langkah hari ini", "steps today")
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
