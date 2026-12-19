@@ -1555,6 +1555,8 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             background = rounded(Color.WHITE, dp(16).toFloat())
         }
         val agendaHost = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        var cachedAppointments: List<Appointment> = emptyList()
+        lateinit var renderAgenda: (List<Appointment>) -> Unit
         val jurisdictionPicker = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, MalaysiaCalendarData.jurisdictions)
             setSelection(0)
@@ -1570,14 +1572,6 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         fun refreshLabels() {
             dateLabel.text = selectedDate.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, dd MMMM yyyy", Locale("ms", "MY")))
             monthLabel.text = visibleMonth.format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", Locale("ms", "MY")))
-        }
-        var cachedAppointments: List<Appointment> = emptyList()
-        lateinit var renderAgenda: (List<Appointment>) -> Unit
-        fun holidaySummary(date: java.time.LocalDate): String {
-            return MalaysiaCalendarData.on(date, selectedJurisdiction).joinToString("\n") { day ->
-                val flag = if (day.provisional) " • Anggaran" else ""
-                "🇲🇾 ${day.title} (${day.category})$flag"
-            }
         }
         fun renderCalendar(appointments: List<Appointment>) {
             calendarHost.removeAllViews()
