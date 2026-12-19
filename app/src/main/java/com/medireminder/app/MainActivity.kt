@@ -2411,7 +2411,20 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 refreshTimes()
             }, now.get(java.util.Calendar.HOUR_OF_DAY), now.get(java.util.Calendar.MINUTE), true).show()
         }
-        val instructions = field("Arahan makan (contoh: sebelum makan / selepas makan) dan catatan")
+        label("ARAHAN WAKTU MAKAN (PILIHAN)")
+        val mealOptions = listOf(
+            "Tidak dinyatakan",
+            "Sebelum makan",
+            "Selepas makan",
+            "Bersama makanan",
+            "Tidak berkaitan"
+        )
+        val mealInstruction = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, mealOptions)
+            setSelection(0)
+        }
+        body.addView(mealInstruction, LayoutParams(-1, dp(52)))
+        val instructionNotes = field("Catatan tambahan (pilihan). Ikut label ubat atau arahan profesional kesihatan.")
 
         button("Simpan ubat") {
             if (name.text.isBlank()) {
@@ -2428,7 +2441,15 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                     name = name.text.toString().trim(),
                     dose = dose.text.toString().trim(),
                     time = selectedTimes.sorted().joinToString(","),
-                    instructions = instructions.text.toString().trim(),
+                    instructions = buildString {
+                        val selectedMealInstruction = mealInstruction.selectedItem?.toString().orEmpty()
+                        if (selectedMealInstruction != "Tidak dinyatakan") append("Arahan makan: ").append(selectedMealInstruction)
+                        val notes = instructionNotes.text.toString().trim()
+                        if (notes.isNotBlank()) {
+                            if (isNotEmpty()) append(" | ")
+                            append("Catatan: ").append(notes)
+                        }
+                    },
                     startDate = startDate
                 )
                 val newId = db.dao().addMedicine(newMedicine)
