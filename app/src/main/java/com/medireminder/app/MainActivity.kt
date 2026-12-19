@@ -1467,11 +1467,10 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         button("Kembali ke Utama") { showHome() }
     }
 
-    private fun showCalendarClock() {
+    private fun showCalendarClock(initialDate: java.time.LocalDate = java.time.LocalDate.now()) {
         if (!requirePatient()) return
         base(tr("Kalendar & Jam", "Calendar & Clock"))
-        val today = java.time.LocalDate.now()
-        var selectedDate = today
+        var selectedDate = initialDate
         val selectedDateLabel = TextView(this).apply {
             textSize = 18f
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
@@ -1488,10 +1487,10 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             DatePickerDialog(this, { _, year, month, day ->
                 selectedDate = java.time.LocalDate.of(year, month + 1, day)
                 refreshDateLabel()
-                showCalendarClockForDate(selectedDate)
+                showCalendarClock(selectedDate)
             }, selectedDate.year, selectedDate.monthValue - 1, selectedDate.dayOfMonth).show()
         }
-        button(tr("Hari ini", "Today")) { showCalendarClockForDate(java.time.LocalDate.now()) }
+        button(tr("Hari ini", "Today")) { showCalendarClock(java.time.LocalDate.now()) }
         label(tr("AGENDA TEMU JANJI", "APPOINTMENT AGENDA"))
         lifecycleScope.launch {
             val appointments = db.dao().appointments(selectedPatientId).first()
@@ -1514,9 +1513,6 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         button(tr("Kembali", "Back")) { goBack() }
     }
 
-    private fun showCalendarClockForDate(date: java.time.LocalDate) {
-        showCalendarClock()
-    }
 
     private fun showHealthHub() {
         base(tr("Rekod & Pemantauan", "Records & Monitoring"))
