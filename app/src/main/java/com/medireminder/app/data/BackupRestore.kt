@@ -143,6 +143,8 @@ object BackupRestore {
         val version = root.optInt("version")
         require(version == 1 || version == PAYLOAD_VERSION) { "Versi backup tidak disokong." }
 
+        val stagedDocumentFiles = mutableListOf<File>()
+        try {
         fun arr(name: String) = root.optJSONArray(name) ?: JSONArray()
         fun nullableLong(o: JSONObject, key: String): Long? =
             if (o.isNull(key) || !o.has(key)) null else o.getLong(key)
@@ -215,7 +217,6 @@ object BackupRestore {
         val allergies = (0 until arr("allergies").length()).map { i -> val o=arr("allergies").getJSONObject(i); AllergyRecord(o.getLong("id"),o.getLong("patientId"),o.getString("allergen"),o.optString("reaction"),o.optString("severity"),o.optString("notes")) }
         val medicalHistory = (0 until arr("medicalHistory").length()).map { i -> val o=arr("medicalHistory").getJSONObject(i); MedicalHistoryRecord(o.getLong("id"),o.getLong("patientId"),o.getString("condition"),o.optString("diagnosedAt"),o.optString("notes")) }
         val vaccinations = (0 until arr("vaccinations").length()).map { i -> val o=arr("vaccinations").getJSONObject(i); VaccinationRecord(o.getLong("id"),o.getLong("patientId"),o.getString("vaccineName"),o.getString("dateGiven"),o.optString("dose"),o.optString("nextDue"),o.optString("notes")) }
-        val stagedDocumentFiles = mutableListOf<File>()
         val healthDocuments = (0 until arr("healthDocuments").length()).mapNotNull { i ->
             val o = arr("healthDocuments").getJSONObject(i)
             val documentId = o.getLong("id")
@@ -266,8 +267,7 @@ object BackupRestore {
                 o.optString("reason"), o.optString("changedAt"))
         }
 
-        try {
-        // Validate the complete incoming graph before creating files or writing database rows.
+        // Validate the complete incoming graph before writing database rows.
         // Restore is additive: identical existing rows are safe to skip; different rows with the
         // same primary key are rejected rather than silently discarded by INSERT IGNORE.
         fun <T> rejectDifferentIdCollisions(label: String, incoming: List<T>, existing: List<T>, idOf: (T) -> Long) {
