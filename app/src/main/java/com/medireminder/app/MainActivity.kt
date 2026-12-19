@@ -1541,6 +1541,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             )
         }
         var cachedAppointments: List<Appointment> = emptyList()
+        lateinit var renderAgenda: (List<Appointment>) -> Unit
         fun renderCalendar(appointments: List<Appointment>) {
             calendarHost.removeAllViews()
             val weekdays = listOf("Isn", "Sel", "Rab", "Kha", "Jum", "Sab", "Ahd")
@@ -1571,7 +1572,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 val inMonth = weekOnly || java.time.YearMonth.from(date) == visibleMonth
                 val dayAppointments = appointments.count { it.date == date.toString() }
                 val cell = TextView(this).apply {
-                    text = if (!inMonth) "" else date.dayOfMonth.toString() + if (dayAppointments > 0) "\\n• $dayAppointments" else ""
+                    text = if (!inMonth) "" else date.dayOfMonth.toString() + if (dayAppointments > 0) "\n• $dayAppointments" else ""
                     gravity = Gravity.CENTER
                     textSize = 13f
                     setTextColor(if (date == selectedDate) Color.WHITE else if (inMonth) ink else muted)
@@ -1595,7 +1596,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 })
             }
         }
-        fun renderAgenda(appointments: List<AppointmentEntity>) {
+        renderAgenda = { appointments ->
             appointmentsHost.removeAllViews()
             val dayAppointments = appointments.filter { it.date == selectedDate.toString() }
             if (dayAppointments.isEmpty()) {
@@ -1607,7 +1608,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             }
             dayAppointments.forEach { item ->
                 appointmentsHost.addView(TextView(this).apply {
-                    text = "📅 ${item.time} · ${item.title}\\n${item.location}\\n${item.notes}"
+                    text = "📅 ${item.time} · ${item.title}\n${item.location}\n${item.notes}"
                     setTextColor(ink)
                     setPadding(dp(12), dp(10), dp(12), dp(10))
                     background = rounded(Color.WHITE, dp(12).toFloat())
@@ -1672,7 +1673,6 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 }
             }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { setMargins(dp(4), dp(2), dp(4), dp(8)) })
         }
-        var cachedAppointments: List<AppointmentEntity> = emptyList()
         viewButton(tr("Bulan", "Month"), false)
         viewButton(tr("Minggu", "Week"), true)
         body.addView(viewControls)
@@ -1709,7 +1709,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 renderAgenda(appointments)
                 if (medicines.isEmpty()) card(tr("Tiada ubat aktif direkodkan.", "No active medicines recorded."))
                 medicines.forEach { medicine ->
-                    card("💊 ${medicine.time} · ${medicine.name}\\n${medicine.dose} · ${medicine.instructions}")
+                    card("💊 ${medicine.time} · ${medicine.name}\n${medicine.dose} · ${medicine.instructions}")
                 }
                 button(tr("Urus stok & tarikh luput", "Manage stock & expiry")) { showMedicineStock() }
                 button(tr("Urus temu janji", "Manage appointments")) { showAppointments() }
