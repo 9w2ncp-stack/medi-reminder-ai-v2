@@ -1258,26 +1258,8 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     // MYMEDIVIA AI provider bridge: local-first, with explicit hand-off to compatible installed apps.
     private data class AiProvider(val id: String, val title: String, val packageName: String = "")
 
-    private fun availableAiProviders(): List<AiProvider> {
-        val providers = listOf(
-            AiProvider("local", "MYMEDIVIA Smart Parser (luar talian)"),
-            AiProvider("chatgpt", "ChatGPT", "com.openai.chatgpt"),
-            AiProvider("gemini", "Google Gemini", "com.google.android.apps.bard"),
-            AiProvider("copilot", "Microsoft Copilot", "com.microsoft.copilot"),
-            AiProvider("claude", "Claude", "com.anthropic.claude"),
-            AiProvider("perplexity", "Perplexity", "ai.perplexity.app.android")
-        )
-        return providers.filter { provider ->
-            provider.id == "local" || runCatching {
-                if (android.os.Build.VERSION.SDK_INT >= 33) {
-                    packageManager.getPackageInfo(provider.packageName, PackageManager.PackageInfoFlags.of(0))
-                } else {
-                    @Suppress("DEPRECATION")
-                    packageManager.getPackageInfo(provider.packageName, 0)
-                }
-            }.isSuccess
-        }
-    }
+    private fun availableAiProviders(): List<AiProvider> =
+        listOf(AiProvider("local", "MYMEDIVIA Smart Parser (luar talian)"))
 
     private fun selectedAiProvider(): AiProvider {
         val id = securityPrefs.getString("ai_provider_id", "local") ?: "local"
@@ -1318,22 +1300,8 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         button("Kembali ke MYMEDIVIA AI") { showAiHub() }
     }
 
-    private fun handOffQuestionToSelectedAi(question: String): Boolean {
-        val provider = selectedAiProvider()
-        if (provider.id == "local") return false
-        return runCatching {
-            val intent = Intent(Intent.ACTION_SEND).apply {
-                type = "text/plain"
-                putExtra(Intent.EXTRA_TEXT, question)
-                setPackage(provider.packageName)
-            }
-            startActivity(intent)
-            true
-        }.getOrElse {
-            Toast.makeText(this, "Aplikasi ${provider.title} tidak dapat dibuka. Pilih penyedia lain atau gunakan mod setempat.", Toast.LENGTH_LONG).show()
-            false
-        }
-    }
+    // MYMEDIVIA keeps health questions on-device; no external AI app hand-off is supported.
+    private fun handOffQuestionToSelectedAi(question: String): Boolean = false
 
     private fun showHealthChat() {
         base("Soal Jawab Kesihatan")
