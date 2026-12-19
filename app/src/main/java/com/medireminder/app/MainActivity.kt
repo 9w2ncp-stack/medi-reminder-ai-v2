@@ -661,6 +661,15 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 elevation = dp(1).toFloat()
             }
         }
+        // Standardize date/time input across every form that uses this shared field helper.
+        when {
+            hint.contains("tarikh", true) || hint.contains("date", true) ||
+                hint.contains("luput", true) || hint.contains("expiry", true) ->
+                attachDatePicker(edit)
+            hint.contains("masa", true) || hint.contains("time", true) ||
+                hint.contains("waktu", true) || hint.contains("HH:MM", true) ->
+                attachTimePicker(edit)
+        }
         body.addView(edit, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = dp(10)
         })
