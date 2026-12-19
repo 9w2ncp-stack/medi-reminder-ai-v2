@@ -3242,16 +3242,50 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         val fields = listOf("Nama pesakit" to item.name, "Nombor telefon" to item.phone, "Klinik" to item.clinic, "Catatan" to item.notes, "Jenis darah (pilihan)" to item.bloodGroup)
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 8, 24, 0) }
         val inputs = fields.map { (hint, value) ->
-            EditText(this).apply { this.hint = ui(hint); setText(value); textSize = 16f; layout.addView(this, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 8 }) }
+            EditText(this).apply {
+                this.hint = ui(hint)
+                setText(value)
+                textSize = 16f
+                layout.addView(this, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 8 })
+            }
         }
-        AlertDialog.Builder(this).setTitle("Edit profil pesakit").setView(layout)
-            .setNegativeButton("Batal", null).setPositiveButton("Simpan") { _, _ ->
+        val dialog = AlertDialog.Builder(this).setTitle(ui("Edit profil pesakit")).setView(ScrollView(this).apply { addView(layout) })
+            .setNegativeButton(ui("Batal"), null)
+            .setPositiveButton(ui("Simpan"), null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val v = inputs.map { it.text.toString().trim() }
-                if (v[0].isNotBlank()) lifecycleScope.launch {
-                    db.dao().updatePatient(item.copy(name=v[0], phone=v[1], clinic=v[2], notes=v[3], bloodGroup=v.getOrElse(4) { "" }.takeUnless { it == "Tidak dinyatakan" } ?: ""))
-                    runOnUiThread { showPatients() }
+                if (v[0].isBlank()) {
+                    inputs[0].error = ui("Nama diperlukan")
+                    inputs[0].requestFocus()
+                    return@setOnClickListener
                 }
-            }.show()
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
+                lifecycleScope.launch {
+                    val result = runCatching {
+                        db.dao().updatePatient(item.copy(
+                            name = v[0],
+                            phone = v[1],
+                            clinic = v[2],
+                            notes = v[3],
+                            bloodGroup = v.getOrElse(4) { "" }.takeUnless { it == "Tidak dinyatakan" } ?: ""
+                        ))
+                    }
+                    runOnUiThread {
+                        dialog.dismiss()
+                        result.onSuccess {
+                            Toast.makeText(this@MainActivity, ui("Profil berjaya dikemaskini."), Toast.LENGTH_SHORT).show()
+                            showPatients()
+                        }.onFailure {
+                            Toast.makeText(this@MainActivity, ui("Profil gagal disimpan. Sila cuba lagi."), Toast.LENGTH_LONG).show()
+                            showPatientMenu(item)
+                        }
+                    }
+                }
+            }
+        }
+        dialog.show()
     }
 
 
