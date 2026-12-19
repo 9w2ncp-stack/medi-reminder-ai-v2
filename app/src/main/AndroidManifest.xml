@@ -11,14 +11,6 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
-    <queries>
-        <package android:name="com.openai.chatgpt" />
-        <package android:name="com.google.android.apps.bard" />
-        <package android:name="com.microsoft.copilot" />
-        <package android:name="com.anthropic.claude" />
-        <package android:name="ai.perplexity.app.android" />
-    </queries>
-
     <application
         android:allowBackup="false"
         android:label="MYMEDIVIA"
