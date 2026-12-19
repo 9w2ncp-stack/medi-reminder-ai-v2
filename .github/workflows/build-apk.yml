@@ -128,37 +128,7 @@ jobs:
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -wipe-data -memory 4096 -cores 2
           disable-animations: true
           script: |
-            set -euo pipefail
-            mkdir -p app/build/diagnostics
-            adb wait-for-device
-            adb logcat -c || true
-            # Do not start instrumentation until Android's core services are actually ready.
-            booted=0
-            for attempt in $(seq 1 90); do
-              boot_completed="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r' || true)"
-              package_service="$(adb shell service check package 2>/dev/null || true)"
-              activity_service="$(adb shell service check activity 2>/dev/null || true)"
-              if [ "$boot_completed" = "1" ] && echo "$package_service" | grep -q 'found' && echo "$activity_service" | grep -q 'found'; then
-                booted=1
-                break
-              fi
-              sleep 5
-            done
-            if [ "$booted" -ne 1 ]; then
-              adb shell getprop > app/build/diagnostics/emulator-getprop.txt || true
-              adb shell service list > app/build/diagnostics/emulator-services.txt || true
-              adb logcat -d -t 5000 > app/build/diagnostics/emulator-logcat.txt || true
-              echo "Android package/activity services did not become ready; instrumentation was not started."
-              exit 1
-            fi
-            adb shell settings put global package_verifier_enable 0 || true
-            adb shell settings put global verifier_verify_adb_installs 0 || true
-            adb shell settings put global package_verifier_user_consent -1 || true
-            set +e
-            gradle :app:connectedDebugAndroidTest
-            test_status=$?
-            adb logcat -d -t 5000 > app/build/diagnostics/emulator-logcat.txt || true
-            exit "$test_status"
+            bash -lc 'set -euo pipefail; mkdir -p app/build/diagnostics; adb wait-for-device; adb logcat -c || true; booted=0; for attempt in $(seq 1 90); do boot_completed="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\\r" || true)"; package_service="$(adb shell service check package 2>/dev/null || true)"; activity_service="$(adb shell service check activity 2>/dev/null || true)"; if [ "$boot_completed" = "1" ] && echo "$package_service" | grep -q found && echo "$activity_service" | grep -q found; then booted=1; break; fi; sleep 5; done; if [ "$booted" -ne 1 ]; then adb shell getprop > app/build/diagnostics/emulator-getprop.txt || true; adb shell service list > app/build/diagnostics/emulator-services.txt || true; adb logcat -d -t 5000 > app/build/diagnostics/emulator-logcat.txt || true; echo "Android package/activity services did not become ready"; exit 1; fi; adb shell settings put global package_verifier_enable 0 || true; adb shell settings put global verifier_verify_adb_installs 0 || true; adb shell settings put global package_verifier_user_consent -1 || true; set +e; gradle :app:connectedDebugAndroidTest; test_status=$?; adb logcat -d -t 5000 > app/build/diagnostics/emulator-logcat.txt || true; exit "$test_status"'
 
       - name: Upload Android test diagnostics
         if: always()
