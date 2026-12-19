@@ -2222,6 +2222,9 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 button("🎯 Tambah sasaran") { addFitnessGoal() }
                 label("SEJARAH AKTIVITI")
                 button("🖨 Cetak / Eksport semua rekod PDF") { exportFitnessReport() }
+                label("LAPORAN BERKALA")
+                button("📅 Laporan minggu ini (PDF)") { exportFitnessReport(period = "WEEK") }
+                button("🗓 Laporan bulan ini (PDF)") { exportFitnessReport(period = "MONTH") }
                 if (sessions.isEmpty()) card("Belum ada aktiviti direkodkan.")
                 sessions.forEach { session ->
                     val distanceKm = session.distanceMeters / 1000.0
@@ -2352,18 +2355,44 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         button("Kembali ke Butiran Aktiviti") { showFitnessRouteDetails(session) }
     }
 
-    private fun exportFitnessReport(session: FitnessSession? = null) {
+    private fun exportFitnessReport(session: FitnessSession? = null, period: String? = null) {
         if (!requirePatient()) return
         lifecycleScope.launch {
-            val records = if (session == null) db.fitnessDao().sessionsForProfile(selectedPatientId).first()
-                else listOf(session)
-            val profileName = db.dao().allPatients().firstOrNull { it.id == selectedPatientId }?.name ?: "Profil keluarga"
+            val reportPatientId = selectedPatientId
+            val allRecords = if (session == null) db.fitnessDao().sessionsForProfile(reportPatientId).first()
+                else listOf(session).filter { it.patientId == reportPatientId }
+            val today = java.time.LocalDate.now()
+            val periodStart = when (period) {
+                "WEEK" -> today.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
+                "MONTH" -> today.withDayOfMonth(1)
+                else -> null
+            }
+            fun recordDate(value: String): java.time.LocalDate? {
+                return runCatching { java.time.Instant.parse(value).atZone(java.time.ZoneId.systemDefault()).toLocalDate() }.getOrNull()
+                    ?: runCatching { java.time.LocalDateTime.parse(value).toLocalDate() }.getOrNull()
+                    ?: runCatching { java.time.LocalDate.parse(value.take(10)) }.getOrNull()
+            }
+            val records = if (periodStart == null) allRecords else allRecords.filter { item ->
+                recordDate(item.startedAt)?.let { !it.isBefore(periodStart) && !it.isAfter(today) } == true
+            }
+            val metrics = if (session == null) db.fitnessDao().metricsForProfile(reportPatientId).first()
+                .filter { metric -> periodStart == null || recordDate(metric.recordedAt)?.let { !it.isBefore(periodStart) && !it.isAfter(today) } == true }
+                else emptyList()
+            val goals = if (session == null) db.fitnessDao().activeGoalsForProfile(reportPatientId).first() else emptyList()
+            val profileName = db.dao().allPatients().firstOrNull { it.id == reportPatientId }?.name ?: "Profil keluarga"
+            val periodLabel = when (period) {
+                "WEEK" -> "Minggu ini (${periodStart} hingga ${today})"
+                "MONTH" -> "Bulan ini (${periodStart} hingga ${today})"
+                else -> "Semua rekod"
+            }
             val report = StringBuilder()
             report.append("MYMEDIVIA - LAPORAN FITNESS & AKTIVITI\n")
             report.append("Profil: ").append(profileName).append("\n")
-            report.append("ID profil: ").append(selectedPatientId).append("\n")
+            report.append("ID profil: ").append(reportPatientId).append("\n")
+            report.append("Tempoh laporan: ").append(periodLabel).append("\n")
             report.append("Tarikh laporan: ").append(java.time.LocalDateTime.now()).append("\n")
-            report.append("Jumlah rekod: ").append(records.size).append("\n")
+            report.append("Jumlah rekod aktiviti: ").append(records.size).append("\n")
+            report.append("Jumlah metrik: ").append(metrics.size).append("\n")
             report.append("=".repeat(54)).append("\n\n")
             records.forEachIndexed { index, item ->
                 val averageSpeed = if (item.durationSeconds > 0 && item.distanceMeters > 0) item.distanceMeters / item.durationSeconds * 3.6 else 0.0
@@ -2396,9 +2425,30 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 } else report.append("Laluan GPS: Tiada data laluan\n")
                 report.append("-".repeat(54)).append("\n\n")
             }
+            if (metrics.isNotEmpty()) {
+                report.append("METRIK KECERGASAN\n")
+                metrics.forEach { metric ->
+                    report.append(metric.metricType).append(": ")
+                        .append(metric.value).append(" ").append(metric.unit)
+                        .append(" · ").append(metric.recordedAt)
+                        .append(" · Sumber: ").append(metric.source).append("\n")
+                }
+                report.append("\n")
+            }
+            if (goals.isNotEmpty()) {
+                report.append("SASARAN AKTIF\n")
+                goals.forEach { goal ->
+                    report.append(goal.goalType).append(": ")
+                        .append(goal.targetValue).append(" ").append(goal.unit)
+                        .append(" · ").append(goal.period).append("\n")
+                }
+            }
             pendingReportText = report.toString()
-            val fileName = if (session == null) "MYMEDIVIA-Fitness-${java.time.LocalDate.now()}.pdf"
-                else "MYMEDIVIA-Aktiviti-${session.id}.pdf"
+            val fileName = when (period) {
+                "WEEK" -> "MYMEDIVIA-Fitness-Mingguan-${today}.pdf"
+                "MONTH" -> "MYMEDIVIA-Fitness-Bulanan-${today}.pdf"
+                else -> if (session == null) "MYMEDIVIA-Fitness-${today}.pdf" else "MYMEDIVIA-Aktiviti-${session.id}.pdf"
+            }
             val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = "application/pdf"
