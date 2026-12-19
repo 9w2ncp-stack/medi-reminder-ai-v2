@@ -13,6 +13,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class HealthRecordProfileIsolationTest {
 
+    // Regression coverage for family profiles sharing one local database.
     @Test
     fun recordsHistoryAndMutationsRemainScopedToSelectedProfile() = runBlocking {
         val db = Room.inMemoryDatabaseBuilder(
