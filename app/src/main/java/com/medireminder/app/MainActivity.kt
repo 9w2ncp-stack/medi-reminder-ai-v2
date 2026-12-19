@@ -11,6 +11,7 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.Looper
+import android.os.Handler
 import org.json.JSONObject
 import java.net.URL
 import android.content.Intent
@@ -78,6 +79,14 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     private var pendingCameraFile: File? = null
     private var pendingBackupPassword: CharArray? = null
     private var stepTrackingActive = false
+    private var headerClockView: TextView? = null
+    private val headerClockHandler = Handler(Looper.getMainLooper())
+    private val headerClockTicker = object : Runnable {
+        override fun run() {
+            headerClockView?.text = SimpleDateFormat("HH:mm  ·  EEE, dd MMM yyyy", Locale("ms", "MY")).format(java.util.Date())
+            headerClockHandler.postDelayed(this, 30_000L)
+        }
+    }
     private var stepCounterView: TextView? = null
     private var unlockPromptShowing = false
     private var appUnlocked = false
@@ -334,6 +343,17 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             }, 0, LinearLayout.LayoutParams(dp(38), dp(42)))
         }
         header.addView(titleRow)
+        headerClockView = TextView(this).apply {
+            textSize = 13f
+            gravity = Gravity.END
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(Color.rgb(220, 246, 247))
+            setPadding(0, dp(5), 0, dp(1))
+            contentDescription = ui("Jam dan tarikh semasa")
+        }
+        header.addView(headerClockView, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
+        headerClockHandler.removeCallbacks(headerClockTicker)
+        headerClockTicker.run()
         header.addView(TextView(this).apply {
             text = "MALAYSIA HEALTH  ·  $displayTitle"
             textSize = 14f
@@ -1430,6 +1450,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         body.addView(welcome, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(16) })
         label("KATEGORI FUNGSI")
         menuButton("💊", "Ubat & Rawatan", "Senarai ubat, waktu pengambilan, stok dan temu janji") { showMedicationHub() }
+        menuButton("🗓️", tr("Kalendar & Jam", "Calendar & Clock"), tr("Agenda ubat, temu janji dan tarikh penting", "Medication, appointment and important-date agenda")) { showCalendarClock() }
         menuButton("✨", "MYMEDIVIA AI", "Draf ubat dan bantuan kesihatan pintar") { showAiHub() }
         menuButton("🩺", "Rekod & Pemantauan", "Bacaan kesihatan, trend dan laporan") { showHealthHub() }
         menuButton("🛡️", "Maklumat & Keselamatan Pesakit", "Kad kecemasan, alahan, sejarah dan vaksinasi") { showPatientSafetyHub() }
@@ -1444,6 +1465,57 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         menuButton("📅", "Temu Janji", "Jadual klinik dan peringatan") { showAppointments() }
         menuButton("📝", "Draf Senarai Ubat", "Susun maklumat ubat untuk disemak") { aiMedicationDraft() }
         button("Kembali ke Utama") { showHome() }
+    }
+
+    private fun showCalendarClock() {
+        if (!requirePatient()) return
+        base(tr("Kalendar & Jam", "Calendar & Clock"))
+        val today = java.time.LocalDate.now()
+        var selectedDate = today
+        val selectedDateLabel = TextView(this).apply {
+            textSize = 18f
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setTextColor(darkGreen)
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+        }
+        fun refreshDateLabel() {
+            selectedDateLabel.text = selectedDate.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, dd MMMM yyyy", Locale("ms", "MY")))
+        }
+        refreshDateLabel()
+        body.addView(selectedDateLabel, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
+        button(tr("Pilih tarikh", "Choose date")) {
+            DatePickerDialog(this, { _, year, month, day ->
+                selectedDate = java.time.LocalDate.of(year, month + 1, day)
+                refreshDateLabel()
+                showCalendarClockForDate(selectedDate)
+            }, selectedDate.year, selectedDate.monthValue - 1, selectedDate.dayOfMonth).show()
+        }
+        button(tr("Hari ini", "Today")) { showCalendarClockForDate(java.time.LocalDate.now()) }
+        label(tr("AGENDA TEMU JANJI", "APPOINTMENT AGENDA"))
+        lifecycleScope.launch {
+            val appointments = db.dao().appointments(selectedPatientId).first()
+            val medicines = db.dao().medicines(selectedPatientId).first()
+            runOnUiThread {
+                val dayAppointments = appointments.filter { it.date == selectedDate.toString() }
+                if (dayAppointments.isEmpty()) card(tr("Tiada temu janji pada tarikh ini.", "No appointments on this date."))
+                dayAppointments.forEach { item ->
+                    card("📅 ${item.time} · ${item.title}\n${item.location}\n${item.notes}")
+                }
+                label(tr("JADUAL UBAT PROFIL INI", "THIS PROFILE'S MEDICATION"))
+                if (medicines.isEmpty()) card(tr("Tiada ubat aktif direkodkan.", "No active medicines recorded."))
+                medicines.forEach { medicine ->
+                    card("💊 ${medicine.time} · ${medicine.name}\n${medicine.dose} · ${medicine.instructions}")
+                }
+                button(tr("Urus stok & tarikh luput", "Manage stock & expiry")) { showMedicineStock() }
+                button(tr("Urus temu janji", "Manage appointments")) { showAppointments() }
+            }
+        }
+        button(tr("Kembali", "Back")) { goBack() }
+    }
+
+    private fun showCalendarClockForDate(date: java.time.LocalDate) {
+        showCalendarClock()
     }
 
     private fun showHealthHub() {
@@ -3452,6 +3524,8 @@ class MainActivity : FragmentActivity(), SensorEventListener {
 
 
     override fun onDestroy() {
+        headerClockHandler.removeCallbacks(headerClockTicker)
+        headerClockView = null
         previewTts?.stop()
         previewTts?.shutdown()
         previewTts = null
