@@ -40,7 +40,7 @@ class StepTrackingService : Service(), SensorEventListener {
         startForeground(NOTIFICATION_ID, notification())
         val sensor = sensorManager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
         if (sensor == null) {
-            prefs.edit().putBoolean("sensor_unavailable", true).apply()
+            prefs.edit().putBoolean("sensor_unavailable", true).putBoolean("tracking_enabled", false).apply()
             stopTracking()
             return START_NOT_STICKY
         }
@@ -56,8 +56,9 @@ class StepTrackingService : Service(), SensorEventListener {
         val oldDay = prefs.getString("counter_day", null)
         val oldRaw = prefs.getLong("last_raw_total", -1L)
         var daily = if (oldDay == today) prefs.getLong("steps_$today", 0L) else 0L
-        if (oldDay == today && oldRaw >= 0L && raw >= oldRaw) {
-            daily += (raw - oldRaw)
+        if (oldRaw >= 0L && raw >= oldRaw) {
+            val delta = raw - oldRaw
+            daily = if (oldDay == today) daily + delta else delta
         } else if (oldDay != today) {
             daily = 0L
         }
