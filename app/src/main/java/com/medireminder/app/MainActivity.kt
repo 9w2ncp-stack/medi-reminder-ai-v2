@@ -617,6 +617,32 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         })
     }
 
+    private fun attachDatePicker(input: EditText) {
+        input.isFocusable = false
+        input.isClickable = true
+        input.setOnClickListener {
+            val current = runCatching {
+                java.time.LocalDate.parse(input.text.toString().trim())
+            }.getOrDefault(java.time.LocalDate.now())
+            DatePickerDialog(this, { _, year, month, day ->
+                input.setText(java.time.LocalDate.of(year, month + 1, day).toString())
+            }, current.year, current.monthValue - 1, current.dayOfMonth).show()
+        }
+    }
+
+    private fun attachTimePicker(input: EditText) {
+        input.isFocusable = false
+        input.isClickable = true
+        input.setOnClickListener {
+            val current = runCatching {
+                java.time.LocalTime.parse(input.text.toString().trim())
+            }.getOrDefault(java.time.LocalTime.now())
+            TimePickerDialog(this, { _, hour, minute ->
+                input.setText(String.format(Locale.US, "%02d:%02d", hour, minute))
+            }, current.hour, current.minute, true).show()
+        }
+    }
+
     private fun field(hint: String): EditText {
         val displayHint = ui(hint)
         val edit = EditText(this).apply {
@@ -634,6 +660,15 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             if (android.os.Build.VERSION.SDK_INT >= 21) {
                 elevation = dp(1).toFloat()
             }
+        }
+        // Standardize date/time input across every form that uses this shared field helper.
+        when {
+            hint.contains("tarikh", true) || hint.contains("date", true) ||
+                hint.contains("luput", true) || hint.contains("expiry", true) ->
+                attachDatePicker(edit)
+            hint.contains("masa", true) || hint.contains("time", true) ||
+                hint.contains("waktu", true) || hint.contains("HH:MM", true) ->
+                attachTimePicker(edit)
         }
         body.addView(edit, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = dp(10)
@@ -1708,7 +1743,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                     card("💊 ${medicine.time} · ${medicine.name}\n${medicine.dose} · ${medicine.instructions}")
                 }
                 button(tr("Urus stok & tarikh luput", "Manage stock & expiry")) { showMedicineStock() }
-                button(tr("Urus temu janji", "Manage appointments")) { showAppointments() }
+                button(tr("Tambah acara / temu janji", "Add event / appointment")) { showAppointments() }
             }
         }
         button(tr("Kembali", "Back")) { goBack() }
@@ -1967,12 +2002,12 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         val categories = listOf("Arahan doktor", "Buku temu janji", "Keputusan makmal", "Preskripsi / ubat", "Surat klinik / hospital", "Lain-lain")
         val category = Spinner(this).apply { adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, categories) }
         val title = EditText(this).apply { hint = "Tajuk dokumen"; setText(categories[0]) }
-        val visitDate = EditText(this).apply { hint = "Tarikh lawatan (YYYY-MM-DD)"; setText(SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())) }
-        val visitTime = EditText(this).apply { hint = "Masa lawatan (contoh 10:30 pagi)" }
+        val visitDate = EditText(this).apply { hint = "Tarikh lawatan (YYYY-MM-DD)"; setText(SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())) }.also { attachDatePicker(it) }
+        val visitTime = EditText(this).apply { hint = "Masa lawatan (HH:MM)" }.also { attachTimePicker(it) }
         val facility = EditText(this).apply { hint = "Nama klinik / hospital" }
         val clinician = EditText(this).apply { hint = "Nama doktor (jika diketahui)" }
-        val importantTime = EditText(this).apply { hint = "Waktu penting dalam arahan (jika ada)" }
-        val followUpDate = EditText(this).apply { hint = "Tarikh susulan (jika dinyatakan)" }
+        val importantTime = EditText(this).apply { hint = "Waktu penting dalam arahan (HH:MM jika ada)" }.also { attachTimePicker(it) }
+        val followUpDate = EditText(this).apply { hint = "Tarikh susulan (jika dinyatakan)" }.also { attachDatePicker(it) }
         val notes = EditText(this).apply { hint = "Nota / ringkasan arahan doktor"; minLines = 3; gravity = Gravity.TOP }
         val textField = EditText(this).apply {
             hint = "Teks yang dibaca — sila semak dan betulkan"
@@ -2312,6 +2347,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 items.forEach { a -> card(a.condition + "\n" + ui("Tarikh: ") + a.diagnosedAt.ifBlank { ui("Tidak dinyatakan") } + "\n" + a.notes) }
                 button(ui("＋ Tambah Sejarah")) {
                     val es = listOf("Keadaan/penyakit","Tarikh diagnosis (pilihan)","Catatan").map { EditText(this@MainActivity).apply { hint=ui(it) } }
+                    attachDatePicker(es[1])
                     val box = LinearLayout(this@MainActivity).apply { orientation=LinearLayout.VERTICAL; setPadding(24,8,24,0); es.forEach { addView(it) } }
                     AlertDialog.Builder(this@MainActivity).setTitle(ui("Tambah sejarah perubatan")).setView(box).setNegativeButton("Batal",null).setPositiveButton("Simpan") { _,_ ->
                         val v = es.map { it.text.toString().trim() }
@@ -2333,6 +2369,8 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 items.forEach { a -> card(a.vaccineName + "\nTarikh: " + a.dateGiven + " · Dos: " + a.dose.ifBlank { "Tidak dinyatakan" } + "\nDos seterusnya: " + a.nextDue.ifBlank { "Tidak dinyatakan" } + "\n" + a.notes) }
                 button("＋ Tambah Vaksin") {
                     val es = listOf("Nama vaksin","Tarikh diberi","Dos (pilihan)","Tarikh dos seterusnya (pilihan)","Catatan").map { EditText(this@MainActivity).apply { hint=it } }
+                    attachDatePicker(es[1])
+                    attachDatePicker(es[3])
                     val box = LinearLayout(this@MainActivity).apply { orientation=LinearLayout.VERTICAL; setPadding(24,8,24,0); es.forEach { addView(it) } }
                     AlertDialog.Builder(this@MainActivity).setTitle("Tambah vaksinasi").setView(box).setNegativeButton("Batal",null).setPositiveButton("Simpan") { _,_ ->
                         val v = es.map { it.text.toString().trim() }
@@ -3047,7 +3085,9 @@ class MainActivity : FragmentActivity(), SensorEventListener {
 
         val title = field("Tujuan / klinik")
         val date = field("Tarikh (YYYY-MM-DD)")
+        attachDatePicker(date)
         val time = field("Masa (HH:MM)")
+        attachTimePicker(time)
         val location = field("Lokasi")
         val notes = field("Catatan")
 
@@ -3176,7 +3216,14 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
             visibility = View.GONE
         }
-        val date = field("Tarikh dan masa")
+        val date = field("Tarikh rekod (YYYY-MM-DD)").apply {
+            setText(SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date()))
+        }
+        attachDatePicker(date)
+        val recordTime = field("Masa rekod (HH:MM)").apply {
+            setText(SimpleDateFormat("HH:mm", Locale.US).format(java.util.Date()))
+        }
+        attachTimePicker(recordTime)
         val notes = field("Catatan")
         val updatePulseVisibility = {
             pulseValue.visibility = if (selectedCategory == "Tekanan darah") View.VISIBLE else View.GONE
@@ -3205,9 +3252,8 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             }
 
             lifecycleScope.launch {
-                val recordedAt = date.text.toString().ifBlank {
-                    SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(java.util.Date())
-                }
+                val recordedAt = "${date.text.toString().trim()} ${recordTime.text.toString().trim()}".trim()
+                    .ifBlank { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(java.util.Date()) }
                 db.dao().addRecord(
                     HealthRecord(
                         patientId = selectedPatientId,
@@ -3690,7 +3736,16 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     private fun editFields(title: String, fields: List<Pair<String, String>>, save: (List<String>) -> Unit) {
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 8, 24, 0) }
         val inputs = fields.map { (hint, value) ->
-            EditText(this).apply { this.hint = hint; setText(value); textSize = 16f; layout.addView(this, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 8 }) }
+            EditText(this).apply {
+                this.hint = hint
+                setText(value)
+                textSize = 16f
+                when {
+                    hint.contains("tarikh", true) || hint.contains("date", true) -> attachDatePicker(this)
+                    hint.contains("masa", true) || hint.contains("time", true) || hint.contains("HH:MM", true) -> attachTimePicker(this)
+                }
+                layout.addView(this, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 8 })
+            }
         }
         AlertDialog.Builder(this).setTitle(ui(title)).setView(layout)
             .setNegativeButton("Batal", null)
@@ -3722,6 +3777,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         val doseInput = editField("Dos pada label/preskripsi", item.dose)
         val timeInput = editField("Waktu peringatan (HH:MM; berbilang waktu dipisahkan koma)", item.time)
         val dateInput = editField("Tarikh mula (YYYY-MM-DD)", item.startDate)
+        attachDatePicker(dateInput)
         layout.addView(TextView(this).apply {
             text = ui("Arahan waktu makan")
             textSize = 14f
