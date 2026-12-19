@@ -619,6 +619,9 @@ class MainActivity : FragmentActivity(), SensorEventListener {
 
     private fun field(hint: String): EditText {
         val displayHint = ui(hint)
+        val normalized = hint.lowercase(Locale.ROOT)
+        val isDate = normalized.contains("tarikh") || normalized.contains("date")
+        val isTime = normalized.contains("masa") || normalized.contains("waktu") || normalized.contains("time")
         val edit = EditText(this).apply {
             this.hint = displayHint
             textSize = 16f
@@ -631,13 +634,37 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 cornerRadius = dp(14).toFloat()
                 setStroke(dp(1), themeBorder)
             }
-            if (android.os.Build.VERSION.SDK_INT >= 21) {
-                elevation = dp(1).toFloat()
+            if (android.os.Build.VERSION.SDK_INT >= 21) elevation = dp(1).toFloat()
+        }
+        if (isDate || isTime) {
+            edit.isFocusable = false
+            edit.isClickable = true
+            edit.setOnClickListener {
+                fun chooseTime(after: (() -> Unit)? = null) {
+                    val now = java.util.Calendar.getInstance()
+                    TimePickerDialog(this, { _, hour, minute ->
+                        val chosen = String.format(Locale.US, "%02d:%02d", hour, minute)
+                        val current = edit.text.toString().trim()
+                        edit.setText(if (isDate && current.contains(" ")) current.substringBefore(" ") + " " + chosen
+                            else if (isDate && !current.isBlank()) current + " " + chosen
+                            else chosen)
+                        after?.invoke()
+                    }, now.get(java.util.Calendar.HOUR_OF_DAY), now.get(java.util.Calendar.MINUTE), true).show()
+                }
+                if (isDate) {
+                    val today = java.util.Calendar.getInstance()
+                    DatePickerDialog(this, { _, year, month, day ->
+                        val dateValue = String.format(Locale.US, "%04d-%02d-%02d", year, month + 1, day)
+                        if (isTime) {
+                            edit.setText(dateValue)
+                            chooseTime()
+                        } else edit.setText(dateValue)
+                    }, today.get(java.util.Calendar.YEAR), today.get(java.util.Calendar.MONTH),
+                        today.get(java.util.Calendar.DAY_OF_MONTH)).show()
+                } else chooseTime()
             }
         }
-        body.addView(edit, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = dp(10)
-        })
+        body.addView(edit, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
         return edit
     }
 
