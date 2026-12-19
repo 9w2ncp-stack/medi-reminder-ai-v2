@@ -3085,9 +3085,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
 
         val title = field("Tujuan / klinik")
         val date = field("Tarikh (YYYY-MM-DD)")
-        attachDatePicker(date)
         val time = field("Masa (HH:MM)")
-        attachTimePicker(time)
         val location = field("Lokasi")
         val notes = field("Catatan")
 
@@ -3219,11 +3217,9 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         val date = field("Tarikh rekod (YYYY-MM-DD)").apply {
             setText(SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date()))
         }
-        attachDatePicker(date)
         val recordTime = field("Masa rekod (HH:MM)").apply {
             setText(SimpleDateFormat("HH:mm", Locale.US).format(java.util.Date()))
         }
-        attachTimePicker(recordTime)
         val notes = field("Catatan")
         val updatePulseVisibility = {
             pulseValue.visibility = if (selectedCategory == "Tekanan darah") View.VISIBLE else View.GONE
@@ -3776,6 +3772,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         val nameInput = editField("Nama ubat", item.name)
         val doseInput = editField("Dos pada label/preskripsi", item.dose)
         val timeInput = editField("Waktu peringatan (HH:MM; berbilang waktu dipisahkan koma)", item.time)
+        attachTimePicker(timeInput)
         val dateInput = editField("Tarikh mula (YYYY-MM-DD)", item.startDate)
         attachDatePicker(dateInput)
         layout.addView(TextView(this).apply {
@@ -3849,14 +3846,54 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         }
     }
 
-    private fun editRecordDialog(item: HealthRecord) = editFields("Edit rekod kesihatan", listOf(
-        "Kategori" to item.category, "Bacaan" to item.value, "Unit" to item.unit,
-        "Tarikh dan masa" to item.recordedAt, "Catatan" to item.notes
-    )) { v ->
-        if (v[0].isNotBlank() && v[1].isNotBlank()) lifecycleScope.launch {
-            db.dao().updateRecord(item.copy(category=v[0], value=v[1], unit=v[2], recordedAt=v[3], notes=v[4]))
-            runOnUiThread { showRecords() }
+    private fun editRecordDialog(item: HealthRecord) {
+        val parts = item.recordedAt.trim().split(Regex("\\s+"), limit = 2)
+        val dateValue = parts.getOrNull(0).orEmpty()
+        val timeValue = parts.getOrNull(1)?.take(5).orEmpty()
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
         }
+        fun input(hint: String, value: String): EditText = EditText(this).apply {
+            this.hint = ui(hint)
+            setText(value)
+            textSize = 16f
+            layout.addView(this, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
+        }
+        val category = input("Kategori", item.category)
+        val reading = input("Bacaan", item.value)
+        val unit = input("Unit", item.unit)
+        val date = input("Tarikh rekod (YYYY-MM-DD)", dateValue)
+        attachDatePicker(date)
+        val time = input("Masa rekod (HH:MM)", timeValue)
+        attachTimePicker(time)
+        val notes = input("Catatan", item.notes)
+        AlertDialog.Builder(this)
+            .setTitle(ui("Edit rekod kesihatan"))
+            .setView(layout)
+            .setNegativeButton(ui("Batal"), null)
+            .setPositiveButton(ui("Simpan")) { _, _ ->
+                val parsed = runCatching {
+                    java.time.LocalDate.parse(date.text.toString().trim())
+                    java.time.LocalTime.parse(time.text.toString().trim())
+                    "${date.text.toString().trim()} ${time.text.toString().trim()}"
+                }.getOrNull()
+                if (category.text.isBlank() || reading.text.isBlank() || parsed == null) {
+                    Toast.makeText(this, ui("Semak kategori, bacaan, tarikh dan masa."), Toast.LENGTH_LONG).show()
+                    editRecordDialog(item)
+                    return@setPositiveButton
+                }
+                lifecycleScope.launch {
+                    db.dao().updateRecord(item.copy(
+                        category = category.text.toString().trim(),
+                        value = reading.text.toString().trim(),
+                        unit = unit.text.toString().trim(),
+                        recordedAt = parsed,
+                        notes = notes.text.toString().trim()
+                    ))
+                    runOnUiThread { showRecords() }
+                }
+            }.show()
     }
 
 
