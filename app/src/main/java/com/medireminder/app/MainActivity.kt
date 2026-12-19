@@ -587,20 +587,40 @@ class MainActivity : FragmentActivity(), SensorEventListener {
 
                             private suspend fun ensureOfflineProfile(uid: String, name: String): Patient? {
         val prefs = getSharedPreferences("medi_reminder", MODE_PRIVATE)
-        val key = "offline_profile_patient_id_$uid"
-        val patients = db.dao().patients(uid).first()
-        val savedId = prefs.getLong(key, 0L)
-        val profile = patients.firstOrNull { it.id == savedId && !it.archived }
-            ?: patients.firstOrNull { !it.archived }
+        // Master profile and currently selected profile are separate concepts.
+        // Never force the user back to the master profile when a valid family member was selected.
+        val masterKey = "offline_profile_patient_id_$uid"
+        val selectedKey = "selected_patient_id_$uid"
+        val patients = db.dao().patients(uid).first().filter { !it.archived }
+        val masterId = prefs.getLong(masterKey, 0L)
+            .takeIf { id -> id > 0L && patients.any { it.id == id } }
+            ?: patients.firstOrNull()?.id
+        val savedSelection = prefs.getLong(selectedKey, 0L)
+            .takeIf { id -> id > 0L && patients.any { it.id == id } }
+            ?: prefs.getLong("selected_patient_id", 0L)
+                .takeIf { id -> id > 0L && patients.any { it.id == id } }
+        val profile = patients.firstOrNull { it.id == savedSelection }
+            ?: patients.firstOrNull { it.id == masterId }
             ?: run {
                 val id = db.dao().addPatient(Patient(name = name.ifBlank { "Profil Saya" }, ownerUid = uid))
                 db.dao().patients(uid).first().firstOrNull { it.id == id && !it.archived }
             }
         if (profile != null) {
+            if (masterId == null) prefs.edit().putLong(masterKey, profile.id).apply()
             selectedPatientId = profile.id
-            prefs.edit().putLong(key, profile.id).putLong("selected_patient_id", profile.id).apply()
+            prefs.edit().putLong(selectedKey, profile.id).putLong("selected_patient_id", profile.id).apply()
         }
         return profile
+    }
+
+    private fun selectPatientProfile(patient: Patient) {
+        selectedPatientId = patient.id
+        val editor = getSharedPreferences("medi_reminder", MODE_PRIVATE).edit()
+            .putLong("selected_patient_id", patient.id)
+        activeAccountUid?.takeIf { it.isNotBlank() }?.let { uid ->
+            editor.putLong("selected_patient_id_$uid", patient.id)
+        }
+        editor.apply()
     }
 
     private fun currentLanguage(): String =
@@ -1748,11 +1768,11 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                     card("Belum ada profil pesakit.")
                 } else {
                     profiles.forEach { patient ->
-                        menuButton("👤", patient.name,
+                        val isSelected = patient.id == selectedPatientId
+                        menuButton(if (isSelected) "✓" else "👤",
+                            if (isSelected) "${patient.name}  ·  PROFIL AKTIF" else patient.name,
                             listOf(patient.phone, patient.clinic).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "Profil keluarga" }) {
-                            selectedPatientId = patient.id
-                            getSharedPreferences("medi_reminder", MODE_PRIVATE).edit()
-                                .putLong("selected_patient_id", patient.id).apply()
+                            selectPatientProfile(patient)
                             showPatientMenu(patient)
                         }
                     }
@@ -1799,8 +1819,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         button("Edit profil pesakit") { editPatientDialog(patient) }
 
         button("Pilih pesakit ini") {
-            selectedPatientId = patient.id
-            getSharedPreferences("medi_reminder", MODE_PRIVATE).edit().putLong("selected_patient_id", patient.id).apply()
+            selectPatientProfile(patient)
             showHome()
         }
 
@@ -1810,9 +1829,11 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 if (selectedPatientId == patient.id) {
                     val uid = activeAccountUid
                     val replacement = uid?.let { db.dao().patients(it).first().firstOrNull() }
-                    selectedPatientId = replacement?.id ?: 0L
-                    getSharedPreferences("medi_reminder", MODE_PRIVATE).edit()
-                        .putLong("selected_patient_id", selectedPatientId).apply()
+                    if (replacement != null) selectPatientProfile(replacement) else {
+                        selectedPatientId = 0L
+                        getSharedPreferences("medi_reminder", MODE_PRIVATE).edit()
+                            .remove("selected_patient_id").remove("selected_patient_id_$uid").apply()
+                    }
                 }
                 runOnUiThread { showPatients() }
             }
