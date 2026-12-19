@@ -16,6 +16,12 @@ interface FitnessDao {
     @Query("SELECT * FROM fitness_sessions WHERE patientId = :patientId AND activityType = :activityType ORDER BY startedAt DESC")
     fun sessionsForActivity(patientId: Long, activityType: String): Flow<List<FitnessSession>>
 
+    @Query("SELECT * FROM fitness_sessions")
+    suspend fun allSessions(): List<FitnessSession>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun mergeSessions(items: List<FitnessSession>): List<Long>
+
     @Insert
     suspend fun addSession(session: FitnessSession): Long
 
@@ -31,11 +37,23 @@ interface FitnessDao {
     @Query("SELECT * FROM fitness_metrics WHERE patientId = :patientId AND metricType = :metricType ORDER BY recordedAt DESC")
     fun metricsForType(patientId: Long, metricType: String): Flow<List<FitnessMetric>>
 
+    @Query("SELECT * FROM fitness_metrics")
+    suspend fun allMetrics(): List<FitnessMetric>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun mergeMetrics(items: List<FitnessMetric>): List<Long>
+
     @Insert
     suspend fun addMetric(metric: FitnessMetric): Long
 
     @Query("SELECT * FROM fitness_goals WHERE patientId = :patientId AND active = 1 ORDER BY goalType")
     fun activeGoalsForProfile(patientId: Long): Flow<List<FitnessGoal>>
+
+    @Query("SELECT * FROM fitness_goals")
+    suspend fun allGoals(): List<FitnessGoal>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun mergeGoals(items: List<FitnessGoal>): List<Long>
 
     @Insert
     suspend fun addGoal(goal: FitnessGoal): Long
