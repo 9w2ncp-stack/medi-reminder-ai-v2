@@ -36,6 +36,9 @@ jobs:
         with:
           gradle-version: '8.13'
 
+      - name: Record source revision
+        run: echo "Building MYMEDIVIA source commit $GITHUB_SHA"
+
       - name: Build debug APK
         run: gradle --no-daemon :app:assembleDebug
 
