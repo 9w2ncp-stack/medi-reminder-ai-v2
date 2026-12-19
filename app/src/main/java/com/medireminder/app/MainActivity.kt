@@ -1638,12 +1638,49 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 })
             }
             dayAppointments.forEach { item ->
-                appointmentsHost.addView(TextView(this).apply {
-                    text = "📅 ${item.time} · ${item.title}\n${item.location}\n${item.notes}"
-                    setTextColor(ink)
+                val eventCard = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
                     setPadding(dp(12), dp(10), dp(12), dp(10))
                     background = rounded(Color.WHITE, dp(12).toFloat())
-                }, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) })
+                }
+                eventCard.addView(TextView(this).apply {
+                    text = "📅 ${item.time} · ${item.title}\n${item.location}\n${item.notes}"
+                    setTextColor(ink)
+                    textSize = 14f
+                }, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
+                val actions = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.END
+                }
+                fun actionLabel(caption: String, callback: () -> Unit) {
+                    actions.addView(TextView(this).apply {
+                        text = caption
+                        textSize = 12f
+                        typeface = Typeface.DEFAULT_BOLD
+                        setTextColor(green)
+                        setPadding(dp(12), dp(10), dp(12), dp(8))
+                        isClickable = true
+                        isFocusable = true
+                        setOnClickListener { callback() }
+                    }, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+                }
+                actionLabel(tr("Edit", "Edit")) { editAppointmentDialog(item) }
+                actionLabel(tr("Padam", "Delete")) {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle(tr("Padam acara ini?", "Delete this event?"))
+                        .setNegativeButton(tr("Batal", "Cancel"), null)
+                        .setPositiveButton(tr("Padam", "Delete")) { _, _ ->
+                            lifecycleScope.launch {
+                                db.dao().deleteAppointment(item)
+                                ReminderScheduler.cancelAppointment(this@MainActivity, item.id)
+                                val refreshed = db.dao().appointments(selectedPatientId).first()
+                                cachedAppointments = refreshed
+                                runOnUiThread { renderCalendar(refreshed); renderAgenda(refreshed) }
+                            }
+                        }.show()
+                }
+                eventCard.addView(actions, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
+                appointmentsHost.addView(eventCard, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(7) })
             }
         }
         refreshDateLabel()
