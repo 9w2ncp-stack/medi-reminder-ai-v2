@@ -94,6 +94,27 @@ object BackupRestore {
                         .put("notes", doc.notes).put("imageBase64", imageData))
                 }
             })
+            .put("fitnessSessions", JSONArray().apply {
+                db.fitnessDao().allSessions().forEach { put(JSONObject()
+                    .put("id", it.id).put("patientId", it.patientId).put("activityType", it.activityType)
+                    .put("startedAt", it.startedAt).put("endedAt", it.endedAt)
+                    .put("durationSeconds", it.durationSeconds).put("distanceMeters", it.distanceMeters)
+                    .put("steps", it.steps).put("calories", it.calories)
+                    .put("averageHeartRateBpm", it.averageHeartRateBpm ?: JSONObject.NULL)
+                    .put("routePointsJson", it.routePointsJson).put("notes", it.notes)) }
+            })
+            .put("fitnessMetrics", JSONArray().apply {
+                db.fitnessDao().allMetrics().forEach { put(JSONObject()
+                    .put("id", it.id).put("patientId", it.patientId).put("metricType", it.metricType)
+                    .put("value", it.value).put("unit", it.unit).put("recordedAt", it.recordedAt)
+                    .put("source", it.source).put("notes", it.notes)) }
+            })
+            .put("fitnessGoals", JSONArray().apply {
+                db.fitnessDao().allGoals().forEach { put(JSONObject()
+                    .put("id", it.id).put("patientId", it.patientId).put("goalType", it.goalType)
+                    .put("targetValue", it.targetValue).put("unit", it.unit).put("period", it.period)
+                    .put("startDate", it.startDate).put("endDate", it.endDate).put("active", it.active)) }
+            })
             .put("auditLogs", JSONArray().apply {
                 dao.allAuditLogs().forEach { put(JSONObject()
                     .put("id", it.id).put("entityType", it.entityType).put("entityId", it.entityId)
@@ -187,6 +208,26 @@ object BackupRestore {
                 o.optString("extractedText"), o.optString("createdAt"), o.optString("visitDate"), o.optString("visitTime"),
                 o.optString("facility"), o.optString("clinician"), o.optString("importantTime"), o.optString("followUpDate"), o.optString("notes"))
         }
+        val fitnessSessions = (0 until arr("fitnessSessions").length()).map { i ->
+            val o = arr("fitnessSessions").getJSONObject(i)
+            FitnessSession(o.getLong("id"), o.getLong("patientId"), o.getString("activityType"),
+                o.getString("startedAt"), o.optString("endedAt"), o.optLong("durationSeconds"),
+                o.optDouble("distanceMeters"), o.optLong("steps"), o.optDouble("calories"),
+                if (o.isNull("averageHeartRateBpm") || !o.has("averageHeartRateBpm")) null else o.getInt("averageHeartRateBpm"),
+                o.optString("routePointsJson"), o.optString("notes"))
+        }
+        val fitnessMetrics = (0 until arr("fitnessMetrics").length()).map { i ->
+            val o = arr("fitnessMetrics").getJSONObject(i)
+            FitnessMetric(o.getLong("id"), o.getLong("patientId"), o.getString("metricType"),
+                o.getDouble("value"), o.getString("unit"), o.getString("recordedAt"),
+                o.optString("source", "MANUAL"), o.optString("notes"))
+        }
+        val fitnessGoals = (0 until arr("fitnessGoals").length()).map { i ->
+            val o = arr("fitnessGoals").getJSONObject(i)
+            FitnessGoal(o.getLong("id"), o.getLong("patientId"), o.getString("goalType"),
+                o.getDouble("targetValue"), o.getString("unit"), o.getString("period"),
+                o.getString("startDate"), o.optString("endDate"), o.optBoolean("active", true))
+        }
         val auditLogs = (0 until arr("auditLogs").length()).map { i ->
             val o = arr("auditLogs").getJSONObject(i)
             AuditLog(o.getLong("id"), o.getString("entityType"), o.getLong("entityId"),
@@ -210,6 +251,10 @@ object BackupRestore {
             if (intakeLogs.isNotEmpty()) dao.mergeIntakeLogs(intakeLogs)
             if (movements.isNotEmpty()) dao.mergeStockMovements(movements)
             if (permissions.isNotEmpty()) dao.mergeCaregiverPermissions(permissions)
+            val fitnessDao = db.fitnessDao()
+            if (fitnessSessions.isNotEmpty()) fitnessDao.mergeSessions(fitnessSessions)
+            if (fitnessMetrics.isNotEmpty()) fitnessDao.mergeMetrics(fitnessMetrics)
+            if (fitnessGoals.isNotEmpty()) fitnessDao.mergeGoals(fitnessGoals)
             if (auditLogs.isNotEmpty()) dao.mergeAuditLogs(auditLogs)
         }
     }
