@@ -1451,7 +1451,6 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         menuButton("🩺", tr("Rekod Kesihatan", "Health Records"), tr("Masukkan bacaan kesihatan", "Record your health readings")) { showRecords() }
         menuButton("📈", tr("Trend Kesihatan", "Health Trends"), tr("Lihat perubahan berdasarkan rekod tersimpan", "Monitor changes in your saved health records")) { showHealthTrends() }
         menuButton("🏃", tr("Kecergasan & Aktiviti", "Fitness & Activity"), tr("Jejak senaman, aktiviti dan sasaran kecergasan", "Track exercise, activity and fitness goals")) { showFitness() }
-        menuButton("👟", tr("Aktiviti & Langkah", "Activity & Steps"), tr("Jejak langkah menggunakan sensor telefon", "Track steps using your phone sensor")) { showActivity() }
         menuButton("📊", tr("Laporan Kesihatan", "Health Reports"), tr("Lihat ringkasan rekod kesihatan", "View health record summaries")) { showHealthReport() }
         button(tr("Kembali ke Utama", "Back to Home")) { showHome() }
     }
@@ -2253,6 +2252,8 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                     val groupKm = items.sumOf { it.distanceMeters } / 1000.0
                     card("$activity\\n${items.size} sesi · $groupMinutes minit · ${"%.2f".format(Locale.US, groupKm)} km")
                 }
+                label("LANGKAH HARI INI")
+                button("👟 Lihat kiraan langkah") { showActivity() }
                 label("MULA AKTIVITI GPS")
                 button("🚶 Berjalan") { startFitnessGps("Walking") }
                 button("🏃 Jogging / Larian") { startFitnessGps("Running") }
