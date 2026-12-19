@@ -266,6 +266,78 @@ object BackupRestore {
                 o.optString("reason"), o.optString("changedAt"))
         }
 
+        // Validate the complete incoming graph before creating files or writing database rows.
+        // Restore is additive: identical existing rows are safe to skip; different rows with the
+        // same primary key are rejected rather than silently discarded by INSERT IGNORE.
+        fun <T> rejectDifferentIdCollisions(label: String, incoming: List<T>, existing: List<T>, idOf: (T) -> Long) {
+            val existingById = existing.associateBy(idOf)
+            incoming.forEach { row ->
+                val prior = existingById[idOf(row)]
+                require(prior == null || prior == row) {
+                    "Restore dihentikan: ID $label ${idOf(row)} sudah digunakan oleh rekod berbeza. Tiada perubahan dibuat."
+                }
+            }
+        }
+        fun requireReferences(label: String, references: Collection<Long>, validIds: Set<Long>) {
+            val missing = references.firstOrNull { it !in validIds }
+            require(missing == null) {
+                "Restore dihentikan: rujukan $label tidak sah (ID $missing). Tiada perubahan dibuat."
+            }
+        }
+
+        val existingMedicines = dao.allMedicines()
+        val existingAppointments = dao.allAppointments()
+        val existingRecords = dao.allRecords()
+        val existingSchedules = dao.allSchedules()
+        val existingBatches = dao.allStockBatches()
+        val existingIntakeLogs = dao.allIntakeLogs()
+        val existingMovements = dao.allStockMovements()
+        val existingPermissions = dao.allCaregiverPermissions()
+        val existingAllergies = dao.allAllergies()
+        val existingMedicalHistory = dao.allMedicalHistory()
+        val existingVaccinations = dao.allVaccinations()
+        val existingFitnessSessions = db.fitnessDao().allSessions()
+        val existingFitnessMetrics = db.fitnessDao().allMetrics()
+        val existingFitnessGoals = db.fitnessDao().allGoals()
+        val existingAuditLogs = dao.allAuditLogs()
+
+        rejectDifferentIdCollisions("ubat", medicines, existingMedicines) { it.id }
+        rejectDifferentIdCollisions("janji temu", appointments, existingAppointments) { it.id }
+        rejectDifferentIdCollisions("rekod kesihatan", records, existingRecords) { it.id }
+        rejectDifferentIdCollisions("jadual ubat", schedules, existingSchedules) { it.id }
+        rejectDifferentIdCollisions("stok ubat", batches, existingBatches) { it.id }
+        rejectDifferentIdCollisions("log pengambilan", intakeLogs, existingIntakeLogs) { it.id }
+        rejectDifferentIdCollisions("pergerakan stok", movements, existingMovements) { it.id }
+        rejectDifferentIdCollisions("kebenaran penjaga", permissions, existingPermissions) { it.id }
+        rejectDifferentIdCollisions("alahan", allergies, existingAllergies) { it.id }
+        rejectDifferentIdCollisions("sejarah perubatan", medicalHistory, existingMedicalHistory) { it.id }
+        rejectDifferentIdCollisions("vaksinasi", vaccinations, existingVaccinations) { it.id }
+        rejectDifferentIdCollisions("aktiviti Fitness", fitnessSessions, existingFitnessSessions) { it.id }
+        rejectDifferentIdCollisions("metrik Fitness", fitnessMetrics, existingFitnessMetrics) { it.id }
+        rejectDifferentIdCollisions("sasaran Fitness", fitnessGoals, existingFitnessGoals) { it.id }
+        rejectDifferentIdCollisions("log audit", auditLogs, existingAuditLogs) { it.id }
+
+        val validPatientIds = (patients.map { it.id } + existingPatientsById.keys).toSet()
+        requireReferences("profil pesakit", medicines.map { it.patientId } +
+            appointments.map { it.patientId } + records.map { it.patientId } +
+            allergies.map { it.patientId } + medicalHistory.map { it.patientId } +
+            vaccinations.map { it.patientId } + healthDocuments.map { it.patientId } +
+            permissions.map { it.patientId } + fitnessSessions.map { it.patientId } +
+            fitnessMetrics.map { it.patientId } + fitnessGoals.map { it.patientId }, validPatientIds)
+
+        val validMedicineIds = (medicines.map { it.id } + existingMedicines.map { it.id }).toSet()
+        requireReferences("ubat", schedules.map { it.medicineId } + batches.map { it.medicineId } +
+            intakeLogs.map { it.medicineId } + movements.map { it.medicineId }, validMedicineIds)
+
+        val validScheduleIds = (schedules.map { it.id } + existingSchedules.map { it.id }).toSet()
+        requireReferences("jadual pengambilan", intakeLogs.mapNotNull { it.scheduleId }, validScheduleIds)
+
+        val validBatchIds = (batches.map { it.id } + existingBatches.map { it.id }).toSet()
+        requireReferences("batch stok", movements.map { it.batchId }, validBatchIds)
+
+        val validIntakeLogIds = (intakeLogs.map { it.id } + existingIntakeLogs.map { it.id }).toSet()
+        requireReferences("log pengambilan stok", movements.mapNotNull { it.intakeLogId }, validIntakeLogIds)
+
         try {
         // Parent rows are merged before child rows to satisfy foreign-key constraints.
         db.withTransaction {
