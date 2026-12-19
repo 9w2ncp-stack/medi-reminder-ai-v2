@@ -5,7 +5,7 @@ on:
   pull_request:
     branches: [ "feature/mymedivia-safe-profile-delete", "chore/phase-3-harden-mymedivia-health-records" ]
   push:
-    branches: [ "main", "feature/full-v2-upgrade", "feature/room-v2-migration", "feature/mymedi-account-ui", "feature/mymedivia-rebrand-security", "feature/mymedivia-v2.1-complete", "feature/mymedivia-local-ai-chat", "feature/mymedivia-health-suite", "upgrade/mymedivia-from-build242", "fix/mymedivia-profile-language-branding", "feature/mymedivia-fitness-build366-from365", "fix/mymedivia-english-localization-from-382", "feature/mymedivia-safe-profile-delete", "feature/mymedivia-fitness-route-maps-history", "chore/phase-3-harden-mymedivia-health-records", "feature/mymedivia-fitness-phase-4-from-build444" ]
+    branches: [ "main", "feature/full-v2-upgrade", "feature/room-v2-migration", "feature/mymedi-account-ui", "feature/mymedivia-rebrand-security", "feature/mymedivia-v2.1-complete", "feature/mymedivia-local-ai-chat", "feature/mymedivia-health-suite", "upgrade/mymedivia-from-build242", "fix/mymedivia-profile-language-branding", "feature/mymedivia-fitness-build366-from365", "fix/mymedivia-english-localization-from-382", "feature/mymedivia-safe-profile-delete", "feature/mymedivia-fitness-route-maps-history", "chore/phase-3-harden-mymedivia-health-records", "feature/mymedivia-fitness-phase-4-from-build444", "feature/mymedivia-fitness-phase-5-from-build447" ]
 
 permissions:
   contents: read
