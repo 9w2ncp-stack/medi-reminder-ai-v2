@@ -617,6 +617,32 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         })
     }
 
+    private fun attachDatePicker(input: EditText) {
+        input.isFocusable = false
+        input.isClickable = true
+        input.setOnClickListener {
+            val current = runCatching {
+                java.time.LocalDate.parse(input.text.toString().trim())
+            }.getOrDefault(java.time.LocalDate.now())
+            DatePickerDialog(this, { _, year, month, day ->
+                input.setText(java.time.LocalDate.of(year, month + 1, day).toString())
+            }, current.year, current.monthValue - 1, current.dayOfMonth).show()
+        }
+    }
+
+    private fun attachTimePicker(input: EditText) {
+        input.isFocusable = false
+        input.isClickable = true
+        input.setOnClickListener {
+            val current = runCatching {
+                java.time.LocalTime.parse(input.text.toString().trim())
+            }.getOrDefault(java.time.LocalTime.now())
+            TimePickerDialog(this, { _, hour, minute ->
+                input.setText(String.format(Locale.US, "%02d:%02d", hour, minute))
+            }, current.hour, current.minute, true).show()
+        }
+    }
+
     private fun field(hint: String): EditText {
         val displayHint = ui(hint)
         val edit = EditText(this).apply {
@@ -634,6 +660,15 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             if (android.os.Build.VERSION.SDK_INT >= 21) {
                 elevation = dp(1).toFloat()
             }
+        }
+        // Standardize date/time input across every form that uses this shared field helper.
+        when {
+            hint.contains("tarikh", true) || hint.contains("date", true) ||
+                hint.contains("luput", true) || hint.contains("expiry", true) ->
+                attachDatePicker(edit)
+            hint.contains("masa", true) || hint.contains("time", true) ||
+                hint.contains("waktu", true) || hint.contains("HH:MM", true) ->
+                attachTimePicker(edit)
         }
         body.addView(edit, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = dp(10)
@@ -1603,12 +1638,49 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 })
             }
             dayAppointments.forEach { item ->
-                appointmentsHost.addView(TextView(this).apply {
-                    text = "📅 ${item.time} · ${item.title}\n${item.location}\n${item.notes}"
-                    setTextColor(ink)
+                val eventCard = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
                     setPadding(dp(12), dp(10), dp(12), dp(10))
                     background = rounded(Color.WHITE, dp(12).toFloat())
-                }, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) })
+                }
+                eventCard.addView(TextView(this).apply {
+                    text = "📅 ${item.time} · ${item.title}\n${item.location}\n${item.notes}"
+                    setTextColor(ink)
+                    textSize = 14f
+                }, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
+                val actions = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.END
+                }
+                fun actionLabel(caption: String, callback: () -> Unit) {
+                    actions.addView(TextView(this).apply {
+                        text = caption
+                        textSize = 12f
+                        typeface = Typeface.DEFAULT_BOLD
+                        setTextColor(green)
+                        setPadding(dp(12), dp(10), dp(12), dp(8))
+                        isClickable = true
+                        isFocusable = true
+                        setOnClickListener { callback() }
+                    }, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+                }
+                actionLabel(tr("Edit", "Edit")) { editAppointmentDialog(item) }
+                actionLabel(tr("Padam", "Delete")) {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle(tr("Padam acara ini?", "Delete this event?"))
+                        .setNegativeButton(tr("Batal", "Cancel"), null)
+                        .setPositiveButton(tr("Padam", "Delete")) { _, _ ->
+                            lifecycleScope.launch {
+                                db.dao().deleteAppointment(item)
+                                ReminderScheduler.cancelAppointment(this@MainActivity, item.id)
+                                val refreshed = db.dao().appointments(selectedPatientId).first()
+                                cachedAppointments = refreshed
+                                runOnUiThread { renderCalendar(refreshed); renderAgenda(refreshed) }
+                            }
+                        }.show()
+                }
+                eventCard.addView(actions, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
+                appointmentsHost.addView(eventCard, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(7) })
             }
         }
         refreshDateLabel()
@@ -1708,7 +1780,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                     card("💊 ${medicine.time} · ${medicine.name}\n${medicine.dose} · ${medicine.instructions}")
                 }
                 button(tr("Urus stok & tarikh luput", "Manage stock & expiry")) { showMedicineStock() }
-                button(tr("Urus temu janji", "Manage appointments")) { showAppointments() }
+                button(tr("Tambah acara / temu janji", "Add event / appointment")) { showAppointments() }
             }
         }
         button(tr("Kembali", "Back")) { goBack() }
@@ -1967,12 +2039,12 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         val categories = listOf("Arahan doktor", "Buku temu janji", "Keputusan makmal", "Preskripsi / ubat", "Surat klinik / hospital", "Lain-lain")
         val category = Spinner(this).apply { adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, categories) }
         val title = EditText(this).apply { hint = "Tajuk dokumen"; setText(categories[0]) }
-        val visitDate = EditText(this).apply { hint = "Tarikh lawatan (YYYY-MM-DD)"; setText(SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())) }
-        val visitTime = EditText(this).apply { hint = "Masa lawatan (contoh 10:30 pagi)" }
+        val visitDate = EditText(this).apply { hint = "Tarikh lawatan (YYYY-MM-DD)"; setText(SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())) }.also { attachDatePicker(it) }
+        val visitTime = EditText(this).apply { hint = "Masa lawatan (HH:MM)" }.also { attachTimePicker(it) }
         val facility = EditText(this).apply { hint = "Nama klinik / hospital" }
         val clinician = EditText(this).apply { hint = "Nama doktor (jika diketahui)" }
-        val importantTime = EditText(this).apply { hint = "Waktu penting dalam arahan (jika ada)" }
-        val followUpDate = EditText(this).apply { hint = "Tarikh susulan (jika dinyatakan)" }
+        val importantTime = EditText(this).apply { hint = "Waktu penting dalam arahan (HH:MM jika ada)" }.also { attachTimePicker(it) }
+        val followUpDate = EditText(this).apply { hint = "Tarikh susulan (jika dinyatakan)" }.also { attachDatePicker(it) }
         val notes = EditText(this).apply { hint = "Nota / ringkasan arahan doktor"; minLines = 3; gravity = Gravity.TOP }
         val textField = EditText(this).apply {
             hint = "Teks yang dibaca — sila semak dan betulkan"
@@ -2312,6 +2384,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 items.forEach { a -> card(a.condition + "\n" + ui("Tarikh: ") + a.diagnosedAt.ifBlank { ui("Tidak dinyatakan") } + "\n" + a.notes) }
                 button(ui("＋ Tambah Sejarah")) {
                     val es = listOf("Keadaan/penyakit","Tarikh diagnosis (pilihan)","Catatan").map { EditText(this@MainActivity).apply { hint=ui(it) } }
+                    attachDatePicker(es[1])
                     val box = LinearLayout(this@MainActivity).apply { orientation=LinearLayout.VERTICAL; setPadding(24,8,24,0); es.forEach { addView(it) } }
                     AlertDialog.Builder(this@MainActivity).setTitle(ui("Tambah sejarah perubatan")).setView(box).setNegativeButton("Batal",null).setPositiveButton("Simpan") { _,_ ->
                         val v = es.map { it.text.toString().trim() }
@@ -2333,6 +2406,8 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 items.forEach { a -> card(a.vaccineName + "\nTarikh: " + a.dateGiven + " · Dos: " + a.dose.ifBlank { "Tidak dinyatakan" } + "\nDos seterusnya: " + a.nextDue.ifBlank { "Tidak dinyatakan" } + "\n" + a.notes) }
                 button("＋ Tambah Vaksin") {
                     val es = listOf("Nama vaksin","Tarikh diberi","Dos (pilihan)","Tarikh dos seterusnya (pilihan)","Catatan").map { EditText(this@MainActivity).apply { hint=it } }
+                    attachDatePicker(es[1])
+                    attachDatePicker(es[3])
                     val box = LinearLayout(this@MainActivity).apply { orientation=LinearLayout.VERTICAL; setPadding(24,8,24,0); es.forEach { addView(it) } }
                     AlertDialog.Builder(this@MainActivity).setTitle("Tambah vaksinasi").setView(box).setNegativeButton("Batal",null).setPositiveButton("Simpan") { _,_ ->
                         val v = es.map { it.text.toString().trim() }
@@ -3176,7 +3251,12 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
             visibility = View.GONE
         }
-        val date = field("Tarikh dan masa")
+        val date = field("Tarikh rekod (YYYY-MM-DD)").apply {
+            setText(SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date()))
+        }
+        val recordTime = field("Masa rekod (HH:MM)").apply {
+            setText(SimpleDateFormat("HH:mm", Locale.US).format(java.util.Date()))
+        }
         val notes = field("Catatan")
         val updatePulseVisibility = {
             pulseValue.visibility = if (selectedCategory == "Tekanan darah") View.VISIBLE else View.GONE
@@ -3205,9 +3285,8 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             }
 
             lifecycleScope.launch {
-                val recordedAt = date.text.toString().ifBlank {
-                    SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(java.util.Date())
-                }
+                val recordedAt = "${date.text.toString().trim()} ${recordTime.text.toString().trim()}".trim()
+                    .ifBlank { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(java.util.Date()) }
                 db.dao().addRecord(
                     HealthRecord(
                         patientId = selectedPatientId,
@@ -3690,7 +3769,16 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     private fun editFields(title: String, fields: List<Pair<String, String>>, save: (List<String>) -> Unit) {
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 8, 24, 0) }
         val inputs = fields.map { (hint, value) ->
-            EditText(this).apply { this.hint = hint; setText(value); textSize = 16f; layout.addView(this, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 8 }) }
+            EditText(this).apply {
+                this.hint = hint
+                setText(value)
+                textSize = 16f
+                when {
+                    hint.contains("tarikh", true) || hint.contains("date", true) -> attachDatePicker(this)
+                    hint.contains("masa", true) || hint.contains("time", true) || hint.contains("HH:MM", true) -> attachTimePicker(this)
+                }
+                layout.addView(this, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 8 })
+            }
         }
         AlertDialog.Builder(this).setTitle(ui(title)).setView(layout)
             .setNegativeButton("Batal", null)
@@ -3721,7 +3809,9 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         val nameInput = editField("Nama ubat", item.name)
         val doseInput = editField("Dos pada label/preskripsi", item.dose)
         val timeInput = editField("Waktu peringatan (HH:MM; berbilang waktu dipisahkan koma)", item.time)
+        attachTimePicker(timeInput)
         val dateInput = editField("Tarikh mula (YYYY-MM-DD)", item.startDate)
+        attachDatePicker(dateInput)
         layout.addView(TextView(this).apply {
             text = ui("Arahan waktu makan")
             textSize = 14f
@@ -3793,14 +3883,54 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         }
     }
 
-    private fun editRecordDialog(item: HealthRecord) = editFields("Edit rekod kesihatan", listOf(
-        "Kategori" to item.category, "Bacaan" to item.value, "Unit" to item.unit,
-        "Tarikh dan masa" to item.recordedAt, "Catatan" to item.notes
-    )) { v ->
-        if (v[0].isNotBlank() && v[1].isNotBlank()) lifecycleScope.launch {
-            db.dao().updateRecord(item.copy(category=v[0], value=v[1], unit=v[2], recordedAt=v[3], notes=v[4]))
-            runOnUiThread { showRecords() }
+    private fun editRecordDialog(item: HealthRecord) {
+        val parts = item.recordedAt.trim().split(Regex("\\s+"), limit = 2)
+        val dateValue = parts.getOrNull(0).orEmpty()
+        val timeValue = parts.getOrNull(1)?.take(5).orEmpty()
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
         }
+        fun input(hint: String, value: String): EditText = EditText(this).apply {
+            this.hint = ui(hint)
+            setText(value)
+            textSize = 16f
+            layout.addView(this, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
+        }
+        val category = input("Kategori", item.category)
+        val reading = input("Bacaan", item.value)
+        val unit = input("Unit", item.unit)
+        val date = input("Tarikh rekod (YYYY-MM-DD)", dateValue)
+        attachDatePicker(date)
+        val time = input("Masa rekod (HH:MM)", timeValue)
+        attachTimePicker(time)
+        val notes = input("Catatan", item.notes)
+        AlertDialog.Builder(this)
+            .setTitle(ui("Edit rekod kesihatan"))
+            .setView(layout)
+            .setNegativeButton(ui("Batal"), null)
+            .setPositiveButton(ui("Simpan")) { _, _ ->
+                val parsed = runCatching {
+                    java.time.LocalDate.parse(date.text.toString().trim())
+                    java.time.LocalTime.parse(time.text.toString().trim())
+                    "${date.text.toString().trim()} ${time.text.toString().trim()}"
+                }.getOrNull()
+                if (category.text.isBlank() || reading.text.isBlank() || parsed == null) {
+                    Toast.makeText(this, ui("Semak kategori, bacaan, tarikh dan masa."), Toast.LENGTH_LONG).show()
+                    editRecordDialog(item)
+                    return@setPositiveButton
+                }
+                lifecycleScope.launch {
+                    db.dao().updateRecord(item.copy(
+                        category = category.text.toString().trim(),
+                        value = reading.text.toString().trim(),
+                        unit = unit.text.toString().trim(),
+                        recordedAt = parsed,
+                        notes = notes.text.toString().trim()
+                    ))
+                    runOnUiThread { showRecords() }
+                }
+            }.show()
     }
 
 
