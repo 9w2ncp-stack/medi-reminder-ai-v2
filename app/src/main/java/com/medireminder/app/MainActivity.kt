@@ -1935,7 +1935,15 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                                                         val fallback = remainingProfiles.firstOrNull { it.id == masterId } ?: remainingProfiles.firstOrNull()
                                                         if (selectedPatientId == patient.id || fallback == null) {
                                                             selectedPatientId = fallback?.id ?: 0L
-                                                            prefs.edit().putLong("selected_patient_id", selectedPatientId).apply()
+                                                            prefs.edit().apply {
+                                                                if (fallback != null) {
+                                                                    putLong("selected_patient_id", fallback.id)
+                                                                    putLong("selected_patient_id_$uid", fallback.id)
+                                                                } else {
+                                                                    remove("selected_patient_id")
+                                                                    remove("selected_patient_id_$uid")
+                                                                }
+                                                            }.apply()
                                                         }
                                                         Toast.makeText(this@MainActivity, "Profil ${patient.name} telah dipadam.", Toast.LENGTH_LONG).show()
                                                         showPatients()
