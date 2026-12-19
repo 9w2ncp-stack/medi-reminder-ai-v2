@@ -6,6 +6,7 @@ import androidx.room.withTransaction
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.ByteArrayOutputStream
 import android.util.Base64
 
 /**
@@ -16,6 +17,28 @@ import android.util.Base64
 object BackupRestore {
     private const val PAYLOAD_FORMAT = "MEDI-REMINDER-BACKUP"
     private const val PAYLOAD_VERSION = 2
+    // Bound untrusted backup input before allocating the full JSON/encrypted payload.
+    private const val MAX_BACKUP_BYTES = 128L * 1024L * 1024L
+
+    private fun readBackupText(context: Context, uri: Uri): String {
+        val input = context.contentResolver.openInputStream(uri)
+            ?: error("Tidak dapat membaca fail backup")
+        input.use { stream ->
+            val output = ByteArrayOutputStream()
+            val buffer = ByteArray(8 * 1024)
+            var total = 0L
+            while (true) {
+                val count = stream.read(buffer)
+                if (count < 0) break
+                total += count
+                require(total <= MAX_BACKUP_BYTES) {
+                    "Fail backup terlalu besar (maksimum 128 MB). Tiada data dipulihkan."
+                }
+                output.write(buffer, 0, count)
+            }
+            return output.toString(Charsets.UTF_8.name())
+        }
+    }
 
     suspend fun export(context: Context, uri: Uri, db: AppDatabase, password: CharArray) {
         val dao = db.dao()
@@ -128,8 +151,7 @@ object BackupRestore {
     }
 
     suspend fun restore(context: Context, uri: Uri, db: AppDatabase, password: CharArray) {
-        val fileText = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-            ?: error("Tidak dapat membaca fail backup")
+        val fileText = readBackupText(context, uri)
 
         // Accept encrypted v2 backups and legacy unencrypted v1 backups.
         val payload = if (fileText.trimStart().startsWith("{") &&
