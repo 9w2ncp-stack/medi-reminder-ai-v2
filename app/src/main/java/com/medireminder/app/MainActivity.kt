@@ -1734,7 +1734,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                     card("💊 ${medicine.time} · ${medicine.name}\n${medicine.dose} · ${medicine.instructions}")
                 }
                 button(tr("Urus stok & tarikh luput", "Manage stock & expiry")) { showMedicineStock() }
-                button(tr("Urus temu janji", "Manage appointments")) { showAppointments() }
+                button(tr("Tambah acara / temu janji", "Add event / appointment")) { showAppointments() }
             }
         }
         button(tr("Kembali", "Back")) { goBack() }
