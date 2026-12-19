@@ -192,15 +192,11 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             !appUnlocked && !unlockPromptShowing) {
             showDeviceUnlockPrompt()
         }
-        if (stepTrackingActive) {
-            val sensor = (getSystemService(SENSOR_SERVICE) as SensorManager).getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
-            if (sensor != null) (getSystemService(SENSOR_SERVICE) as SensorManager).registerListener(this, sensor, SensorManager.SENSOR_DELAY_NORMAL)
-        }
+        refreshStepCountDisplay()
     }
 
     override fun onPause() {
         if (!unlockPromptShowing) appUnlocked = false
-        if (stepTrackingActive) (getSystemService(SENSOR_SERVICE) as SensorManager).unregisterListener(this)
         super.onPause()
     }
 
@@ -2839,7 +2835,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
 
     private fun showActivity() {
         base("Aktiviti & Langkah")
-        card("Kiraan menggunakan sensor langkah telefon. Untuk peringkat ini, bacaan dikemas kini ketika skrin aktiviti dibuka sahaja; ia bukan pemantauan latar belakang sepanjang hari. Bacaan bermula apabila pemantauan kali pertama diaktifkan pada hari tersebut.")
+        card("Pemantauan langkah berjalan melalui servis latar hadapan Android selepas anda mengaktifkannya. Ia memerlukan sensor langkah dan kebenaran aktiviti fizikal. Android atau pengeluar telefon masih boleh mengehadkan operasi latar belakang.")
         stepCounterView = TextView(this).apply {
             text = ui("Sedang menunggu sensor langkah…")
             textSize = 22f
@@ -2856,42 +2852,45 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         } else {
             startStepTracking()
         }
-        button("Kembali") { stopStepTracking(); goBack() }
+        button("Hentikan pemantauan langkah") { stopStepTracking(); refreshStepCountDisplay() }
+        button("Kembali") { stepCounterView = null; goBack() }
     }
 
     private fun startStepTracking() {
         val manager = getSystemService(SENSOR_SERVICE) as SensorManager
-        val sensor = manager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
-        if (sensor == null) {
+        if (manager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER) == null) {
             stepCounterView?.text = ui("Telefon ini tidak mempunyai sensor kiraan langkah.")
             return
         }
         stepTrackingActive = true
-        manager.registerListener(this, sensor, SensorManager.SENSOR_DELAY_NORMAL)
+        getSharedPreferences("medi_reminder_steps", MODE_PRIVATE).edit().putBoolean("tracking_enabled", true).apply()
+        val serviceIntent = Intent(this, StepTrackingService::class.java).apply { action = StepTrackingService.ACTION_START }
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 26) ContextCompat.startForegroundService(this, serviceIntent)
+            else startService(serviceIntent)
+            stepCounterView?.text = ui("Pemantauan langkah latar belakang diaktifkan.")
+        } catch (error: Exception) {
+            stepTrackingActive = false
+            stepCounterView?.text = ui("Tidak dapat memulakan pemantauan. Semak kebenaran dan tetapan bateri.")
+        }
+        refreshStepCountDisplay()
     }
 
     private fun stopStepTracking() {
-        // Keep the sensor listener active while the app is in the foreground so
-        // the persistent header count stays current across pages.
+        stepTrackingActive = false
+        getSharedPreferences("medi_reminder_steps", MODE_PRIVATE).edit().putBoolean("tracking_enabled", false).apply()
+        stopService(Intent(this, StepTrackingService::class.java))
         stepCounterView = null
     }
 
-    override fun onSensorChanged(event: SensorEvent?) {
-        if (!stepTrackingActive || event?.sensor?.type != Sensor.TYPE_STEP_COUNTER) return
-        val totalSinceBoot = event.values.firstOrNull()?.toLong() ?: return
-        val prefs = getSharedPreferences("medi_reminder_steps", MODE_PRIVATE)
+    private fun refreshStepCountDisplay() {
         val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
-        var baseline = prefs.getLong("baseline_$today", -1L)
-        if (baseline < 0 || totalSinceBoot < baseline) {
-            baseline = totalSinceBoot
-            prefs.edit().putLong("baseline_$today", baseline).apply()
-        }
-        val dailySteps = (totalSinceBoot - baseline).coerceAtLeast(0)
-        prefs.edit().putLong("steps_$today", dailySteps).apply()
-        stepCounterView?.text = "👟  $dailySteps langkah sejak pemantauan diaktifkan hari ini"
-        headerStepsView?.text = "👟  $dailySteps " + tr("langkah hari ini", "steps today")
+        val steps = getSharedPreferences("medi_reminder_steps", MODE_PRIVATE).getLong("steps_$today", 0L)
+        stepCounterView?.text = "👟  $steps langkah hari ini"
+        headerStepsView?.text = "👟  $steps " + tr("langkah hari ini", "steps today")
     }
 
+    override fun onSensorChanged(event: SensorEvent?) {}
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
 
     private fun showHealthTrends() {
