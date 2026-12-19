@@ -152,6 +152,24 @@ object BackupRestore {
             Patient(o.getLong("id"), o.getString("name"), o.optString("phone"),
                 o.optString("clinic"), o.optString("notes"), o.optBoolean("archived", false), o.optString("ownerUid", ""), o.optString("bloodGroup", ""), o.optString("emergencyContactName", ""), o.optString("emergencyContactPhone", ""))
         }
+
+        // Refuse ambiguous profile-ID collisions before writing files or database rows.
+        val dao = db.dao()
+        val existingPatientsById = dao.allPatients().associateBy { it.id }
+        patients.forEach { incoming ->
+            val existing = existingPatientsById[incoming.id]
+            if (existing != null) {
+                val sameIdentity = existing.name.trim().equals(incoming.name.trim(), ignoreCase = true) &&
+                    existing.phone.trim() == incoming.phone.trim() &&
+                    existing.clinic.trim().equals(incoming.clinic.trim(), ignoreCase = true) &&
+                    existing.ownerUid == incoming.ownerUid
+                require(sameIdentity) {
+                    "Restore dihentikan: ID profil ${incoming.id} sudah digunakan oleh profil lain. Tiada data dipulihkan. Sila gunakan peranti/pangkalan data kosong atau dapatkan bantuan untuk pemindahan profil."
+                }
+            }
+        }
+        val existingDocumentsById = dao.allHealthDocuments().associateBy { it.id }
+
         val medicines = (0 until arr("medicines").length()).map { i ->
             val o = arr("medicines").getJSONObject(i)
             Medicine(o.getLong("id"), o.getLong("patientId"), o.getString("name"),
@@ -197,13 +215,26 @@ object BackupRestore {
         val allergies = (0 until arr("allergies").length()).map { i -> val o=arr("allergies").getJSONObject(i); AllergyRecord(o.getLong("id"),o.getLong("patientId"),o.getString("allergen"),o.optString("reaction"),o.optString("severity"),o.optString("notes")) }
         val medicalHistory = (0 until arr("medicalHistory").length()).map { i -> val o=arr("medicalHistory").getJSONObject(i); MedicalHistoryRecord(o.getLong("id"),o.getLong("patientId"),o.getString("condition"),o.optString("diagnosedAt"),o.optString("notes")) }
         val vaccinations = (0 until arr("vaccinations").length()).map { i -> val o=arr("vaccinations").getJSONObject(i); VaccinationRecord(o.getLong("id"),o.getLong("patientId"),o.getString("vaccineName"),o.getString("dateGiven"),o.optString("dose"),o.optString("nextDue"),o.optString("notes")) }
-        val healthDocuments = (0 until arr("healthDocuments").length()).map { i ->
+        val stagedDocumentFiles = mutableListOf<File>()
+        val healthDocuments = (0 until arr("healthDocuments").length()).mapNotNull { i ->
             val o = arr("healthDocuments").getJSONObject(i)
-            val bytes = runCatching { Base64.decode(o.optString("imageBase64"), Base64.DEFAULT) }.getOrDefault(ByteArray(0))
+            val documentId = o.getLong("id")
+            val existingDocument = existingDocumentsById[documentId]
+            if (existingDocument != null) {
+                require(existingDocument.patientId == o.getLong("patientId")) {
+                    "Restore dihentikan: rekod dokumen bertindih dengan profil lain. Tiada data dipulihkan."
+                }
+                return@mapNotNull null
+            }
+            val bytes = runCatching { Base64.decode(o.optString("imageBase64"), Base64.DEFAULT) }
+                .getOrElse { throw IllegalArgumentException("Data imej dokumen dalam backup tidak sah.") }
             val folder = File(context.filesDir, "health_documents").apply { mkdirs() }
-            val file = File(folder, "restored_${o.getLong("id")}_${System.currentTimeMillis()}.jpg")
-            if (bytes.isNotEmpty()) file.writeBytes(bytes)
-            HealthDocument(o.getLong("id"), o.getLong("patientId"), o.optString("category"),
+            val file = File(folder, "restored_${documentId}_${System.currentTimeMillis()}_${System.nanoTime()}.jpg")
+            if (bytes.isNotEmpty()) {
+                file.writeBytes(bytes)
+                stagedDocumentFiles.add(file)
+            }
+            HealthDocument(documentId, o.getLong("patientId"), o.optString("category"),
                 o.optString("title"), if (bytes.isNotEmpty()) file.absolutePath else "",
                 o.optString("extractedText"), o.optString("createdAt"), o.optString("visitDate"), o.optString("visitTime"),
                 o.optString("facility"), o.optString("clinician"), o.optString("importantTime"), o.optString("followUpDate"), o.optString("notes"))
@@ -235,7 +266,7 @@ object BackupRestore {
                 o.optString("reason"), o.optString("changedAt"))
         }
 
-        val dao = db.dao()
+        try {
         // Parent rows are merged before child rows to satisfy foreign-key constraints.
         db.withTransaction {
             if (patients.isNotEmpty()) dao.mergePatients(patients)
@@ -256,6 +287,10 @@ object BackupRestore {
             if (fitnessMetrics.isNotEmpty()) fitnessDao.mergeMetrics(fitnessMetrics)
             if (fitnessGoals.isNotEmpty()) fitnessDao.mergeGoals(fitnessGoals)
             if (auditLogs.isNotEmpty()) dao.mergeAuditLogs(auditLogs)
+        }
+        } catch (failure: Throwable) {
+            stagedDocumentFiles.forEach { runCatching { it.delete() } }
+            throw failure
         }
     }
 }
