@@ -341,6 +341,22 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 setPadding(0, 0, dp(10), 0)
                 setOnClickListener { goBack() }
             }, 0, LinearLayout.LayoutParams(dp(38), dp(42)))
+            titleRow.addView(TextView(this).apply {
+                text = "⌂"
+                textSize = 25f
+                gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+                contentDescription = tr("Utama", "Home")
+                isClickable = true
+                isFocusable = true
+                background = GradientDrawable().apply {
+                    setColor(Color.argb(45, 255, 255, 255))
+                    cornerRadius = dp(12).toFloat()
+                }
+                setOnClickListener { showHome() }
+            }, 1, LinearLayout.LayoutParams(dp(42), dp(42)).apply {
+                rightMargin = dp(6)
+            })
         }
         header.addView(titleRow)
         headerClockView = TextView(this).apply {
