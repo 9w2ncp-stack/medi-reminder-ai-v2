@@ -3698,23 +3698,82 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             .setPositiveButton("Simpan") { _, _ -> save(inputs.map { it.text.toString().trim() }) }.show()
     }
 
-    private fun editMedicineDialog(item: Medicine) = editFields("Edit ubat", listOf(
-        "Nama ubat" to item.name, "Dos pada label/preskripsi" to item.dose,
-        "Waktu peringatan (HH:MM; berbilang waktu dipisahkan koma)" to item.time, "Tarikh mula (YYYY-MM-DD)" to item.startDate, "Arahan/catatan" to item.instructions
-    )) { v ->
-        val reminderTimes = v[2].split(',', ';', '\n').map { it.trim() }.filter { it.isNotEmpty() }
-        if (reminderTimes.size > 8 || reminderTimes.any { !it.matches(Regex("""(?:[01]\d|2[0-3]):[0-5]\d""")) }) {
-            Toast.makeText(this, "Gunakan format HH:MM yang sah, maksimum 8 waktu.", Toast.LENGTH_LONG).show()
-            return@editFields
+    private fun editMedicineDialog(item: Medicine) {
+        val mealOptions = listOf(
+            "Tidak dinyatakan", "Sebelum makan", "Selepas makan",
+            "Bersama makanan", "Tidak berkaitan"
+        )
+        val instruction = item.instructions.trim()
+        val mealMatch = Regex("""(?:^|\s*\|\s*)Arahan makan:\s*(Tidak dinyatakan|Sebelum makan|Selepas makan|Bersama makanan|Tidak berkaitan)""", RegexOption.IGNORE_CASE).find(instruction)
+        val legacyNotes = if (mealMatch == null) instruction else instruction
+            .replace(mealMatch.value, "")
+            .replace(Regex("""(?:^|\s*\|\s*)Catatan:\s*"""), "")
+            .trim()
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
         }
-        if (v[0].isNotBlank()) lifecycleScope.launch {
-            val updated = item.copy(name=v[0], dose=v[1], time=v[2], startDate=v[3], instructions=v[4])
-            db.dao().updateMedicine(updated)
-            ReminderScheduler.cancelMedicine(this@MainActivity, item.id)
-            ReminderScheduler.scheduleMedicine(this@MainActivity, updated)
-            runOnUiThread { showMedicines() }
+        fun editField(hintText: String, value: String): EditText = EditText(this).apply {
+            hint = ui(hintText)
+            setText(value)
+            textSize = 16f
+            layout.addView(this, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
         }
+        val nameInput = editField("Nama ubat", item.name)
+        val doseInput = editField("Dos pada label/preskripsi", item.dose)
+        val timeInput = editField("Waktu peringatan (HH:MM; berbilang waktu dipisahkan koma)", item.time)
+        val dateInput = editField("Tarikh mula (YYYY-MM-DD)", item.startDate)
+        layout.addView(TextView(this).apply {
+            text = ui("Arahan waktu makan")
+            textSize = 14f
+            setPadding(0, dp(8), 0, dp(4))
+        })
+        val mealSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, mealOptions)
+            val selected = mealOptions.indexOfFirst { it.equals(mealMatch?.groupValues?.getOrNull(1), true) }
+            setSelection(if (selected >= 0) selected else 0)
+        }
+        layout.addView(mealSpinner, LinearLayout.LayoutParams(-1, dp(52)))
+        val notesInput = editField("Catatan tambahan (pilihan)", legacyNotes)
+        AlertDialog.Builder(this)
+            .setTitle(ui("Edit ubat"))
+            .setView(layout)
+            .setNegativeButton(ui("Batal"), null)
+            .setPositiveButton(ui("Simpan")) { _, _ ->
+                val name = nameInput.text.toString().trim()
+                val dose = doseInput.text.toString().trim()
+                val time = timeInput.text.toString().trim()
+                val startDate = dateInput.text.toString().trim()
+                val reminderTimes = time.split(',', ';', '\n').map { it.trim() }.filter { it.isNotEmpty() }
+                if (name.isBlank() || reminderTimes.isEmpty() || reminderTimes.size > 8 ||
+                    reminderTimes.any { !it.matches(Regex("""(?:[01]\d|2[0-3]):[0-5]\d""")) }) {
+                    Toast.makeText(this, ui("Semak nama ubat dan format waktu HH:MM (maksimum 8 waktu)."), Toast.LENGTH_LONG).show()
+                    editMedicineDialog(item)
+                    return@setPositiveButton
+                }
+                val selectedMeal = mealSpinner.selectedItem?.toString().orEmpty()
+                val notes = notesInput.text.toString().trim()
+                val instructions = buildString {
+                    if (selectedMeal != "Tidak dinyatakan") append("Arahan makan: ").append(selectedMeal)
+                    if (notes.isNotBlank()) {
+                        if (isNotEmpty()) append(" | ")
+                        append("Catatan: ").append(notes)
+                    }
+                }
+                lifecycleScope.launch {
+                    val updated = item.copy(
+                        name = name, dose = dose, time = reminderTimes.joinToString(","),
+                        startDate = startDate, instructions = instructions
+                    )
+                    db.dao().updateMedicine(updated)
+                    ReminderScheduler.cancelMedicine(this@MainActivity, item.id)
+                    ReminderScheduler.scheduleMedicine(this@MainActivity, updated)
+                    runOnUiThread { showMedicines() }
+                }
+            }
+            .show()
     }
+
 
     private fun editAppointmentDialog(item: Appointment) = editFields("Edit temu janji", listOf(
         "Tujuan/klinik" to item.title, "Tarikh YYYY-MM-DD" to item.date,
