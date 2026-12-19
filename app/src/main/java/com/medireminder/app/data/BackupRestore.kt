@@ -266,6 +266,7 @@ object BackupRestore {
                 o.optString("reason"), o.optString("changedAt"))
         }
 
+        try {
         // Validate the complete incoming graph before creating files or writing database rows.
         // Restore is additive: identical existing rows are safe to skip; different rows with the
         // same primary key are rejected rather than silently discarded by INSERT IGNORE.
@@ -338,7 +339,6 @@ object BackupRestore {
         val validIntakeLogIds = (intakeLogs.map { it.id } + existingIntakeLogs.map { it.id }).toSet()
         requireReferences("log pengambilan stok", movements.mapNotNull { it.intakeLogId }, validIntakeLogIds)
 
-        try {
         // Parent rows are merged before child rows to satisfy foreign-key constraints.
         db.withTransaction {
             if (patients.isNotEmpty()) dao.mergePatients(patients)
