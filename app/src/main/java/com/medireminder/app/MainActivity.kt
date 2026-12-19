@@ -2209,6 +2209,27 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 val km = sessions.sumOf { it.distanceMeters } / 1000.0
                 val mins = sessions.sumOf { it.durationSeconds } / 60
                 card("Jumlah aktiviti: ${sessions.size}\nMasa direkodkan: ${mins} minit\nJarak GPS: ${"%.2f".format(Locale.US, km)} km\nSasaran aktif: ${goals.size}")
+                val today = java.time.LocalDate.now()
+                val weekStart = today.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
+                val monthStart = today.withDayOfMonth(1)
+                fun fitnessDate(value: String): java.time.LocalDate? =
+                    runCatching { java.time.Instant.parse(value).atZone(java.time.ZoneId.systemDefault()).toLocalDate() }.getOrNull()
+                        ?: runCatching { java.time.LocalDateTime.parse(value).toLocalDate() }.getOrNull()
+                        ?: runCatching { java.time.LocalDate.parse(value.take(10)) }.getOrNull()
+                val thisWeek = sessions.filter { fitnessDate(it.startedAt)?.let { d -> !d.isBefore(weekStart) && !d.isAfter(today) } == true }
+                val thisMonth = sessions.filter { fitnessDate(it.startedAt)?.let { d -> !d.isBefore(monthStart) && !d.isAfter(today) } == true }
+                val weekKm = thisWeek.sumOf { it.distanceMeters } / 1000.0
+                val monthKm = thisMonth.sumOf { it.distanceMeters } / 1000.0
+                card("KEMAJUAN MINGGU INI\\nAktiviti: ${thisWeek.size} · Masa: ${thisWeek.sumOf { it.durationSeconds } / 60} minit · Jarak: ${"%.2f".format(Locale.US, weekKm)} km")
+                card("KEMAJUAN BULAN INI\\nAktiviti: ${thisMonth.size} · Masa: ${thisMonth.sumOf { it.durationSeconds } / 60} minit · Jarak: ${"%.2f".format(Locale.US, monthKm)} km")
+                label("PECAHAN MENGIKUT JENIS")
+                val activityGroups = sessions.groupBy { it.activityType }.toList().sortedByDescending { it.second.size }
+                if (activityGroups.isEmpty()) card("Pecahan aktiviti akan dipaparkan selepas rekod pertama disimpan.")
+                activityGroups.forEach { (activity, items) ->
+                    val groupMinutes = items.sumOf { it.durationSeconds } / 60
+                    val groupKm = items.sumOf { it.distanceMeters } / 1000.0
+                    card("$activity\\n${items.size} sesi · $groupMinutes minit · ${"%.2f".format(Locale.US, groupKm)} km")
+                }
                 label("MULA AKTIVITI GPS")
                 button("🚶 Berjalan") { startFitnessGps("Walking") }
                 button("🏃 Jogging / Larian") { startFitnessGps("Running") }
