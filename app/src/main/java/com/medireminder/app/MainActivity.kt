@@ -617,6 +617,32 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         })
     }
 
+    private fun attachDatePicker(input: EditText) {
+        input.isFocusable = false
+        input.isClickable = true
+        input.setOnClickListener {
+            val current = runCatching {
+                java.time.LocalDate.parse(input.text.toString().trim())
+            }.getOrDefault(java.time.LocalDate.now())
+            DatePickerDialog(this, { _, year, month, day ->
+                input.setText(java.time.LocalDate.of(year, month + 1, day).toString())
+            }, current.year, current.monthValue - 1, current.dayOfMonth).show()
+        }
+    }
+
+    private fun attachTimePicker(input: EditText) {
+        input.isFocusable = false
+        input.isClickable = true
+        input.setOnClickListener {
+            val current = runCatching {
+                java.time.LocalTime.parse(input.text.toString().trim())
+            }.getOrDefault(java.time.LocalTime.now())
+            TimePickerDialog(this, { _, hour, minute ->
+                input.setText(String.format(Locale.US, "%02d:%02d", hour, minute))
+            }, current.hour, current.minute, true).show()
+        }
+    }
+
     private fun field(hint: String): EditText {
         val displayHint = ui(hint)
         val edit = EditText(this).apply {
@@ -3047,7 +3073,9 @@ class MainActivity : FragmentActivity(), SensorEventListener {
 
         val title = field("Tujuan / klinik")
         val date = field("Tarikh (YYYY-MM-DD)")
+        attachDatePicker(date)
         val time = field("Masa (HH:MM)")
+        attachTimePicker(time)
         val location = field("Lokasi")
         val notes = field("Catatan")
 
@@ -3690,7 +3718,16 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     private fun editFields(title: String, fields: List<Pair<String, String>>, save: (List<String>) -> Unit) {
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 8, 24, 0) }
         val inputs = fields.map { (hint, value) ->
-            EditText(this).apply { this.hint = hint; setText(value); textSize = 16f; layout.addView(this, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 8 }) }
+            EditText(this).apply {
+                this.hint = hint
+                setText(value)
+                textSize = 16f
+                when {
+                    hint.contains("tarikh", true) || hint.contains("date", true) -> attachDatePicker(this)
+                    hint.contains("masa", true) || hint.contains("time", true) || hint.contains("HH:MM", true) -> attachTimePicker(this)
+                }
+                layout.addView(this, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 8 })
+            }
         }
         AlertDialog.Builder(this).setTitle(ui(title)).setView(layout)
             .setNegativeButton("Batal", null)
@@ -3722,6 +3759,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         val doseInput = editField("Dos pada label/preskripsi", item.dose)
         val timeInput = editField("Waktu peringatan (HH:MM; berbilang waktu dipisahkan koma)", item.time)
         val dateInput = editField("Tarikh mula (YYYY-MM-DD)", item.startDate)
+        attachDatePicker(dateInput)
         layout.addView(TextView(this).apply {
             text = ui("Arahan waktu makan")
             textSize = 14f
