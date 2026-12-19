@@ -1510,40 +1510,206 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         if (!requirePatient()) return
         base(tr("Kalendar & Jam", "Calendar & Clock"))
         var selectedDate = initialDate
+        var visibleMonth = java.time.YearMonth.from(initialDate)
+        var weekOnly = false
         val selectedDateLabel = TextView(this).apply {
-            textSize = 18f
+            textSize = 17f
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             setTextColor(darkGreen)
             gravity = Gravity.CENTER
             setPadding(dp(12), dp(12), dp(12), dp(12))
         }
+        val monthLabel = TextView(this).apply {
+            textSize = 18f
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            setTextColor(darkGreen)
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(10), dp(8), dp(10))
+        }
+        val calendarHost = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(4), dp(8), dp(8))
+            background = rounded(Color.WHITE, dp(16).toFloat())
+        }
+        val appointmentsHost = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         fun refreshDateLabel() {
-            selectedDateLabel.text = selectedDate.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, dd MMMM yyyy", Locale("ms", "MY")))
+            selectedDateLabel.text = selectedDate.format(
+                java.time.format.DateTimeFormatter.ofPattern("EEEE, dd MMMM yyyy", Locale("ms", "MY"))
+            )
+            monthLabel.text = visibleMonth.format(
+                java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", Locale("ms", "MY"))
+            )
+        }
+        var cachedAppointments: List<Appointment> = emptyList()
+        fun renderCalendar(appointments: List<Appointment>) {
+            calendarHost.removeAllViews()
+            val weekdays = listOf("Isn", "Sel", "Rab", "Kha", "Jum", "Sab", "Ahd")
+            val headerRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            weekdays.forEach { day ->
+                headerRow.addView(TextView(this).apply {
+                    text = day
+                    gravity = Gravity.CENTER
+                    textSize = 11f
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(muted)
+                }, LinearLayout.LayoutParams(0, dp(34), 1f))
+            }
+            calendarHost.addView(headerRow)
+            val first = if (weekOnly) {
+                selectedDate.with(java.time.DayOfWeek.MONDAY)
+            } else {
+                visibleMonth.atDay(1).with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
+            }
+            val count = if (weekOnly) 7 else 42
+            var row: LinearLayout? = null
+            for (index in 0 until count) {
+                if (index % 7 == 0) {
+                    row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                    calendarHost.addView(row, LayoutParams(-1, dp(48)))
+                }
+                val date = first.plusDays(index.toLong())
+                val inMonth = weekOnly || java.time.YearMonth.from(date) == visibleMonth
+                val dayAppointments = appointments.count { it.date == date.toString() }
+                val cell = TextView(this).apply {
+                    text = if (!inMonth) "" else date.dayOfMonth.toString() + if (dayAppointments > 0) "\\n• $dayAppointments" else ""
+                    gravity = Gravity.CENTER
+                    textSize = 13f
+                    setTextColor(if (date == selectedDate) Color.WHITE else if (inMonth) ink else muted)
+                    background = if (date == selectedDate) rounded(green, dp(10).toFloat())
+                        else if (date == java.time.LocalDate.now()) rounded(themeSoft, dp(10).toFloat())
+                        else null
+                    isClickable = inMonth
+                    isFocusable = inMonth
+                    setOnClickListener {
+                        if (inMonth) {
+                            selectedDate = date
+                            visibleMonth = java.time.YearMonth.from(date)
+                            refreshDateLabel()
+                            renderCalendar(appointments)
+                            renderAgenda(appointments)
+                        }
+                    }
+                }
+                row?.addView(cell, LinearLayout.LayoutParams(0, -1, 1f).apply {
+                    setMargins(dp(2), dp(2), dp(2), dp(2))
+                })
+            }
+        }
+        fun renderAgenda(appointments: List<AppointmentEntity>) {
+            appointmentsHost.removeAllViews()
+            val dayAppointments = appointments.filter { it.date == selectedDate.toString() }
+            if (dayAppointments.isEmpty()) {
+                appointmentsHost.addView(TextView(this).apply {
+                    text = tr("Tiada temu janji pada tarikh ini.", "No appointments on this date.")
+                    setTextColor(muted)
+                    setPadding(dp(10), dp(8), dp(10), dp(8))
+                })
+            }
+            dayAppointments.forEach { item ->
+                appointmentsHost.addView(TextView(this).apply {
+                    text = "📅 ${item.time} · ${item.title}\\n${item.location}\\n${item.notes}"
+                    setTextColor(ink)
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                    background = rounded(Color.WHITE, dp(12).toFloat())
+                }, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) })
+            }
         }
         refreshDateLabel()
         body.addView(selectedDateLabel, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
+        val monthControls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        fun control(text: String, action: () -> Unit) {
+            monthControls.addView(TextView(this).apply {
+                this.text = text
+                textSize = 20f
+                gravity = Gravity.CENTER
+                setTextColor(green)
+                isClickable = true
+                isFocusable = true
+                setPadding(dp(16), dp(8), dp(16), dp(8))
+                setOnClickListener { action() }
+            }, LinearLayout.LayoutParams(dp(54), dp(44)))
+        }
+        control("‹") {
+            visibleMonth = visibleMonth.minusMonths(1)
+            selectedDate = visibleMonth.atDay(minOf(selectedDate.dayOfMonth, visibleMonth.lengthOfMonth()))
+            refreshDateLabel()
+            lifecycleScope.launch {
+                val items = db.dao().appointments(selectedPatientId).first()
+                runOnUiThread { renderCalendar(items); renderAgenda(items) }
+            }
+        }
+        monthControls.addView(monthLabel, LinearLayout.LayoutParams(0, dp(44), 1f))
+        control("›") {
+            visibleMonth = visibleMonth.plusMonths(1)
+            selectedDate = visibleMonth.atDay(minOf(selectedDate.dayOfMonth, visibleMonth.lengthOfMonth()))
+            refreshDateLabel()
+            lifecycleScope.launch {
+                val items = db.dao().appointments(selectedPatientId).first()
+                runOnUiThread { renderCalendar(items); renderAgenda(items) }
+            }
+        }
+        body.addView(monthControls)
+        val viewControls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        fun viewButton(text: String, week: Boolean) {
+            viewControls.addView(TextView(this).apply {
+                this.text = text
+                gravity = Gravity.CENTER
+                textSize = 13f
+                setTextColor(if (weekOnly == week) Color.WHITE else green)
+                background = rounded(if (weekOnly == week) green else themeSoft, dp(10).toFloat())
+                setPadding(dp(18), dp(9), dp(18), dp(9))
+                isClickable = true
+                setOnClickListener {
+                    weekOnly = week
+                    renderCalendar(cachedAppointments)
+                    refreshDateLabel()
+                }
+            }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { setMargins(dp(4), dp(2), dp(4), dp(8)) })
+        }
+        var cachedAppointments: List<AppointmentEntity> = emptyList()
+        viewButton(tr("Bulan", "Month"), false)
+        viewButton(tr("Minggu", "Week"), true)
+        body.addView(viewControls)
+        body.addView(calendarHost, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(12) })
         button(tr("Pilih tarikh", "Choose date")) {
             DatePickerDialog(this, { _, year, month, day ->
                 selectedDate = java.time.LocalDate.of(year, month + 1, day)
+                visibleMonth = java.time.YearMonth.from(selectedDate)
                 refreshDateLabel()
-                showCalendarClock(selectedDate)
+                lifecycleScope.launch {
+                    cachedAppointments = db.dao().appointments(selectedPatientId).first()
+                    runOnUiThread { renderCalendar(cachedAppointments); renderAgenda(cachedAppointments) }
+                }
             }, selectedDate.year, selectedDate.monthValue - 1, selectedDate.dayOfMonth).show()
         }
-        button(tr("Hari ini", "Today")) { showCalendarClock(java.time.LocalDate.now()) }
+        button(tr("Hari ini", "Today")) {
+            selectedDate = java.time.LocalDate.now()
+            visibleMonth = java.time.YearMonth.from(selectedDate)
+            refreshDateLabel()
+            lifecycleScope.launch {
+                cachedAppointments = db.dao().appointments(selectedPatientId).first()
+                runOnUiThread { renderCalendar(cachedAppointments); renderAgenda(cachedAppointments) }
+            }
+        }
         label(tr("AGENDA TEMU JANJI", "APPOINTMENT AGENDA"))
+        body.addView(appointmentsHost, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
+        label(tr("JADUAL UBAT PROFIL INI", "THIS PROFILE'S MEDICATION"))
         lifecycleScope.launch {
             val appointments = db.dao().appointments(selectedPatientId).first()
             val medicines = db.dao().medicines(selectedPatientId).first()
+            cachedAppointments = appointments
             runOnUiThread {
-                val dayAppointments = appointments.filter { it.date == selectedDate.toString() }
-                if (dayAppointments.isEmpty()) card(tr("Tiada temu janji pada tarikh ini.", "No appointments on this date."))
-                dayAppointments.forEach { item ->
-                    card("📅 ${item.time} · ${item.title}\n${item.location}\n${item.notes}")
-                }
-                label(tr("JADUAL UBAT PROFIL INI", "THIS PROFILE'S MEDICATION"))
+                renderCalendar(appointments)
+                renderAgenda(appointments)
                 if (medicines.isEmpty()) card(tr("Tiada ubat aktif direkodkan.", "No active medicines recorded."))
                 medicines.forEach { medicine ->
-                    card("💊 ${medicine.time} · ${medicine.name}\n${medicine.dose} · ${medicine.instructions}")
+                    card("💊 ${medicine.time} · ${medicine.name}\\n${medicine.dose} · ${medicine.instructions}")
                 }
                 button(tr("Urus stok & tarikh luput", "Manage stock & expiry")) { showMedicineStock() }
                 button(tr("Urus temu janji", "Manage appointments")) { showAppointments() }
