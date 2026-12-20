@@ -53,3 +53,44 @@ object MalaysiaCalendarData {
     fun on(date: LocalDate, jurisdiction: String = "Semua Malaysia"): List<MalaysiaCalendarDay> =
         days.filter { it.date == date && (jurisdiction == "Semua Malaysia" || it.jurisdictions.contains("Malaysia") || it.jurisdictions.contains(jurisdiction)) }
 }
+
+
+/** Official KPM 2027 school-term breaks. Date ranges are inclusive. */
+data class MalaysiaSchoolBreak(
+    val start: LocalDate,
+    val end: LocalDate,
+    val title: String,
+    val group: String
+) {
+    fun contains(date: LocalDate): Boolean = !date.isBefore(start) && !date.isAfter(end)
+}
+
+object MalaysiaSchoolCalendarData {
+    private val groupAStates = setOf("Kedah", "Kelantan", "Terengganu")
+    private val groupBStates = setOf(
+        "Johor", "Melaka", "Negeri Sembilan", "Pahang", "Perak", "Perlis",
+        "Pulau Pinang", "Sabah", "Sarawak", "Selangor", "Kuala Lumpur",
+        "Putrajaya", "Labuan"
+    )
+
+    val breaks = listOf(
+        MalaysiaSchoolBreak(LocalDate.of(2027, 3, 5), LocalDate.of(2027, 3, 13), "Cuti Penggal 1 2027", "A"),
+        MalaysiaSchoolBreak(LocalDate.of(2027, 5, 21), LocalDate.of(2027, 6, 5), "Cuti Pertengahan Tahun 2027", "A"),
+        MalaysiaSchoolBreak(LocalDate.of(2027, 8, 27), LocalDate.of(2027, 9, 4), "Cuti Penggal 2 2027", "A"),
+        MalaysiaSchoolBreak(LocalDate.of(2027, 12, 3), LocalDate.of(2027, 12, 31), "Cuti Akhir Persekolahan 2027", "A"),
+        MalaysiaSchoolBreak(LocalDate.of(2027, 3, 6), LocalDate.of(2027, 3, 14), "Cuti Penggal 1 2027", "B"),
+        MalaysiaSchoolBreak(LocalDate.of(2027, 5, 22), LocalDate.of(2027, 6, 6), "Cuti Pertengahan Tahun 2027", "B"),
+        MalaysiaSchoolBreak(LocalDate.of(2027, 8, 28), LocalDate.of(2027, 9, 5), "Cuti Penggal 2 2027", "B"),
+        MalaysiaSchoolBreak(LocalDate.of(2027, 12, 4), LocalDate.of(2027, 12, 31), "Cuti Akhir Persekolahan 2027", "B")
+    )
+
+    fun on(date: LocalDate, jurisdiction: String): List<MalaysiaSchoolBreak> {
+        val group = when {
+            jurisdiction == "Semua Malaysia" -> null
+            jurisdiction in groupAStates -> "A"
+            jurisdiction in groupBStates -> "B"
+            else -> null
+        }
+        return breaks.filter { it.contains(date) && (group == null || it.group == group) }
+    }
+}
