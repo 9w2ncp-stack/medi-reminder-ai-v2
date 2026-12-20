@@ -1,0 +1,197 @@
+{
+  "version": "2027.1",
+  "updatedAt": "2026-12-20",
+  "source": "BKPP JPM 2027 federal/state holiday schedule; official state announcements where available",
+  "days": [
+    {
+      "date": "2027-02-06",
+      "title": "Tahun Baharu Cina",
+      "category": "Cuti Persekutuan",
+      "jurisdictions": [
+        "Malaysia"
+      ],
+      "provisional": false,
+      "note": ""
+    },
+    {
+      "date": "2027-02-07",
+      "title": "Tahun Baharu Cina (Hari Kedua)",
+      "category": "Cuti Persekutuan",
+      "jurisdictions": [
+        "Malaysia"
+      ],
+      "provisional": false,
+      "note": ""
+    },
+    {
+      "date": "2027-02-08",
+      "title": "Awal Ramadan",
+      "category": "Islam",
+      "jurisdictions": [
+        "Malaysia"
+      ],
+      "provisional": true,
+      "note": "Tertakluk pengesahan atau pindaan rasmi"
+    },
+    {
+      "date": "2027-02-24",
+      "title": "Nuzul al-Quran",
+      "category": "Islam",
+      "jurisdictions": [
+        "Malaysia"
+      ],
+      "provisional": false,
+      "note": ""
+    },
+    {
+      "date": "2027-03-10",
+      "title": "Hari Raya Aidilfitri",
+      "category": "Cuti Persekutuan / Islam",
+      "jurisdictions": [
+        "Malaysia"
+      ],
+      "provisional": true,
+      "note": "Tertakluk pengesahan atau pindaan rasmi"
+    },
+    {
+      "date": "2027-03-11",
+      "title": "Hari Raya Aidilfitri (Hari Kedua)",
+      "category": "Cuti Persekutuan / Islam",
+      "jurisdictions": [
+        "Malaysia"
+      ],
+      "provisional": true,
+      "note": "Tertakluk pengesahan atau pindaan rasmi"
+    },
+    {
+      "date": "2027-04-14",
+      "title": "Tahun Baharu Tamil",
+      "category": "Hindu",
+      "jurisdictions": [
+        "Malaysia"
+      ],
+      "provisional": true,
+      "note": "Tertakluk pengesahan atau pindaan rasmi"
+    },
+    {
+      "date": "2027-04-14",
+      "title": "Vaisakhi",
+      "category": "Sikh",
+      "jurisdictions": [
+        "Malaysia"
+      ],
+      "provisional": true,
+      "note": "Tertakluk pengesahan atau pindaan rasmi"
+    },
+    {
+      "date": "2027-05-01",
+      "title": "Hari Pekerja",
+      "category": "Cuti Persekutuan",
+      "jurisdictions": [
+        "Malaysia"
+      ],
+      "provisional": false,
+      "note": ""
+    },
+    {
+      "date": "2027-05-17",
+      "title": "Hari Raya Aidiladha",
+      "category": "Cuti Persekutuan / Islam",
+      "jurisdictions": [
+        "Malaysia"
+      ],
+      "provisional": true,
+      "note": "Tertakluk pengesahan atau pindaan rasmi"
+    },
+    {
+      "date": "2027-05-18",
+      "title": "Hari Raya Aidiladha (Hari Kedua)",
+      "category": "Islam",
+      "jurisdictions": [
+        "Malaysia"
+      ],
+      "provisional": true,
+      "note": "Tertakluk pengesahan atau pindaan rasmi"
+    },
+    {
+      "date": "2027-05-20",
+      "title": "Hari Wesak",
+      "category": "Cuti Persekutuan / Buddha",
+      "jurisdictions": [
+        "Malaysia"
+      ],
+      "provisional": false,
+      "note": ""
+    },
+    {
+      "date": "2027-06-06",
+      "title": "Awal Muharam / Maal Hijrah",
+      "category": "Islam",
+      "jurisdictions": [
+        "Malaysia"
+      ],
+      "provisional": false,
+      "note": ""
+    },
+    {
+      "date": "2027-06-07",
+      "title": "Hari Keputeraan Yang di-Pertuan Agong",
+      "category": "Cuti Persekutuan",
+      "jurisdictions": [
+        "Malaysia"
+      ],
+      "provisional": false,
+      "note": ""
+    },
+    {
+      "date": "2027-08-15",
+      "title": "Maulidur Rasul",
+      "category": "Islam",
+      "jurisdictions": [
+        "Malaysia"
+      ],
+      "provisional": false,
+      "note": ""
+    },
+    {
+      "date": "2027-08-31",
+      "title": "Hari Kebangsaan",
+      "category": "Cuti Persekutuan",
+      "jurisdictions": [
+        "Malaysia"
+      ],
+      "provisional": false,
+      "note": ""
+    },
+    {
+      "date": "2027-09-16",
+      "title": "Hari Malaysia",
+      "category": "Cuti Persekutuan",
+      "jurisdictions": [
+        "Malaysia"
+      ],
+      "provisional": false,
+      "note": ""
+    },
+    {
+      "date": "2027-10-28",
+      "title": "Deepavali",
+      "category": "Cuti Persekutuan / Hindu",
+      "jurisdictions": [
+        "Malaysia"
+      ],
+      "provisional": true,
+      "note": "Tertakluk pengesahan atau pindaan rasmi"
+    },
+    {
+      "date": "2027-12-25",
+      "title": "Hari Krismas",
+      "category": "Cuti Persekutuan / Kristian",
+      "jurisdictions": [
+        "Malaysia"
+      ],
+      "provisional": false,
+      "note": ""
+    }
+  ]
+}

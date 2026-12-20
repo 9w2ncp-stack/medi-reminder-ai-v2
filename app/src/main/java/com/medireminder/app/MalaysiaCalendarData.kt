@@ -1,13 +1,9 @@
 package com.medireminder.app
 
+import org.json.JSONArray
+import org.json.JSONObject
 import java.time.LocalDate
 
-/**
- * Offline Malaysia calendar reference data.
- * Dates marked PROVISIONAL must be refreshed against official announcements.
- * National public-holiday dates are taken from BKPP/JPM 2027 schedule;
- * Islamic observances are taken from JAKIM's 2027 important-dates calendar.
- */
 data class MalaysiaCalendarDay(
     val date: LocalDate,
     val title: String,
@@ -24,9 +20,8 @@ object MalaysiaCalendarData {
         "Terengganu", "Kuala Lumpur", "Putrajaya", "Labuan"
     )
 
-    // 2027 national dates and major religious/cultural observances.
-    // State-only holidays are deliberately not labelled nationwide.
-    val days: List<MalaysiaCalendarDay> = listOf(
+    @Volatile
+    var days: List<MalaysiaCalendarDay> = listOf(
         MalaysiaCalendarDay(LocalDate.of(2027,1,6), "Israk dan Mikraj", "Islam", provisional = false),
         MalaysiaCalendarDay(LocalDate.of(2027,2,6), "Tahun Baharu Cina", "Cuti Persekutuan", provisional = false),
         MalaysiaCalendarDay(LocalDate.of(2027,2,7), "Tahun Baharu Cina (Hari Kedua)", "Cuti Persekutuan", provisional = false),
@@ -49,6 +44,30 @@ object MalaysiaCalendarData {
         MalaysiaCalendarDay(LocalDate.of(2027,12,25), "Hari Krismas", "Cuti Persekutuan / Kristian"),
         MalaysiaCalendarDay(LocalDate.of(2027,12,26), "Israk dan Mikraj", "Islam", provisional = false)
     ).sortedBy { it.date }
+
+    fun replaceFromJson(payload: String): Int {
+        val root = JSONObject(payload)
+        val rows = root.getJSONArray("days")
+        require(rows.length() > 0) { "Dataset kalendar kosong" }
+        val parsed = ArrayList<MalaysiaCalendarDay>(rows.length())
+        for (i in 0 until rows.length()) {
+            val row = rows.getJSONObject(i)
+            val areas = row.optJSONArray("jurisdictions") ?: JSONArray().put("Malaysia")
+            val areaSet = buildSet { for (j in 0 until areas.length()) add(areas.getString(j)) }
+            parsed.add(
+                MalaysiaCalendarDay(
+                    date = LocalDate.parse(row.getString("date")),
+                    title = row.getString("title"),
+                    category = row.optString("category", "Maklumat"),
+                    jurisdictions = areaSet,
+                    provisional = row.optBoolean("provisional", false),
+                    note = row.optString("note", "")
+                )
+            )
+        }
+        days = parsed.sortedBy { it.date }
+        return days.size
+    }
 
     fun on(date: LocalDate, jurisdiction: String = "Semua Malaysia"): List<MalaysiaCalendarDay> =
         days.filter { it.date == date && (jurisdiction == "Semua Malaysia" || it.jurisdictions.contains("Malaysia") || it.jurisdictions.contains(jurisdiction)) }
