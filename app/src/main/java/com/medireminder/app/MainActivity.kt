@@ -3379,34 +3379,6 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         if (!requirePatient()) return
         base(tr("Rawatan Susulan NCD", "NCD Follow-up Care"))
         card(tr("Rekod khas lawatan klinik untuk diabetes, tekanan darah dan pemantauan NCD. Setiap rekod disimpan mengikut profil pesakit.", "Dedicated clinic-visit records for diabetes, blood pressure and NCD monitoring. Each record is stored under the selected patient profile."))
-        button(tr("Import 4 Rekod Lawatan Lama", "Import 4 Previous Visits")) {
-            lifecycleScope.launch {
-                val existing = db.dao().ncdVisits(selectedPatientId).first()
-                runOnUiThread {
-                    if (existing.isNotEmpty()) {
-                        AlertDialog.Builder(this@MainActivity).setTitle(tr("Rekod NCD sudah tersedia", "NCD records already exist"))
-                            .setMessage(tr("Import awal hanya dibenarkan apabila tiada rekod NCD. Rekod sedia ada tidak akan ditindih.", "Initial import is available only when no NCD visits exist. Existing records will not be overwritten."))
-                            .setPositiveButton(tr("OK", "OK"), null).show()
-                    } else {
-                        AlertDialog.Builder(this@MainActivity).setTitle(tr("Import rekod lawatan lama?", "Import previous visit records?"))
-                            .setMessage(tr("Empat lawatan daripada transkripsi akan dimasukkan. Bacaan tekanan darah ulangan dan nota anggaran dikekalkan dalam catatan. Tinggi belum diketahui, jadi BMI dibiarkan kosong.", "Four visits from the supplied transcription will be imported. Repeat blood pressure readings and estimated notes are retained. Height is unknown, so BMI will remain blank."))
-                            .setNegativeButton(tr("Batal", "Cancel"), null)
-                            .setPositiveButton(tr("Import", "Import")) { _, _ ->
-                                lifecycleScope.launch {
-                                    val history = listOf(
-                                        NcdVisit(patientId=selectedPatientId, visitDate="2025-04-09", weightKg=78.0, systolic=133, diastolic=91, pulseBpm=108, glucoseMmol=4.8, glucoseType="RANDOM", hba1cPercent=7.0, hba1cDate="2025-01-13", waistCm=97.0, clinicalNotes="Tekanan darah ulangan 133/88 mmHg. Catatan asal: nota eye / HPJ. Rekod diimport daripada transkripsi; sila semak buku asal."),
-                                        NcdVisit(patientId=selectedPatientId, visitDate="2025-10-16", weightKg=78.0, systolic=130, diastolic=83, pulseBpm=109, glucoseMmol=6.9, glucoseType="RANDOM", hba1cPercent=7.1, hba1cDate="2025-08-01", waistCm=99.0, medicationChanges="Ubat ditandakan: Losartan 100 mg OD; Gliclazide 120 mg (dos perlu disahkan) OD; Metformin 500 mg BD; Simvastatin 40 mg ON; Amlodipine 10 mg OD; Atenolol 50 mg OD (perlu pengesahan).", clinicalNotes="Catatan asal: nota eye / HPJ. Rekod diimport daripada transkripsi; sila semak buku asal."),
-                                        NcdVisit(patientId=selectedPatientId, visitDate="2026-08-03", weightKg=76.0, systolic=144, diastolic=90, pulseBpm=99, glucoseMmol=5.9, glucoseType="RANDOM", hba1cPercent=7.4, hba1cDate="2026-07-24", waistCm=96.0, medicationChanges="Losartan 100 mg OD; Gliclazide 120 mg OD (dos perlu disahkan); Metformin 500 mg BD; Simvastatin 40 mg ditandakan OFF/dihentikan; Amlodipine 10 mg OD. Sahkan status ubat dengan klinik.", clinicalNotes="Bacaan ulangan tekanan darah 139/89 mmHg dengan nadi 93/min. Catatan asal: ↓ eye / HPJ. Rekod diimport daripada transkripsi; sila semak buku asal."),
-                                        NcdVisit(patientId=selectedPatientId, visitDate="2026-12-07", weightKg=79.0, systolic=144, diastolic=95, pulseBpm=113, glucoseMmol=7.2, glucoseType="RANDOM", hba1cPercent=8.0, hba1cDate="2026-11-20", waistCm=99.0, clinicalNotes="Bacaan ulangan tekanan darah 139/88 mmHg. Catatan asal: EYE (nota susulan / rujukan?) — tulisan tidak pasti. Rekod diimport daripada transkripsi; sila semak buku asal.")
-                                    )
-                                    history.forEach { db.dao().addNcdVisit(it) }
-                                    runOnUiThread { Toast.makeText(this@MainActivity, tr("Empat rekod lawatan berjaya diimport.", "Four visit records imported."), Toast.LENGTH_LONG).show(); showNcdCare() }
-                                }
-                            }.show()
-                    }
-                }
-            }
-        }
         label(tr("Tambah lawatan akan datang", "Add a future visit"))
         val visitDate = field("Tarikh lawatan")
         val clinic = field("Nama klinik / hospital")
@@ -3460,7 +3432,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         lifecycleScope.launch {
             val visits=db.dao().ncdVisits(selectedPatientId).first()
             runOnUiThread {
-                if(visits.isEmpty()) card(tr("Belum ada rekod lawatan NCD. Gunakan butang import atau tambah lawatan baharu.","No NCD visits yet. Import previous visits or add a new visit."))
+                if(visits.isEmpty()) card(tr("Belum ada rekod lawatan NCD. Tambah lawatan baharu untuk mula menyimpan rekod.","No NCD visits yet. Add a new visit to start saving records."))
                 visits.forEach { visit ->
                     val bp=if(visit.systolic!=null && visit.diastolic!=null) "${visit.systolic}/${visit.diastolic} mmHg" else "—"
                     val bmi=visit.bmi?.let { "%.1f".format(Locale.US,it) } ?: "—"
