@@ -1,0 +1,430 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "20 Disember 2026",
+  "sources": [
+    "https://www.kabinet.gov.my/storage/2026/12/Kalendar-Akademik-Tahun-2027.pdf",
+    "https://www.moe.gov.my/kalendar-akademik-semasa"
+  ],
+  "holidays": [
+    {
+      "date": "2027-01-06",
+      "title": "Israk dan Mikraj",
+      "category": "Islam"
+    },
+    {
+      "date": "2027-02-05",
+      "title": "Cuti Tambahan KPM — Tahun Baharu Cina",
+      "category": "Cuti Tambahan KPM",
+      "jurisdictions": [
+        "Johor",
+        "Melaka",
+        "Negeri Sembilan",
+        "Pahang",
+        "Perak",
+        "Perlis",
+        "Pulau Pinang",
+        "Sabah",
+        "Sarawak",
+        "Selangor",
+        "Kuala Lumpur",
+        "Putrajaya",
+        "Labuan"
+      ]
+    },
+    {
+      "date": "2027-02-06",
+      "title": "Tahun Baharu Cina",
+      "category": "Cuti Persekutuan"
+    },
+    {
+      "date": "2027-02-07",
+      "title": "Tahun Baharu Cina (Hari Kedua)",
+      "category": "Cuti Persekutuan"
+    },
+    {
+      "date": "2027-02-08",
+      "title": "Cuti Tambahan KPM — Tahun Baharu Cina",
+      "category": "Cuti Tambahan KPM",
+      "jurisdictions": [
+        "Kelantan",
+        "Terengganu"
+      ]
+    },
+    {
+      "date": "2027-02-09",
+      "title": "Cuti Tambahan KPM — Tahun Baharu Cina",
+      "category": "Cuti Tambahan KPM",
+      "jurisdictions": [
+        "Kedah",
+        "Kelantan",
+        "Terengganu",
+        "Johor",
+        "Melaka",
+        "Negeri Sembilan",
+        "Pahang",
+        "Perak",
+        "Perlis",
+        "Pulau Pinang",
+        "Sabah",
+        "Sarawak",
+        "Selangor",
+        "Kuala Lumpur",
+        "Putrajaya",
+        "Labuan"
+      ]
+    },
+    {
+      "date": "2027-02-10",
+      "title": "Cuti Tambahan KPM — Tahun Baharu Cina",
+      "category": "Cuti Tambahan KPM",
+      "jurisdictions": [
+        "Kedah",
+        "Kelantan",
+        "Terengganu",
+        "Johor",
+        "Melaka",
+        "Negeri Sembilan",
+        "Pahang",
+        "Perak",
+        "Perlis",
+        "Pulau Pinang",
+        "Sabah",
+        "Sarawak",
+        "Selangor",
+        "Kuala Lumpur",
+        "Putrajaya",
+        "Labuan"
+      ]
+    },
+    {
+      "date": "2027-02-11",
+      "title": "Cuti Tambahan KPM — Tahun Baharu Cina",
+      "category": "Cuti Tambahan KPM",
+      "jurisdictions": [
+        "Kedah",
+        "Kelantan",
+        "Terengganu",
+        "Johor",
+        "Melaka",
+        "Negeri Sembilan",
+        "Pahang",
+        "Perak",
+        "Perlis",
+        "Pulau Pinang",
+        "Sabah",
+        "Sarawak",
+        "Selangor",
+        "Kuala Lumpur",
+        "Putrajaya",
+        "Labuan"
+      ]
+    },
+    {
+      "date": "2027-02-12",
+      "title": "Cuti Tambahan KPM — Tahun Baharu Cina",
+      "category": "Cuti Tambahan KPM",
+      "jurisdictions": [
+        "Johor",
+        "Melaka",
+        "Negeri Sembilan",
+        "Pahang",
+        "Perak",
+        "Perlis",
+        "Pulau Pinang",
+        "Sabah",
+        "Sarawak",
+        "Selangor",
+        "Kuala Lumpur",
+        "Putrajaya",
+        "Labuan"
+      ]
+    },
+    {
+      "date": "2027-02-08",
+      "title": "Awal Ramadan",
+      "category": "Islam",
+      "provisional": true,
+      "note": "Tertakluk pengisytiharan rasmi"
+    },
+    {
+      "date": "2027-02-24",
+      "title": "Nuzul al-Quran",
+      "category": "Islam"
+    },
+    {
+      "date": "2027-03-10",
+      "title": "Hari Raya Aidilfitri",
+      "category": "Cuti Persekutuan / Islam",
+      "provisional": true,
+      "note": "Tarikh tertakluk pengisytiharan rasmi"
+    },
+    {
+      "date": "2027-03-11",
+      "title": "Hari Raya Aidilfitri (Hari Kedua)",
+      "category": "Cuti Persekutuan / Islam",
+      "provisional": true,
+      "note": "Tarikh tertakluk pengisytiharan rasmi"
+    },
+    {
+      "date": "2027-03-14",
+      "title": "Cuti Tambahan KPM — Hari Raya Puasa",
+      "category": "Cuti Tambahan KPM",
+      "jurisdictions": [
+        "Kedah",
+        "Kelantan",
+        "Terengganu"
+      ]
+    },
+    {
+      "date": "2027-04-14",
+      "title": "Tahun Baharu Tamil",
+      "category": "Hindu",
+      "provisional": true
+    },
+    {
+      "date": "2027-04-14",
+      "title": "Vaisakhi",
+      "category": "Sikh",
+      "provisional": true
+    },
+    {
+      "date": "2027-05-01",
+      "title": "Hari Pekerja",
+      "category": "Cuti Persekutuan"
+    },
+    {
+      "date": "2027-05-16",
+      "title": "Cuti Tambahan KPM — Hari Raya Korban",
+      "category": "Cuti Tambahan KPM",
+      "jurisdictions": [
+        "Kedah",
+        "Kelantan",
+        "Terengganu"
+      ]
+    },
+    {
+      "date": "2027-05-17",
+      "title": "Hari Raya Aidiladha",
+      "category": "Cuti Persekutuan / Islam",
+      "provisional": true,
+      "note": "Tarikh tertakluk pengisytiharan rasmi"
+    },
+    {
+      "date": "2027-05-18",
+      "title": "Hari Raya Aidiladha (Hari Kedua)",
+      "category": "Islam",
+      "provisional": true,
+      "note": "Tertakluk ketetapan negeri"
+    },
+    {
+      "date": "2027-05-18",
+      "title": "Cuti Tambahan KPM — Hari Raya Korban",
+      "category": "Cuti Tambahan KPM",
+      "jurisdictions": [
+        "Kedah",
+        "Johor",
+        "Melaka",
+        "Negeri Sembilan",
+        "Pahang",
+        "Perak",
+        "Perlis",
+        "Pulau Pinang",
+        "Sabah",
+        "Sarawak",
+        "Selangor",
+        "Kuala Lumpur",
+        "Putrajaya",
+        "Labuan"
+      ]
+    },
+    {
+      "date": "2027-05-19",
+      "title": "Cuti Tambahan KPM — Hari Raya Korban",
+      "category": "Cuti Tambahan KPM",
+      "jurisdictions": [
+        "Kedah",
+        "Kelantan",
+        "Terengganu",
+        "Johor",
+        "Melaka",
+        "Negeri Sembilan",
+        "Pahang",
+        "Perak",
+        "Perlis",
+        "Pulau Pinang",
+        "Sabah",
+        "Sarawak",
+        "Selangor",
+        "Kuala Lumpur",
+        "Putrajaya",
+        "Labuan"
+      ]
+    },
+    {
+      "date": "2027-05-20",
+      "title": "Hari Wesak",
+      "category": "Cuti Persekutuan / Buddha"
+    },
+    {
+      "date": "2027-05-21",
+      "title": "Cuti Tambahan KPM — Hari Wesak",
+      "category": "Cuti Tambahan KPM",
+      "jurisdictions": [
+        "Johor",
+        "Melaka",
+        "Negeri Sembilan",
+        "Pahang",
+        "Perak",
+        "Perlis",
+        "Pulau Pinang",
+        "Sabah",
+        "Sarawak",
+        "Selangor",
+        "Kuala Lumpur",
+        "Putrajaya",
+        "Labuan"
+      ]
+    },
+    {
+      "date": "2027-06-06",
+      "title": "Awal Muharam / Maal Hijrah",
+      "category": "Islam"
+    },
+    {
+      "date": "2027-06-07",
+      "title": "Hari Keputeraan Yang di-Pertuan Agong",
+      "category": "Cuti Persekutuan"
+    },
+    {
+      "date": "2027-08-15",
+      "title": "Maulidur Rasul",
+      "category": "Islam"
+    },
+    {
+      "date": "2027-08-31",
+      "title": "Hari Kebangsaan",
+      "category": "Cuti Persekutuan"
+    },
+    {
+      "date": "2027-09-16",
+      "title": "Hari Malaysia",
+      "category": "Cuti Persekutuan"
+    },
+    {
+      "date": "2027-10-27",
+      "title": "Cuti Tambahan KPM — Deepavali",
+      "category": "Cuti Tambahan KPM",
+      "jurisdictions": [
+        "Kedah",
+        "Kelantan",
+        "Terengganu",
+        "Johor",
+        "Melaka",
+        "Negeri Sembilan",
+        "Pahang",
+        "Perak",
+        "Perlis",
+        "Pulau Pinang",
+        "Sabah",
+        "Selangor",
+        "Kuala Lumpur",
+        "Putrajaya",
+        "Labuan"
+      ]
+    },
+    {
+      "date": "2027-10-28",
+      "title": "Deepavali",
+      "category": "Cuti Persekutuan / Hindu",
+      "provisional": true,
+      "note": "Tertakluk pengesahan rasmi"
+    },
+    {
+      "date": "2027-10-28",
+      "title": "Cuti Tambahan KPM — Deepavali (Sarawak)",
+      "category": "Cuti Tambahan KPM",
+      "jurisdictions": [
+        "Sarawak"
+      ]
+    },
+    {
+      "date": "2027-10-29",
+      "title": "Cuti Tambahan KPM — Deepavali",
+      "category": "Cuti Tambahan KPM",
+      "jurisdictions": [
+        "Johor",
+        "Melaka",
+        "Negeri Sembilan",
+        "Pahang",
+        "Perak",
+        "Perlis",
+        "Pulau Pinang",
+        "Sabah",
+        "Selangor",
+        "Kuala Lumpur",
+        "Putrajaya",
+        "Labuan"
+      ]
+    },
+    {
+      "date": "2027-12-25",
+      "title": "Hari Krismas",
+      "category": "Cuti Persekutuan / Kristian"
+    },
+    {
+      "date": "2027-12-26",
+      "title": "Israk dan Mikraj",
+      "category": "Islam"
+    }
+  ],
+  "schoolBreaks": [
+    {
+      "start": "2027-03-05",
+      "end": "2027-03-13",
+      "title": "Cuti Penggal 1 2027",
+      "group": "A"
+    },
+    {
+      "start": "2027-05-21",
+      "end": "2027-06-05",
+      "title": "Cuti Pertengahan Tahun 2027",
+      "group": "A"
+    },
+    {
+      "start": "2027-08-27",
+      "end": "2027-09-04",
+      "title": "Cuti Penggal 2 2027",
+      "group": "A"
+    },
+    {
+      "start": "2027-12-03",
+      "end": "2027-12-31",
+      "title": "Cuti Akhir Persekolahan 2027",
+      "group": "A"
+    },
+    {
+      "start": "2027-03-06",
+      "end": "2027-03-14",
+      "title": "Cuti Penggal 1 2027",
+      "group": "B"
+    },
+    {
+      "start": "2027-05-22",
+      "end": "2027-06-06",
+      "title": "Cuti Pertengahan Tahun 2027",
+      "group": "B"
+    },
+    {
+      "start": "2027-08-28",
+      "end": "2027-09-05",
+      "title": "Cuti Penggal 2 2027",
+      "group": "B"
+    },
+    {
+      "start": "2027-12-04",
+      "end": "2027-12-31",
+      "title": "Cuti Akhir Persekolahan 2027",
+      "group": "B"
+    }
+  ]
+}
