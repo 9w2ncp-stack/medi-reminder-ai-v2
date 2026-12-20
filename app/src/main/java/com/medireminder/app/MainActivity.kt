@@ -3467,6 +3467,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                     val summary="${visit.visitDate}\nBerat: ${visit.weightKg ?: "—"} kg  ·  BMI: $bmi\nTekanan darah: $bp  ·  Nadi: ${visit.pulseBpm ?: "—"} bpm\nGlukosa: ${visit.glucoseMmol ?: "—"} mmol/L  ·  HbA1c: ${visit.hba1cPercent ?: "—"}%\nLilitan pinggang: ${visit.waistCm ?: "—"} cm\n${visit.clinic}\n${visit.medicationChanges}\n${visit.clinicalNotes}"
                     card(summary)
                     if(visit.followUpDate.isNotBlank()) card(tr("Tarikh susulan: ","Follow-up date: ")+visit.followUpDate)
+                    button(tr("Edit rekod lawatan","Edit visit record")) { editNcdVisitDialog(visit) }
                     button(tr("Padam rekod lawatan","Delete visit record")) {
                         AlertDialog.Builder(this@MainActivity).setTitle(tr("Padam rekod lawatan?","Delete visit record?"))
                             .setNegativeButton(tr("Batal","Cancel"),null)
@@ -4008,6 +4009,84 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             runOnUiThread { showAppointments() }
         } else {
             Toast.makeText(this, "Semak tujuan, tarikh dan masa temu janji. Tarikh dan masa mestilah sah serta belum berlalu.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun editNcdVisitDialog(item: NcdVisit) {
+        if (item.patientId != selectedPatientId) {
+            Toast.makeText(this, tr("Rekod ini bukan milik profil aktif.", "This record does not belong to the active profile."), Toast.LENGTH_LONG).show()
+            return
+        }
+        val fields = listOf(
+            tr("Tarikh lawatan (YYYY-MM-DD)", "Visit date (YYYY-MM-DD)") to item.visitDate,
+            tr("Klinik / hospital", "Clinic / hospital") to item.clinic,
+            tr("Nama doktor / pegawai", "Doctor / clinician") to item.clinician,
+            tr("Berat (kg)", "Weight (kg)") to (item.weightKg?.toString() ?: ""),
+            tr("Tinggi (cm)", "Height (cm)") to (item.heightCm?.toString() ?: ""),
+            tr("Tekanan sistolik (mmHg)", "Systolic pressure (mmHg)") to (item.systolic?.toString() ?: ""),
+            tr("Tekanan diastolik (mmHg)", "Diastolic pressure (mmHg)") to (item.diastolic?.toString() ?: ""),
+            tr("Nadi (bpm)", "Pulse (bpm)") to (item.pulseBpm?.toString() ?: ""),
+            tr("Glukosa (mmol/L)", "Glucose (mmol/L)") to (item.glucoseMmol?.toString() ?: ""),
+            tr("Jenis glukosa", "Glucose type") to item.glucoseType,
+            tr("HbA1c (%)", "HbA1c (%)") to (item.hba1cPercent?.toString() ?: ""),
+            tr("Tarikh ujian HbA1c (YYYY-MM-DD)", "HbA1c test date (YYYY-MM-DD)") to item.hba1cDate,
+            tr("Lilitan pinggang (cm)", "Waist circumference (cm)") to (item.waistCm?.toString() ?: ""),
+            tr("Perubahan ubat / arahan doktor", "Medication changes / clinician instructions") to item.medicationChanges,
+            tr("Catatan klinik / keputusan ujian", "Clinic notes / test results") to item.clinicalNotes,
+            tr("Tarikh susulan (YYYY-MM-DD)", "Follow-up date (YYYY-MM-DD)") to item.followUpDate
+        )
+        editFields(tr("Edit rekod lawatan NCD", "Edit NCD visit record"), fields) { values ->
+            fun validDate(value: String, required: Boolean): Boolean {
+                if (value.isBlank()) return !required
+                if (!value.matches(Regex("""\d{4}-\d{2}-\d{2}"""))) return false
+                val formatter = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }
+                return runCatching {
+                    val parsed = formatter.parse(value) ?: return@runCatching false
+                    formatter.format(parsed) == value
+                }.getOrDefault(false)
+            }
+            fun number(index: Int): Double? = values[index].takeIf { it.isNotBlank() }?.toDoubleOrNull()
+            fun integer(index: Int): Int? = values[index].takeIf { it.isNotBlank() }?.toIntOrNull()
+            val numericIndexes = listOf(3, 4, 8, 10, 12)
+            val integerIndexes = listOf(5, 6, 7)
+            val invalidNumeric = numericIndexes.any { values[it].isNotBlank() && number(it) == null } ||
+                integerIndexes.any { values[it].isNotBlank() && integer(it) == null }
+            if (!validDate(values[0], true) || !validDate(values[11], false) || !validDate(values[15], false)) {
+                Toast.makeText(this, tr("Gunakan tarikh sah dalam format YYYY-MM-DD.", "Enter valid dates in YYYY-MM-DD format."), Toast.LENGTH_LONG).show()
+                return@editFields
+            }
+            if (invalidNumeric) {
+                Toast.makeText(this, tr("Semak semula semua medan nombor.", "Check all numeric fields."), Toast.LENGTH_LONG).show()
+                return@editFields
+            }
+            val weight = number(3)
+            val height = number(4)
+            val systolic = integer(5)
+            val diastolic = integer(6)
+            val pulse = integer(7)
+            val positiveValues = listOfNotNull(weight, height, number(8), number(10), number(12))
+            if (positiveValues.any { !it.isFinite() || it <= 0.0 } || (pulse != null && pulse <= 0) ||
+                (systolic != null && systolic <= 0) || (diastolic != null && diastolic <= 0) ||
+                ((systolic == null) != (diastolic == null))) {
+                Toast.makeText(this, tr("Bacaan mesti positif dan tekanan darah perlu diisi berpasangan.", "Values must be positive and both blood pressure fields must be entered together."), Toast.LENGTH_LONG).show()
+                return@editFields
+            }
+            val bmi = if (weight != null && height != null) weight / ((height / 100.0) * (height / 100.0)) else null
+            val updated = item.copy(
+                visitDate = values[0], clinic = values[1], clinician = values[2],
+                weightKg = weight, heightCm = height, bmi = bmi,
+                systolic = systolic, diastolic = diastolic, pulseBpm = pulse,
+                glucoseMmol = number(8), glucoseType = values[9],
+                hba1cPercent = number(10), hba1cDate = values[11], waistCm = number(12),
+                medicationChanges = values[13], clinicalNotes = values[14], followUpDate = values[15]
+            )
+            lifecycleScope.launch {
+                db.dao().updateNcdVisit(updated)
+                runOnUiThread {
+                    Toast.makeText(this@MainActivity, tr("Rekod NCD dikemas kini.", "NCD record updated."), Toast.LENGTH_SHORT).show()
+                    showNcdCare()
+                }
+            }
         }
     }
 
