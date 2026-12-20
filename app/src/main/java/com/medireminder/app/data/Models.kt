@@ -49,3 +49,28 @@ data class VaccinationRecord(@PrimaryKey(autoGenerate = true) val id: Long = 0, 
 
 @Entity(tableName = "health_documents", indices = [Index("patientId")])
 data class HealthDocument(@PrimaryKey(autoGenerate = true) val id: Long = 0, val patientId: Long, val category: String, val title: String, val filePath: String, val extractedText: String = "", val createdAt: String, val visitDate: String = "", val visitTime: String = "", val facility: String = "", val clinician: String = "", val importantTime: String = "", val followUpDate: String = "", val notes: String = "")
+
+
+@Entity(tableName = "ncd_visits", indices = [Index("patientId"), Index(value = ["patientId", "visitDate"])])
+data class NcdVisit(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val patientId: Long,
+    val visitDate: String,
+    val clinic: String = "",
+    val clinician: String = "",
+    val weightKg: Double? = null,
+    val heightCm: Double? = null,
+    val bmi: Double? = null,
+    val systolic: Int? = null,
+    val diastolic: Int? = null,
+    val pulseBpm: Int? = null,
+    val glucoseMmol: Double? = null,
+    val glucoseType: String = "",
+    val hba1cPercent: Double? = null,
+    val hba1cDate: String = "",
+    val waistCm: Double? = null,
+    val medicationChanges: String = "",
+    val clinicalNotes: String = "",
+    val followUpDate: String = "",
+    val source: String = "MANUAL"
+)
