@@ -4053,12 +4053,10 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 integerIndexes.any { values[it].isNotBlank() && integer(it) == null }
             if (!validDate(values[0], true) || !validDate(values[11], false) || !validDate(values[15], false)) {
                 Toast.makeText(this, tr("Gunakan tarikh sah dalam format YYYY-MM-DD.", "Enter valid dates in YYYY-MM-DD format."), Toast.LENGTH_LONG).show()
-                window.decorView.post { editNcdVisitDialog(item) }
                 return@editFields
             }
             if (invalidNumeric) {
                 Toast.makeText(this, tr("Semak semula semua medan nombor.", "Check all numeric fields."), Toast.LENGTH_LONG).show()
-                window.decorView.post { editNcdVisitDialog(item) }
                 return@editFields
             }
             val weight = number(3)
@@ -4067,11 +4065,10 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             val diastolic = integer(6)
             val pulse = integer(7)
             val positiveValues = listOfNotNull(weight, height, number(8), number(10), number(12))
-            if (positiveValues.any { it <= 0.0 } || (pulse != null && pulse <= 0) ||
+            if (positiveValues.any { !it.isFinite() || it <= 0.0 } || (pulse != null && pulse <= 0) ||
                 (systolic != null && systolic <= 0) || (diastolic != null && diastolic <= 0) ||
                 ((systolic == null) != (diastolic == null))) {
                 Toast.makeText(this, tr("Bacaan mesti positif dan tekanan darah perlu diisi berpasangan.", "Values must be positive and both blood pressure fields must be entered together."), Toast.LENGTH_LONG).show()
-                window.decorView.post { editNcdVisitDialog(item) }
                 return@editFields
             }
             val bmi = if (weight != null && height != null) weight / ((height / 100.0) * (height / 100.0)) else null
