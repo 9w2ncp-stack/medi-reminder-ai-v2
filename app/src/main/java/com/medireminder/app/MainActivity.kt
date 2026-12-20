@@ -1556,6 +1556,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         }
         val agendaHost = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         var cachedAppointments: List<Appointment> = emptyList()
+        lateinit var renderCalendar: (List<Appointment>) -> Unit
         lateinit var renderAgenda: (List<Appointment>) -> Unit
         val jurisdictionPicker = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, MalaysiaCalendarData.jurisdictions)
@@ -1573,7 +1574,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             dateLabel.text = selectedDate.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, dd MMMM yyyy", Locale("ms", "MY")))
             monthLabel.text = visibleMonth.format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", Locale("ms", "MY")))
         }
-        fun renderCalendar(appointments: List<Appointment>) {
+        renderCalendar = { appointments ->
             calendarHost.removeAllViews()
             val weekdays = listOf("Isn", "Sel", "Rab", "Kha", "Jum", "Sab", "Ahd")
             val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
