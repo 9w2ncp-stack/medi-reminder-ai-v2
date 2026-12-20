@@ -159,6 +159,30 @@ object ReminderScheduler {
         repeat(4) { index -> cancel(context, 310001 + index) }
     }
 
+    /**
+     * Schedules a short diagnostic reminder so users can verify notification delivery.
+     * Uses Android's idle-allowed alarm API and does not require calendar permissions.
+     */
+    fun scheduleTestAlarm(context: Context): Long {
+        val triggerAt = System.currentTimeMillis() + 10_000L
+        val intent = Intent(context, ReminderReceiver::class.java).apply {
+            action = "com.medireminder.app.action.TEST_ALARM"
+            putExtra("title", "Ujian Alarm MYMEDIVIA")
+            putExtra("message", "Jika anda menerima notifikasi ini, sistem peringatan MYMEDIVIA berfungsi.")
+        }
+        val pendingIntent = PendingIntent.getBroadcast(
+            context, 990001, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
+        } else {
+            alarm.set(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
+        }
+        return triggerAt
+    }
+
     fun scheduleAppointment(context: Context, appointment: Appointment) {
         val parsed = try {
             SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).apply { isLenient = false }

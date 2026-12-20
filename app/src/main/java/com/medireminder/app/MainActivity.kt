@@ -1153,6 +1153,31 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             if (enabled) ReminderScheduler.scheduleDailyHealthTips(this) else ReminderScheduler.cancelDailyHealthTips(this)
             showSettings()
         }
+        label(tr("UJI ALARM & NOTIFIKASI", "ALARM & NOTIFICATION TEST"))
+        card(tr(
+            "Tekan butang ini untuk menjadualkan notifikasi ujian dalam kira-kira 10 saat. Pastikan kebenaran notifikasi telefon dibenarkan.",
+            "Schedule a test notification in about 10 seconds. Make sure phone notifications are allowed."
+        ))
+        button(tr("Uji Alarm Sekarang", "Test Alarm Now")) {
+            if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                ActivityCompat.requestPermissions(
+                    this,
+                    arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                    510
+                )
+                Toast.makeText(this, tr(
+                    "Benarkan notifikasi, kemudian tekan Uji Alarm sekali lagi.",
+                    "Allow notifications, then tap Test Alarm again."
+                ), Toast.LENGTH_LONG).show()
+            } else {
+                ReminderScheduler.scheduleTestAlarm(this)
+                Toast.makeText(this, tr(
+                    "Ujian alarm dijadualkan. Tunggu kira-kira 10 saat.",
+                    "Test alarm scheduled. Wait about 10 seconds."
+                ), Toast.LENGTH_LONG).show()
+            }
+        }
         label(tr("SUARA PERINGATAN", "VOICE REMINDERS"))
         val voiceEnabled = securityPrefs.getBoolean("voice_reminders_enabled", false)
         card(if (voiceEnabled) tr("Suara peringatan diaktifkan. Peringatan akan dibacakan dalam Bahasa Melayu.", "Voice reminders are enabled. Reminders will be spoken in English.") else tr("Suara peringatan dimatikan. Anda masih menerima notifikasi biasa.", "Voice reminders are disabled. You will still receive regular notifications."))
@@ -3149,7 +3174,6 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                         "${appointment.location}\n" +
                         appointment.notes
                     )
-                    button("Tambah ke Kalendar Telefon") { addAppointmentToCalendar(appointment) }
                     button("Edit temu janji") { editAppointmentDialog(appointment) }
                     button("Padam temu janji") { AlertDialog.Builder(this@MainActivity).setTitle("Padam temu janji?").setNegativeButton("Batal", null).setPositiveButton("Padam") { _, _ -> lifecycleScope.launch { db.dao().deleteAppointment(appointment); ReminderScheduler.cancelAppointment(this@MainActivity, appointment.id); runOnUiThread { showAppointments() } } }.show() }
                 }
