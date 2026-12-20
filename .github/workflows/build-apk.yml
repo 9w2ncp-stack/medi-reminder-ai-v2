@@ -4,6 +4,8 @@ on:
   workflow_dispatch:
   push:
     branches: [ "main", "feature/full-v2-upgrade", "feature/room-v2-migration", "feature/mymedi-account-ui", "feature/mymedivia-rebrand-security", "feature/mymedivia-v2.1-complete", "feature/medi-reminder-polished-navigation-history", "feature/mymedivia-calendar-sync-build493" ]
+  pull_request:
+    branches: [ "main" ]
 
 permissions:
   contents: write
