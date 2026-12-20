@@ -97,7 +97,7 @@ class CalendarSyncManager(context: Context, private val dao: AppDao) {
             val uri = appUri(patientId, newId)
             resolver.update(CalendarContract.Events.CONTENT_URI,
                 ContentValues().apply { put(CalendarContract.Events.CUSTOM_APP_URI, uri) },
-                "\${CalendarContract.Events._ID}=?", arrayOf(event.id.toString()))
+                "${CalendarContract.Events._ID}=?", arrayOf(event.id.toString()))
             val hash = fingerprint(Appointment(id = newId, patientId = patientId, title = event.title,
                 date = event.date, time = event.time, location = event.location, notes = event.description))
             prefs.edit().putString(snapshotKey(patientId, newId), "$hash|$hash").apply()
@@ -116,9 +116,9 @@ class CalendarSyncManager(context: Context, private val dao: AppDao) {
     private fun writableCalendarId(): Long? {
         val projection = arrayOf(CalendarContract.Calendars._ID, CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL)
         resolver.query(CalendarContract.Calendars.CONTENT_URI, projection,
-            "\${CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL} >= ?",
+            "${CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL} >= ?",
             arrayOf(CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR.toString()),
-            "\${CalendarContract.Calendars._ID} ASC")?.use { cursor ->
+            "${CalendarContract.Calendars._ID} ASC")?.use { cursor ->
             if (cursor.moveToFirst()) return cursor.getLong(0)
         }
         return null
@@ -134,9 +134,9 @@ class CalendarSyncManager(context: Context, private val dao: AppDao) {
             CalendarContract.Events.DESCRIPTION, CalendarContract.Events.ALL_DAY, CalendarContract.Events.RRULE)
         val result = ArrayList<EventRow>()
         resolver.query(CalendarContract.Events.CONTENT_URI, projection,
-            "\${CalendarContract.Events.CALENDAR_ID}=? AND \${CalendarContract.Events.DTSTART} BETWEEN ? AND ?",
+            "${CalendarContract.Events.CALENDAR_ID}=? AND ${CalendarContract.Events.DTSTART} BETWEEN ? AND ?",
             arrayOf(calendarId.toString(), from.toString(), until.toString()),
-            "\${CalendarContract.Events.DTSTART} ASC")?.use { cursor ->
+            "${CalendarContract.Events.DTSTART} ASC")?.use { cursor ->
             val idCol = cursor.getColumnIndexOrThrow(CalendarContract.Events._ID)
             val uriCol = cursor.getColumnIndexOrThrow(CalendarContract.Events.CUSTOM_APP_URI)
             val titleCol = cursor.getColumnIndexOrThrow(CalendarContract.Events.TITLE)
@@ -164,7 +164,7 @@ class CalendarSyncManager(context: Context, private val dao: AppDao) {
 
     private fun updateEvent(eventId: Long, item: Appointment, start: Long, uri: String) {
         val changed = resolver.update(CalendarContract.Events.CONTENT_URI, eventValues(null, item, start, uri),
-            "\${CalendarContract.Events._ID}=?", arrayOf(eventId.toString()))
+            "${CalendarContract.Events._ID}=?", arrayOf(eventId.toString()))
         check(changed == 1) { "Acara kalendar tidak dapat dikemas kini." }
     }
 
@@ -188,7 +188,7 @@ class CalendarSyncManager(context: Context, private val dao: AppDao) {
         SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(epoch)) to
             SimpleDateFormat("HH:mm", Locale.US).format(Date(epoch))
     private fun appUri(patientId: Long, appointmentId: Long) = "mymedivia://appointment/$patientId/$appointmentId"
-    private fun snapshotKey(patientId: Long, appointmentId: Long) = "snapshot_\${patientId}_$appointmentId"
+    private fun snapshotKey(patientId: Long, appointmentId: Long) = "snapshot_${patientId}_$appointmentId"
     private fun fingerprint(item: Appointment) =
         sha256(listOf(item.title, item.date, item.time, item.location, item.notes).joinToString("\u001f"))
     private fun fingerprint(event: EventRow) =
