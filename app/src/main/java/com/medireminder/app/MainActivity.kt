@@ -1614,7 +1614,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                         val startCalendar = java.util.Calendar.getInstance(tz).apply { timeInMillis = startMillis }
                         val endCalendar = java.util.Calendar.getInstance(tz).apply { timeInMillis = endMillis; add(java.util.Calendar.DAY_OF_MONTH, 1) }
                         val intent = Intent(Intent.ACTION_INSERT).setData(CalendarContract.Events.CONTENT_URI).apply {
-                            putExtra(CalendarContract.Events.TITLE, "Cuti Sekolah: \${holiday.title}")
+                            putExtra(CalendarContract.Events.TITLE, "Cuti Sekolah: ${holiday.title}")
                             putExtra(CalendarContract.Events.DESCRIPTION, "Kalendar Akademik KPM 2027 · $groupName · $state")
                             putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, startCalendar.timeInMillis)
                             putExtra(CalendarContract.EXTRA_EVENT_END_TIME, endCalendar.timeInMillis)
