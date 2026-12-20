@@ -3379,7 +3379,14 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         if (!requirePatient()) return
         base(tr("Rawatan Susulan NCD", "NCD Follow-up Care"))
         card(tr("Rekod khas lawatan klinik untuk diabetes, tekanan darah dan pemantauan NCD. Setiap rekod disimpan mengikut profil pesakit.", "Dedicated clinic-visit records for diabetes, blood pressure and NCD monitoring. Each record is stored under the selected patient profile."))
-        card(tr("Ringkasan NCD", "NCD Dashboard"))
+        val ncdDashboardCard = TextView(this).apply {
+            text = tr("Memuat ringkasan NCD...", "Loading NCD summary...")
+            textSize = 15f
+            setTextColor(Color.BLACK)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = rounded(Color.WHITE)
+        }
+        body.addView(ncdDashboardCard, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
         lifecycleScope.launch {
             val dashboardVisits = db.dao().ncdVisits(selectedPatientId).first()
             val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
@@ -3414,7 +3421,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 append(tr("Susulan akan datang: ", "Next follow-up: "))
                 append(nextFollowUp ?: tr("Belum direkodkan", "Not recorded"))
             }
-            runOnUiThread { card(dashboardText) }
+            runOnUiThread { ncdDashboardCard.text = dashboardText }
         }
         label(tr("Tambah lawatan akan datang", "Add a future visit"))
         val visitDate = field("Tarikh lawatan")
