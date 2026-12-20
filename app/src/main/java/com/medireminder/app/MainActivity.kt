@@ -897,7 +897,7 @@ class MainActivity : FragmentActivity() {
             }
         }
 
-        button("Segerakkan dengan Google Calendar") { requestCalendarSyncPermissions() }
+        button("Kemas Kini & Segerakkan Google Calendar") { requestCalendarSyncPermissions() }
 
         label("Temu janji direkodkan")
 
