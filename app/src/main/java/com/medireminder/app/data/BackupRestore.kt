@@ -312,6 +312,7 @@ object BackupRestore {
         val existingMedicines = dao.allMedicines()
         val existingAppointments = dao.allAppointments()
         val existingRecords = dao.allRecords()
+        val existingNcdVisits = dao.allNcdVisits()
         val existingSchedules = dao.allSchedules()
         val existingBatches = dao.allStockBatches()
         val existingIntakeLogs = dao.allIntakeLogs()
@@ -328,6 +329,7 @@ object BackupRestore {
         rejectDifferentIdCollisions("ubat", medicines, existingMedicines) { it.id }
         rejectDifferentIdCollisions("janji temu", appointments, existingAppointments) { it.id }
         rejectDifferentIdCollisions("rekod kesihatan", records, existingRecords) { it.id }
+        rejectDifferentIdCollisions("rekod lawatan NCD", ncdVisits, existingNcdVisits) { it.id }
         rejectDifferentIdCollisions("jadual ubat", schedules, existingSchedules) { it.id }
         rejectDifferentIdCollisions("stok ubat", batches, existingBatches) { it.id }
         rejectDifferentIdCollisions("log pengambilan", intakeLogs, existingIntakeLogs) { it.id }
@@ -343,7 +345,7 @@ object BackupRestore {
 
         val validPatientIds = (patients.map { it.id } + existingPatientsById.keys).toSet()
         requireReferences("profil pesakit", medicines.map { it.patientId } +
-            appointments.map { it.patientId } + records.map { it.patientId } +
+            appointments.map { it.patientId } + records.map { it.patientId } + ncdVisits.map { it.patientId } +
             allergies.map { it.patientId } + medicalHistory.map { it.patientId } +
             vaccinations.map { it.patientId } + healthDocuments.map { it.patientId } +
             permissions.map { it.patientId } + fitnessSessions.map { it.patientId } +
