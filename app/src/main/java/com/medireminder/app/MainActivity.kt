@@ -1529,8 +1529,44 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         button("Kembali ke Utama") { showHome() }
     }
 
+    private fun loadCachedMalaysiaCalendar() {
+        val cached = getSharedPreferences("mymedivia_calendar", MODE_PRIVATE)
+            .getString("dataset_json", null) ?: return
+        runCatching { MalaysiaCalendarData.replaceFromJson(cached) }
+    }
+
+    private fun refreshMalaysiaCalendar(onComplete: (Boolean, String) -> Unit) {
+        Thread {
+            var connection: java.net.HttpURLConnection? = null
+            try {
+                val url = java.net.URL("https://raw.githubusercontent.com/9w2ncp-stack/medi-reminder-ai-v2/feature/mymedivia-upgrade-482-calendar-refresh/calendar-data/malaysia-2027.json")
+                connection = (url.openConnection() as java.net.HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 12000
+                    readTimeout = 15000
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("User-Agent", "MYMEDIVIA-Android")
+                }
+                val status = connection.responseCode
+                check(status == 200) { "Pelayan memberi respons HTTP $status" }
+                val payload = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                check(payload.length in 2..512000) { "Saiz data kalendar tidak sah" }
+                val count = MalaysiaCalendarData.replaceFromJson(payload)
+                getSharedPreferences("mymedivia_calendar", MODE_PRIVATE).edit()
+                    .putString("dataset_json", payload)
+                    .putString("last_updated", java.time.Instant.now().toString())
+                    .apply()
+                runOnUiThread { onComplete(true, "$count tarikh penting berjaya dikemas kini.") }
+            } catch (error: Exception) {
+                runOnUiThread { onComplete(false, error.message ?: "Kemas kini gagal. Data sedia ada dikekalkan.") }
+            } finally {
+                connection?.disconnect()
+            }
+        }.start()
+    }
     private fun showCalendarClock(initialDate: java.time.LocalDate = java.time.LocalDate.now()) {
         if (!requirePatient()) return
+        loadCachedMalaysiaCalendar()
         base(tr("Kalendar & Jam", "Calendar & Clock"))
         var selectedDate = initialDate
         var visibleMonth = java.time.YearMonth.from(initialDate)
@@ -1664,6 +1700,25 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         body.addView(dateLabel, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
         label("PILIH NEGERI / WILAYAH")
         body.addView(jurisdictionPicker, LayoutParams(-1, dp(52)))
+        button(tr("Kemas Kini Kalendar", "Update Calendar")) {
+            refreshMalaysiaCalendar { success, message ->
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                if (success) {
+                    renderCalendar(cachedAppointments)
+                    renderAgenda(cachedAppointments)
+                }
+            }
+        }
+        val lastCalendarUpdate = getSharedPreferences("mymedivia_calendar", MODE_PRIVATE)
+            .getString("last_updated", null)
+        if (lastCalendarUpdate != null) {
+            body.addView(TextView(this).apply {
+                text = tr("Kemas kini terakhir: ", "Last updated: ") + lastCalendarUpdate
+                textSize = 11f
+                setTextColor(muted)
+                setPadding(dp(4), dp(2), dp(4), dp(8))
+            })
+        }
         val monthControls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         fun monthControl(symbol: String, action: () -> Unit) {
             monthControls.addView(TextView(this).apply {
