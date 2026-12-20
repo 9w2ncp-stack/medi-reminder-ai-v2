@@ -1258,7 +1258,6 @@ class MainActivity : FragmentActivity() {
                         arrayOf(existingId.toString(), calendarId.toString())
                     )
                 } else {
-                    values.put(CalendarContract.Events.EVENT_STATUS, CalendarContract.Events.STATUS_CONFIRMED)
                     val eventUri = contentResolver.insert(CalendarContract.Events.CONTENT_URI, values)
                     val eventId = eventUri?.lastPathSegment?.toLongOrNull()
                     if (eventId != null) {
