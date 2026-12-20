@@ -3379,6 +3379,43 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         if (!requirePatient()) return
         base(tr("Rawatan Susulan NCD", "NCD Follow-up Care"))
         card(tr("Rekod khas lawatan klinik untuk diabetes, tekanan darah dan pemantauan NCD. Setiap rekod disimpan mengikut profil pesakit.", "Dedicated clinic-visit records for diabetes, blood pressure and NCD monitoring. Each record is stored under the selected patient profile."))
+        card(tr("Ringkasan NCD", "NCD Dashboard"))
+        lifecycleScope.launch {
+            val dashboardVisits = db.dao().ncdVisits(selectedPatientId).first()
+            val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
+            val nextFollowUp = dashboardVisits.map { it.followUpDate.trim() }
+                .filter { it.matches(Regex("""\d{4}-\d{2}-\d{2}""")) && it >= today }
+                .minOrNull()
+            val latestVisit = dashboardVisits.firstOrNull()
+            val dashboardText = buildString {
+                append(tr("Jumlah lawatan direkodkan: ", "Total visits recorded: "))
+                append(dashboardVisits.size)
+                append("\n")
+                append(tr("Lawatan terakhir: ", "Latest visit: "))
+                append(latestVisit?.visitDate?.takeIf { it.isNotBlank() } ?: tr("Belum ada", "None yet"))
+                if (latestVisit != null) {
+                    val latestBp = if (latestVisit.systolic != null && latestVisit.diastolic != null) "${latestVisit.systolic}/${latestVisit.diastolic} mmHg" else "—"
+                    append("\n")
+                    append(tr("Tekanan darah: ", "Blood pressure: "))
+                    append(latestBp)
+                    append("\n")
+                    append(tr("Berat: ", "Weight: "))
+                    append(latestVisit.weightKg?.let { "$it kg" } ?: "—")
+                    append("  ·  BMI: ")
+                    append(latestVisit.bmi?.let { "%.1f".format(Locale.US, it) } ?: "—")
+                    append("\n")
+                    append("HbA1c: ")
+                    append(latestVisit.hba1cPercent?.let { "$it%" } ?: "—")
+                    append("  ·  ")
+                    append(tr("Glukosa: ", "Glucose: "))
+                    append(latestVisit.glucoseMmol?.let { "$it mmol/L" } ?: "—")
+                }
+                append("\n")
+                append(tr("Susulan akan datang: ", "Next follow-up: "))
+                append(nextFollowUp ?: tr("Belum direkodkan", "Not recorded"))
+            }
+            runOnUiThread { card(dashboardText) }
+        }
         label(tr("Tambah lawatan akan datang", "Add a future visit"))
         val visitDate = field("Tarikh lawatan")
         val clinic = field("Nama klinik / hospital")
