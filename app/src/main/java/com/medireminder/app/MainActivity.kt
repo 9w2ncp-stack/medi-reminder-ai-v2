@@ -1746,8 +1746,8 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                     AlertDialog.Builder(this@MainActivity)
                         .setTitle(tr("Kemas Kini Tidak Berjaya", "Update Failed"))
                         .setMessage(tr(
-                            "Data kalendar sedia ada masih digunakan. Semak sambungan internet dan cuba lagi.\\n\\n",
-                            "The existing calendar data is still available. Check your internet connection and try again.\\n\\n"
+                            "Data kalendar sedia ada masih digunakan. Semak sambungan internet dan cuba lagi.\n\n",
+                            "The existing calendar data is still available. Check your internet connection and try again.\n\n"
                         ) + (error.message ?: "Ralat tidak diketahui"))
                         .setPositiveButton("OK", null)
                         .show()
