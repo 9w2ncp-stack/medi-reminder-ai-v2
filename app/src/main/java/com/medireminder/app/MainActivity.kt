@@ -1598,9 +1598,11 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 val inMonth = weekOnly || java.time.YearMonth.from(date) == visibleMonth
                 val apptCount = appointments.count { it.date == date.toString() }
                 val holidayCount = MalaysiaCalendarData.on(date, selectedJurisdiction).size
+                val schoolBreakCount = MalaysiaSchoolCalendarData.on(date, selectedJurisdiction).size
                 val marker = buildString {
                     if (apptCount > 0) append(" •").append(apptCount)
                     if (holidayCount > 0) append(" ★")
+                    if (schoolBreakCount > 0) append(" 🏫")
                 }
                 val cell = TextView(this).apply {
                     text = if (inMonth) date.dayOfMonth.toString() + marker else ""
@@ -1610,6 +1612,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                     background = when {
                         date == selectedDate -> rounded(green, dp(10).toFloat())
                         holidayCount > 0 -> rounded(Color.rgb(255, 244, 214), dp(10).toFloat())
+                        schoolBreakCount > 0 -> rounded(Color.rgb(225, 240, 255), dp(10).toFloat())
                         date == java.time.LocalDate.now() -> rounded(themeSoft, dp(10).toFloat())
                         else -> null
                     }
@@ -1645,6 +1648,16 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                     }, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) })
                 }
             }
+            val schoolBreaks = MalaysiaSchoolCalendarData.on(selectedDate, selectedJurisdiction)
+            schoolBreaks.forEach { schoolBreak ->
+                agendaHost.addView(TextView(this).apply {
+                    text = "🏫 ${schoolBreak.title} (Kumpulan ${schoolBreak.group})"
+                    textSize = 14f
+                    setTextColor(ink)
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                    background = rounded(Color.rgb(232, 243, 255), dp(12).toFloat())
+                }, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) })
+            }
             val dayAppointments = appointments.filter { it.date == selectedDate.toString() }
             dayAppointments.forEach { item ->
                 agendaHost.addView(TextView(this).apply {
@@ -1653,7 +1666,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                     background = rounded(Color.WHITE, dp(12).toFloat())
                 }, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) })
             }
-            if (holidays.isEmpty() && dayAppointments.isEmpty()) {
+            if (holidays.isEmpty() && schoolBreaks.isEmpty() && dayAppointments.isEmpty()) {
                 agendaHost.addView(TextView(this).apply {
                     text = tr("Tiada cuti atau temu janji pada tarikh ini.", "No holiday or appointment on this date.")
                     setTextColor(muted); setPadding(dp(10), dp(8), dp(10), dp(8))
@@ -1709,6 +1722,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             refreshLabels(); renderCalendar(cachedAppointments); renderAgenda(cachedAppointments)
         }
         label(tr("CUTI UMUM & PERAYAAN MALAYSIA", "MALAYSIA PUBLIC HOLIDAYS & FESTIVALS"))
+        label(tr("CUTI SEKOLAH KPM 2027", "KPM SCHOOL HOLIDAYS 2027"))
         body.addView(agendaHost, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
         button(tr("Segerakkan Kalendar Telefon", "Sync Phone Calendar")) {
             val readGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
