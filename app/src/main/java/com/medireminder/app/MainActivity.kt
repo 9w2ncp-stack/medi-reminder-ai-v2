@@ -1571,7 +1571,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             }, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
             holidays.forEach { holiday ->
                 val startMillis = try {
-                    SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }.parse(holiday.start)?.time
+                    SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false; timeZone = java.util.TimeZone.getTimeZone("UTC") }.parse(holiday.start)?.time
                 } catch (_: Exception) { null }
                 val endMillis = try {
                     SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }.parse(holiday.end)?.time
