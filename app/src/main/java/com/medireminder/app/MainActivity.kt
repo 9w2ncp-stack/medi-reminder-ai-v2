@@ -3,6 +3,7 @@ package com.medireminder.app
 
 import android.os.Bundle
 import android.content.Intent
+import android.content.ContentValues
 import android.app.AlertDialog
 import android.net.Uri
 import android.Manifest
@@ -896,6 +897,8 @@ class MainActivity : FragmentActivity() {
             }
         }
 
+        button("Segerakkan dengan Google Calendar") { requestCalendarSyncPermissions() }
+
         label("Temu janji direkodkan")
 
         lifecycleScope.launch {
@@ -1146,6 +1149,178 @@ class MainActivity : FragmentActivity() {
             startActivityForResult(intent, CREATE_REPORT_PDF)
         }
         button("Kembali") { showHome() }
+    }
+
+    private val CALENDAR_SYNC_PERMISSION_REQUEST = 704
+
+    private fun requestCalendarSyncPermissions() {
+        val permissions = arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
+        if (permissions.all { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }) {
+            chooseCalendarForSync()
+        } else {
+            ActivityCompat.requestPermissions(this, permissions, CALENDAR_SYNC_PERMISSION_REQUEST)
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == CALENDAR_SYNC_PERMISSION_REQUEST) {
+            if (grantResults.size == 2 && grantResults.all { it == PackageManager.PERMISSION_GRANTED }) {
+                chooseCalendarForSync()
+            } else {
+                Toast.makeText(this, "Kebenaran kalendar diperlukan untuk penyegerakan.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun chooseCalendarForSync() {
+        val calendars = mutableListOf<Pair<Long, String>>()
+        val projection = arrayOf(
+            CalendarContract.Calendars._ID,
+            CalendarContract.Calendars.CALENDAR_DISPLAY_NAME,
+            CalendarContract.Calendars.ACCOUNT_NAME,
+            CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL
+        )
+        contentResolver.query(
+            CalendarContract.Calendars.CONTENT_URI,
+            projection,
+            "${CalendarContract.Calendars.VISIBLE}=1",
+            null,
+            CalendarContract.Calendars.CALENDAR_DISPLAY_NAME + " COLLATE NOCASE ASC"
+        )?.use { cursor ->
+            while (cursor.moveToNext()) {
+                val access = cursor.getInt(3)
+                if (access >= CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR) {
+                    val id = cursor.getLong(0)
+                    val name = cursor.getString(1) ?: "Kalendar"
+                    val account = cursor.getString(2) ?: ""
+                    calendars.add(id to if (account.isBlank()) name else "$name ($account)")
+                }
+            }
+        }
+        if (calendars.isEmpty()) {
+            Toast.makeText(this, "Tiada kalendar yang boleh ditulis. Semak akaun Google dan tetapan penyegerakan telefon.", Toast.LENGTH_LONG).show()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Pilih kalendar telefon")
+            .setItems(calendars.map { it.second }.toTypedArray()) { _, which ->
+                val calendarId = calendars[which].first
+                lifecycleScope.launch {
+                    val result = withContext(Dispatchers.IO) { syncSelectedProfileCalendar(calendarId) }
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Penyegerakan selesai: ${result.first} acara dihantar, ${result.second} acara diimport.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    showAppointments()
+                }
+            }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
+    private fun syncSelectedProfileCalendar(calendarId: Long): Pair<Int, Int> {
+        val appointments = kotlinx.coroutines.runBlocking { db.dao().appointments(selectedPatientId).first() }
+        var exported = 0
+        var imported = 0
+        val markerPrefix = "MYMEDIVIA_APPOINTMENT_ID:"
+        val dateParser = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).apply { isLenient = false }
+
+        appointments.forEach { item ->
+            val start = try { dateParser.parse("${item.date} ${item.time}")?.time } catch (_: Exception) { null }
+            if (start != null) {
+                val marker = "$markerPrefix${item.patientId}:${item.id}"
+                val description = (item.notes.trim() + "\n\n" + marker).trim()
+                val values = ContentValues().apply {
+                    put(CalendarContract.Events.CALENDAR_ID, calendarId)
+                    put(CalendarContract.Events.TITLE, item.title)
+                    put(CalendarContract.Events.DESCRIPTION, description)
+                    put(CalendarContract.Events.EVENT_LOCATION, item.location)
+                    put(CalendarContract.Events.DTSTART, start)
+                    put(CalendarContract.Events.DTEND, start + 60 * 60 * 1000L)
+                    put(CalendarContract.Events.EVENT_TIMEZONE, java.util.TimeZone.getDefault().id)
+                    put(CalendarContract.Events.EVENT_END_TIMEZONE, java.util.TimeZone.getDefault().id)
+                    put(CalendarContract.Events.HAS_ALARM, 1)
+                }
+                val existingId = contentResolver.query(
+                    CalendarContract.Events.CONTENT_URI,
+                    arrayOf(CalendarContract.Events._ID),
+                    "${CalendarContract.Events.CALENDAR_ID}=? AND ${CalendarContract.Events.DESCRIPTION} LIKE ? AND ${CalendarContract.Events.DELETED}=0",
+                    arrayOf(calendarId.toString(), "%$marker%"),
+                    null
+                )?.use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0) else null }
+                if (existingId != null) {
+                    contentResolver.update(
+                        CalendarContract.Events.CONTENT_URI,
+                        values,
+                        "${CalendarContract.Events._ID}=? AND ${CalendarContract.Events.CALENDAR_ID}=?",
+                        arrayOf(existingId.toString(), calendarId.toString())
+                    )
+                } else {
+                    values.put(CalendarContract.Events.EVENT_STATUS, CalendarContract.Events.STATUS_CONFIRMED)
+                    val eventUri = contentResolver.insert(CalendarContract.Events.CONTENT_URI, values)
+                    val eventId = eventUri?.lastPathSegment?.toLongOrNull()
+                    if (eventId != null) {
+                        val reminder = ContentValues().apply {
+                            put(CalendarContract.Reminders.EVENT_ID, eventId)
+                            put(CalendarContract.Reminders.MINUTES, 30)
+                            put(CalendarContract.Reminders.METHOD, CalendarContract.Reminders.METHOD_ALERT)
+                        }
+                        contentResolver.insert(CalendarContract.Reminders.CONTENT_URI, reminder)
+                    }
+                }
+                exported++
+            }
+        }
+
+        val rangeStart = System.currentTimeMillis() - 365L * 24 * 60 * 60 * 1000
+        val rangeEnd = System.currentTimeMillis() + 2L * 365 * 24 * 60 * 60 * 1000
+        val projection = arrayOf(
+            CalendarContract.Events.TITLE,
+            CalendarContract.Events.DTSTART,
+            CalendarContract.Events.EVENT_LOCATION,
+            CalendarContract.Events.DESCRIPTION,
+            CalendarContract.Events.ALL_DAY
+        )
+        contentResolver.query(
+            CalendarContract.Events.CONTENT_URI,
+            projection,
+            "${CalendarContract.Events.CALENDAR_ID}=? AND ${CalendarContract.Events.DTSTART}>=? AND ${CalendarContract.Events.DTSTART}<=? AND ${CalendarContract.Events.DELETED}=0",
+            arrayOf(calendarId.toString(), rangeStart.toString(), rangeEnd.toString()),
+            CalendarContract.Events.DTSTART + " ASC"
+        )?.use { cursor ->
+            while (cursor.moveToNext()) {
+                val title = cursor.getString(0)?.trim().orEmpty()
+                val start = cursor.getLong(1)
+                val location = cursor.getString(2).orEmpty()
+                val description = cursor.getString(3).orEmpty()
+                val allDay = cursor.getInt(4) == 1
+                if (title.isBlank() || allDay || description.contains(markerPrefix)) continue
+                val dateTime = dateParser.format(java.util.Date(start))
+                val parts = dateTime.split(" ", limit = 2)
+                val alreadyExists = appointments.any {
+                    it.title.equals(title, true) && it.date == parts[0] && it.time == parts[1] && it.location.equals(location, true)
+                }
+                if (!alreadyExists) {
+                    val cleanNotes = description.take(4000)
+                    kotlinx.coroutines.runBlocking {
+                        db.dao().addAppointment(
+                            Appointment(
+                                patientId = selectedPatientId,
+                                title = title,
+                                date = parts[0],
+                                time = parts[1],
+                                location = location,
+                                notes = cleanNotes
+                            )
+                        )
+                    }
+                    imported++
+                }
+            }
+        }
+        return exported to imported
     }
 
     private fun addAppointmentToCalendar(item: Appointment) {
