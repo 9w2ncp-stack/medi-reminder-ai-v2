@@ -34,10 +34,10 @@ val MIGRATION_1_2: Migration = object : Migration(1, 2) {
 }
 
 @Database(
-    entities = [Patient::class, Medicine::class, Appointment::class, HealthRecord::class, AllergyRecord::class, MedicalHistoryRecord::class, VaccinationRecord::class, HealthDocument::class, FitnessSession::class, FitnessMetric::class, FitnessGoal::class,
+    entities = [Patient::class, Medicine::class, Appointment::class, HealthRecord::class, AllergyRecord::class, MedicalHistoryRecord::class, VaccinationRecord::class, HealthDocument::class, FitnessSession::class, FitnessMetric::class, FitnessGoal::class, NcdVisit::class,
         MedicationSchedule::class, MedicationIntakeLog::class, MedicineStockBatch::class,
         StockMovement::class, CaregiverPermission::class, AuditLog::class],
-    version = 9,
+    version = 10,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -116,5 +116,14 @@ val MIGRATION_8_9: Migration = object : Migration(8, 9) {
         db.execSQL("CREATE TABLE IF NOT EXISTS fitness_goals (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, patientId INTEGER NOT NULL, goalType TEXT NOT NULL, targetValue REAL NOT NULL, unit TEXT NOT NULL, period TEXT NOT NULL, startDate TEXT NOT NULL, endDate TEXT NOT NULL, active INTEGER NOT NULL)")
         db.execSQL("CREATE INDEX IF NOT EXISTS index_fitness_goals_patientId ON fitness_goals(patientId)")
         db.execSQL("CREATE INDEX IF NOT EXISTS index_fitness_goals_patientId_goalType ON fitness_goals(patientId, goalType)")
+    }
+}
+
+
+val MIGRATION_9_10: Migration = object : Migration(9, 10) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS ncd_visits (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, patientId INTEGER NOT NULL, visitDate TEXT NOT NULL, clinic TEXT NOT NULL, clinician TEXT NOT NULL, weightKg REAL, heightCm REAL, bmi REAL, systolic INTEGER, diastolic INTEGER, pulseBpm INTEGER, glucoseMmol REAL, glucoseType TEXT NOT NULL, hba1cPercent REAL, hba1cDate TEXT NOT NULL, waistCm REAL, medicationChanges TEXT NOT NULL, clinicalNotes TEXT NOT NULL, followUpDate TEXT NOT NULL, source TEXT NOT NULL)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_ncd_visits_patientId ON ncd_visits(patientId)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_ncd_visits_patientId_visitDate ON ncd_visits(patientId, visitDate)")
     }
 }

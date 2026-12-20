@@ -91,6 +91,33 @@ class RoomMigrationTest {
         db.close()
     }
 
+
+    @Test
+    fun fullMigrationChainCreatesNcdVisitsWithoutChangingExistingRecords() {
+        val db = helper.createDatabase(TEST_DB, 2)
+        db.execSQL("INSERT INTO patients (id,name,phone,clinic,notes,archived) VALUES (77,'NCD Patient','','','','0')")
+        db.execSQL("INSERT INTO health_records (id,patientId,category,value,unit,recordedAt,notes) VALUES (88,77,'HbA1c','7.4','%','2026-07-24','Existing record')")
+
+        MIGRATION_2_3.migrate(db)
+        MIGRATION_3_4.migrate(db)
+        MIGRATION_4_5.migrate(db)
+        MIGRATION_5_6.migrate(db)
+        MIGRATION_6_7.migrate(db)
+        MIGRATION_7_8.migrate(db)
+        MIGRATION_8_9.migrate(db)
+        MIGRATION_9_10.migrate(db)
+
+        db.query("SELECT patientId,visitDate,weightKg,bmi FROM ncd_visits").use {
+            assertEquals(0, it.count)
+        }
+        db.query("SELECT id,value FROM health_records WHERE id=88").use {
+            assertTrue(it.moveToFirst())
+            assertEquals(88L,it.getLong(0))
+            assertEquals("7.4",it.getString(1))
+        }
+        db.close()
+    }
+
     companion object {
         private const val TEST_DB = "room-migration-test"
     }

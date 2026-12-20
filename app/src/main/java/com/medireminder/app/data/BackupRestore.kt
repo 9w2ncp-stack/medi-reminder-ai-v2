@@ -45,6 +45,18 @@ object BackupRestore {
                     .put("value", it.value).put("unit", it.unit).put("recordedAt", it.recordedAt)
                     .put("notes", it.notes)) }
             })
+            .put("ncdVisits", JSONArray().apply {
+                dao.allNcdVisits().forEach { v -> put(JSONObject()
+                    .put("id",v.id).put("patientId",v.patientId).put("visitDate",v.visitDate)
+                    .put("clinic",v.clinic).put("clinician",v.clinician)
+                    .put("weightKg",v.weightKg ?: JSONObject.NULL).put("heightCm",v.heightCm ?: JSONObject.NULL)
+                    .put("bmi",v.bmi ?: JSONObject.NULL).put("systolic",v.systolic ?: JSONObject.NULL)
+                    .put("diastolic",v.diastolic ?: JSONObject.NULL).put("pulseBpm",v.pulseBpm ?: JSONObject.NULL)
+                    .put("glucoseMmol",v.glucoseMmol ?: JSONObject.NULL).put("glucoseType",v.glucoseType)
+                    .put("hba1cPercent",v.hba1cPercent ?: JSONObject.NULL).put("hba1cDate",v.hba1cDate)
+                    .put("waistCm",v.waistCm ?: JSONObject.NULL).put("medicationChanges",v.medicationChanges)
+                    .put("clinicalNotes",v.clinicalNotes).put("followUpDate",v.followUpDate).put("source",v.source)) }
+            })
             .put("schedules", JSONArray().apply {
                 dao.allSchedules().forEach { put(JSONObject()
                     .put("id", it.id).put("medicineId", it.medicineId).put("time", it.time)
@@ -187,6 +199,17 @@ object BackupRestore {
             HealthRecord(o.getLong("id"), o.getLong("patientId"), o.getString("category"),
                 o.getString("value"), o.optString("unit"), o.optString("recordedAt"), o.optString("notes"))
         }
+        fun nullableDouble(o: JSONObject, key: String): Double? = if (o.isNull(key) || !o.has(key)) null else o.getDouble(key)
+        fun nullableInt(o: JSONObject, key: String): Int? = if (o.isNull(key) || !o.has(key)) null else o.getInt(key)
+        val ncdVisits = (0 until arr("ncdVisits").length()).map { i ->
+            val o=arr("ncdVisits").getJSONObject(i)
+            NcdVisit(o.getLong("id"),o.getLong("patientId"),o.getString("visitDate"),o.optString("clinic"),o.optString("clinician"),
+                nullableDouble(o,"weightKg"),nullableDouble(o,"heightCm"),nullableDouble(o,"bmi"),
+                nullableInt(o,"systolic"),nullableInt(o,"diastolic"),nullableInt(o,"pulseBpm"),
+                nullableDouble(o,"glucoseMmol"),o.optString("glucoseType"),nullableDouble(o,"hba1cPercent"),
+                o.optString("hba1cDate"),nullableDouble(o,"waistCm"),o.optString("medicationChanges"),
+                o.optString("clinicalNotes"),o.optString("followUpDate"),o.optString("source","MANUAL"))
+        }
         val schedules = (0 until arr("schedules").length()).map { i ->
             val o = arr("schedules").getJSONObject(i)
             MedicationSchedule(o.getLong("id"), o.getLong("medicineId"), o.getString("time"),
@@ -289,6 +312,7 @@ object BackupRestore {
         val existingMedicines = dao.allMedicines()
         val existingAppointments = dao.allAppointments()
         val existingRecords = dao.allRecords()
+        val existingNcdVisits = dao.allNcdVisits()
         val existingSchedules = dao.allSchedules()
         val existingBatches = dao.allStockBatches()
         val existingIntakeLogs = dao.allIntakeLogs()
@@ -305,6 +329,7 @@ object BackupRestore {
         rejectDifferentIdCollisions("ubat", medicines, existingMedicines) { it.id }
         rejectDifferentIdCollisions("janji temu", appointments, existingAppointments) { it.id }
         rejectDifferentIdCollisions("rekod kesihatan", records, existingRecords) { it.id }
+        rejectDifferentIdCollisions("rekod lawatan NCD", ncdVisits, existingNcdVisits) { it.id }
         rejectDifferentIdCollisions("jadual ubat", schedules, existingSchedules) { it.id }
         rejectDifferentIdCollisions("stok ubat", batches, existingBatches) { it.id }
         rejectDifferentIdCollisions("log pengambilan", intakeLogs, existingIntakeLogs) { it.id }
@@ -320,7 +345,7 @@ object BackupRestore {
 
         val validPatientIds = (patients.map { it.id } + existingPatientsById.keys).toSet()
         requireReferences("profil pesakit", medicines.map { it.patientId } +
-            appointments.map { it.patientId } + records.map { it.patientId } +
+            appointments.map { it.patientId } + records.map { it.patientId } + ncdVisits.map { it.patientId } +
             allergies.map { it.patientId } + medicalHistory.map { it.patientId } +
             vaccinations.map { it.patientId } + healthDocuments.map { it.patientId } +
             permissions.map { it.patientId } + fitnessSessions.map { it.patientId } +
@@ -347,6 +372,7 @@ object BackupRestore {
             if (batches.isNotEmpty()) dao.mergeStockBatches(batches)
             if (appointments.isNotEmpty()) dao.mergeAppointments(appointments)
             if (records.isNotEmpty()) dao.mergeRecords(records)
+            if (ncdVisits.isNotEmpty()) dao.mergeNcdVisits(ncdVisits)
             if (allergies.isNotEmpty()) dao.mergeAllergies(allergies)
             if (medicalHistory.isNotEmpty()) dao.mergeMedicalHistory(medicalHistory)
             if (vaccinations.isNotEmpty()) dao.mergeVaccinations(vaccinations)

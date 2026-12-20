@@ -15,6 +15,15 @@ interface AppDao {
     fun appointments(patientId: Long): Flow<List<Appointment>>
     @Query("SELECT * FROM health_records WHERE patientId=:patientId ORDER BY recordedAt DESC")
     fun records(patientId: Long): Flow<List<HealthRecord>>
+    @Query("SELECT * FROM ncd_visits WHERE patientId=:patientId ORDER BY visitDate DESC")
+    fun ncdVisits(patientId: Long): Flow<List<NcdVisit>>
+    @Query("SELECT * FROM ncd_visits") suspend fun allNcdVisits(): List<NcdVisit>
+    @Insert suspend fun addNcdVisit(item: NcdVisit): Long
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun mergeNcdVisits(items: List<NcdVisit>): List<Long>
+    @Update suspend fun updateNcdVisit(item: NcdVisit)
+    @Delete suspend fun deleteNcdVisit(item: NcdVisit)
+    @Query("DELETE FROM ncd_visits WHERE patientId = :patientId") suspend fun deleteNcdVisitsForPatient(patientId: Long)
+
     @Query("SELECT * FROM medical_history_records WHERE patientId=:patientId ORDER BY diagnosedAt DESC")
     fun medicalHistory(patientId: Long): Flow<List<MedicalHistoryRecord>>
     @Query("SELECT * FROM vaccination_records WHERE patientId=:patientId ORDER BY dateGiven DESC")
@@ -149,6 +158,7 @@ interface AppDao {
         deleteMedicinesForPatient(patientId)
         deleteAppointmentsForPatient(patientId)
         deleteHealthRecordsForPatient(patientId)
+        deleteNcdVisitsForPatient(patientId)
         deleteAllergiesForPatient(patientId)
         deleteMedicalHistoryForPatient(patientId)
         deleteVaccinationsForPatient(patientId)
