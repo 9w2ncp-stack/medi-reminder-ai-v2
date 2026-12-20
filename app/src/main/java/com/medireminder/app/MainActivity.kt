@@ -83,7 +83,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     private val headerClockHandler = Handler(Looper.getMainLooper())
     private val headerClockTicker = object : Runnable {
         override fun run() {
-            headerClockView?.text = SimpleDateFormat("HH:mm  ·  EEE, dd MMM yyyy", Locale("ms", "MY")).format(java.util.Date())
+            headerClockView?.text = SimpleDateFormat("HH:mm  ·  EEE, dd MMM yyyy", displayLocale()).format(java.util.Date())
             headerClockHandler.postDelayed(this, 30_000L)
         }
     }
@@ -137,8 +137,11 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         WindowCompat.setDecorFitsSystemWindows(window, true)
         window.statusBarColor = darkGreen
         window.navigationBarColor = darkGreen
-        if (android.os.Build.VERSION.SDK_INT >= 26) {
-            window.decorView.systemUiVisibility = 0
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = 0
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            window.isStatusBarContrastEnforced = false
+            window.isNavigationBarContrastEnforced = false
         }
 
         db = Room.databaseBuilder(
@@ -328,17 +331,6 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         }, LinearLayout.LayoutParams(dp(46), dp(42)))
         if (titleText != "MYMEDIVIA") {
             titleRow.addView(TextView(this).apply {
-                text = "‹"
-                textSize = 30f
-                gravity = Gravity.CENTER
-                setTextColor(Color.WHITE)
-                contentDescription = tr("Kembali", "Back")
-                isClickable = true
-                isFocusable = true
-                setPadding(0, 0, dp(10), 0)
-                setOnClickListener { goBack() }
-            }, 0, LinearLayout.LayoutParams(dp(38), dp(42)))
-            titleRow.addView(TextView(this).apply {
                 text = "⌂"
                 textSize = 25f
                 gravity = Gravity.CENTER
@@ -389,12 +381,38 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             }
         }
         header.addView(headerStepsView, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
-        header.addView(TextView(this).apply {
+        val pageMetaRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(8), 0, 0)
+        }
+        pageMetaRow.addView(TextView(this).apply {
             text = "MALAYSIA HEALTH  ·  $displayTitle"
-            textSize = 14f
+            textSize = 13f
+            maxLines = 2
             setTextColor(Color.rgb(220, 246, 247))
-            setPadding(0, dp(5), 0, 0)
-        })
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        }, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        if (titleText != "MYMEDIVIA") {
+            pageMetaRow.addView(TextView(this).apply {
+                text = "←  " + tr("Kembali", "Back")
+                textSize = 12f
+                gravity = Gravity.CENTER
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                setTextColor(Color.WHITE)
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                background = GradientDrawable().apply {
+                    setColor(Color.argb(48, 255, 255, 255))
+                    cornerRadius = dp(18).toFloat()
+                    setStroke(dp(1), Color.argb(90, 255, 255, 255))
+                }
+                isClickable = true
+                isFocusable = true
+                contentDescription = tr("Kembali", "Back")
+                setOnClickListener { goBack() }
+            })
+        }
+        header.addView(pageMetaRow)
 
         val activeProfileLabel = TextView(this).apply {
             tag = "mymedivia_active_profile_label"
@@ -730,6 +748,8 @@ class MainActivity : FragmentActivity(), SensorEventListener {
 
     private fun currentLanguage(): String =
         getSharedPreferences("medi_reminder", MODE_PRIVATE).getString("app_language", "ms") ?: "ms"
+
+    private fun displayLocale(): Locale = if (currentLanguage() == "en") Locale.UK else Locale("ms", "MY")
 
     private val perakUi = mapOf(
         "Selamat datang ke MYMEDIVIA" to "Haa, selamat datang ke MYMEDIVIA!",
