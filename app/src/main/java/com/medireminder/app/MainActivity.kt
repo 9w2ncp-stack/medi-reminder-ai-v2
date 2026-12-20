@@ -691,6 +691,7 @@ class MainActivity : FragmentActivity() {
         label("PENGURUSAN KESIHATAN")
         menuButton("💊", "Senarai Ubat", "Ubat dan peringatan") { showMedicines() }
         menuButton("📅", "Temu Janji", "Jadual klinik dan peringatan") { showAppointments() }
+        menuButton("🏫", "Kalendar Cuti Sekolah Malaysia", "Cuti penggal KPM 2027 mengikut negeri") { showSchoolHolidays() }
         menuButton("🩺", "Rekod Kesihatan", "Bacaan kesihatan dan sejarah") { showRecords() }
         menuButton("📊", "Laporan Kesihatan", "Ringkasan rekod kesihatan") { showHealthReport() }
         label("SOKONGAN & BACKUP")
@@ -698,6 +699,132 @@ class MainActivity : FragmentActivity() {
         menuButton("📝", "Draf Senarai Ubat", "Susun maklumat ubat untuk disemak") { aiMedicationDraft() }
     }
 
+
+
+    private data class SchoolHoliday(val title: String, val start: String, val end: String)
+
+    private fun showSchoolHolidays() {
+        base("Kalendar Cuti Sekolah Malaysia")
+        val prefs = getSharedPreferences("medi_reminder", MODE_PRIVATE)
+        val states = listOf(
+            "Johor", "Kedah", "Kelantan", "Melaka", "Negeri Sembilan", "Pahang",
+            "Perak", "Perlis", "Pulau Pinang", "Sabah", "Sarawak", "Selangor",
+            "Terengganu", "W.P. Kuala Lumpur", "W.P. Labuan", "W.P. Putrajaya"
+        )
+        val groupAStates = setOf("Kedah", "Kelantan", "Terengganu")
+        val savedState = prefs.getString("school_calendar_state", "Selangor") ?: "Selangor"
+        val stateSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, states)
+            setSelection(states.indexOf(savedState).coerceAtLeast(0))
+        }
+        body.addView(TextView(this).apply {
+            text = "Pilih negeri sekolah untuk menentukan kumpulan akademik KPM."
+            textSize = 14f
+            setTextColor(ink)
+            setPadding(dp(2), dp(6), dp(2), dp(5))
+        })
+        body.addView(stateSpinner, LayoutParams(-1, dp(54)))
+        val resultArea = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        body.addView(resultArea, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
+        fun renderForState(state: String) {
+            prefs.edit().putString("school_calendar_state", state).apply()
+            resultArea.removeAllViews()
+            val groupA = state in groupAStates
+            val groupName = if (groupA) "Kumpulan A" else "Kumpulan B"
+            val holidays = if (groupA) listOf(
+                SchoolHoliday("Cuti Penggal 1", "2027-03-05", "2027-03-13"),
+                SchoolHoliday("Cuti Pertengahan Tahun", "2027-05-21", "2027-06-05"),
+                SchoolHoliday("Cuti Penggal 2", "2027-08-27", "2027-09-04"),
+                SchoolHoliday("Cuti Akhir Persekolahan", "2027-12-03", "2027-12-31")
+            ) else listOf(
+                SchoolHoliday("Cuti Penggal 1", "2027-03-06", "2027-03-14"),
+                SchoolHoliday("Cuti Pertengahan Tahun", "2027-05-22", "2027-06-06"),
+                SchoolHoliday("Cuti Penggal 2", "2027-08-28", "2027-09-05"),
+                SchoolHoliday("Cuti Akhir Persekolahan", "2027-12-04", "2027-12-31")
+            )
+            resultArea.addView(TextView(this).apply {
+                text = "NEGERI: $state  ·  $groupName\nKalendar Akademik KPM 2027"
+                textSize = 14f
+                typeface = Typeface.create("sans-serif", Typeface.BOLD)
+                setTextColor(darkGreen)
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                background = rounded(Color.WHITE, dp(14).toFloat())
+            }, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
+            holidays.forEach { holiday ->
+                val startMillis = try {
+                    SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }.parse(holiday.start)?.time
+                } catch (_: Exception) { null }
+                val endMillis = try {
+                    SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }.parse(holiday.end)?.time
+                } catch (_: Exception) { null }
+                val startLabel = holiday.start.substring(8, 10) + "/" + holiday.start.substring(5, 7) + "/" + holiday.start.substring(0, 4)
+                val endLabel = holiday.end.substring(8, 10) + "/" + holiday.end.substring(5, 7) + "/" + holiday.end.substring(0, 4)
+                val itemCard = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(14), dp(13), dp(14), dp(13))
+                    background = rounded(Color.WHITE, dp(16).toFloat())
+                }
+                itemCard.addView(TextView(this).apply {
+                    text = holiday.title
+                    textSize = 16f
+                    typeface = Typeface.create("sans-serif", Typeface.BOLD)
+                    setTextColor(darkGreen)
+                })
+                itemCard.addView(TextView(this).apply {
+                    text = "$startLabel hingga $endLabel"
+                    textSize = 14f
+                    setTextColor(ink)
+                    setPadding(0, dp(5), 0, dp(4))
+                })
+                itemCard.addView(TextView(this).apply {
+                    text = "＋ Tambah ke Kalendar Telefon"
+                    textSize = 14f
+                    typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                    gravity = Gravity.CENTER
+                    setTextColor(Color.WHITE)
+                    setPadding(dp(12), dp(11), dp(12), dp(11))
+                    background = rounded(green, dp(12).toFloat())
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener {
+                        if (startMillis == null || endMillis == null) {
+                            Toast.makeText(this@MainActivity, "Tarikh cuti tidak sah.", Toast.LENGTH_LONG).show()
+                            return@setOnClickListener
+                        }
+                        val tz = java.util.TimeZone.getTimeZone("Asia/Kuala_Lumpur")
+                        val startCalendar = java.util.Calendar.getInstance(tz).apply { timeInMillis = startMillis }
+                        val endCalendar = java.util.Calendar.getInstance(tz).apply { timeInMillis = endMillis; add(java.util.Calendar.DAY_OF_MONTH, 1) }
+                        val intent = Intent(Intent.ACTION_INSERT).setData(CalendarContract.Events.CONTENT_URI).apply {
+                            putExtra(CalendarContract.Events.TITLE, "Cuti Sekolah: \${holiday.title}")
+                            putExtra(CalendarContract.Events.DESCRIPTION, "Kalendar Akademik KPM 2027 · $groupName · $state")
+                            putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, startCalendar.timeInMillis)
+                            putExtra(CalendarContract.EXTRA_EVENT_END_TIME, endCalendar.timeInMillis)
+                            putExtra(CalendarContract.EXTRA_EVENT_ALL_DAY, true)
+                        }
+                        try { startActivity(intent) }
+                        catch (_: android.content.ActivityNotFoundException) {
+                            Toast.makeText(this@MainActivity, "Aplikasi kalendar tidak ditemui pada telefon.", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(7) })
+                resultArea.addView(itemCard, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
+            }
+            resultArea.addView(TextView(this).apply {
+                text = "Nota: Tarikh ini ialah empat tempoh cuti penggal utama KPM. Cuti tambahan perayaan, cuti negeri dan cuti khas sekolah mungkin berbeza."
+                textSize = 12f
+                setTextColor(muted)
+                setPadding(dp(3), dp(4), dp(3), dp(8))
+            })
+        }
+        renderForState(savedState)
+        stateSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                renderForState(states[position])
+            }
+        }
+        button("Kembali ke Utama") { showHome() }
+    }
 
             private fun showPatients() {
         base("Profil Keluarga")
