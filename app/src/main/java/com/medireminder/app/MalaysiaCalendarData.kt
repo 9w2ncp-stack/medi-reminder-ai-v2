@@ -1,6 +1,12 @@
 package com.medireminder.app
 
 import java.time.LocalDate
+import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 
 /**
  * Offline Malaysia calendar reference data.
@@ -26,7 +32,7 @@ object MalaysiaCalendarData {
 
     // 2027 national dates and major religious/cultural observances.
     // State-only holidays are deliberately not labelled nationwide.
-    val days: List<MalaysiaCalendarDay> = listOf(
+    @Volatile var days: List<MalaysiaCalendarDay> = listOf(
         MalaysiaCalendarDay(LocalDate.of(2027,1,6), "Israk dan Mikraj", "Islam", provisional = false),
         MalaysiaCalendarDay(LocalDate.of(2027,2,6), "Tahun Baharu Cina", "Cuti Persekutuan", provisional = false),
         MalaysiaCalendarDay(LocalDate.of(2027,2,7), "Tahun Baharu Cina (Hari Kedua)", "Cuti Persekutuan", provisional = false),
@@ -49,6 +55,71 @@ object MalaysiaCalendarData {
         MalaysiaCalendarDay(LocalDate.of(2027,12,25), "Hari Krismas", "Cuti Persekutuan / Kristian"),
         MalaysiaCalendarDay(LocalDate.of(2027,12,26), "Israk dan Mikraj", "Islam", provisional = false)
     ).sortedBy { it.date }
+
+    @Volatile var lastUpdated: String = "Data asal aplikasi"
+
+    private const val CACHE_PREFS = "mymedivia_calendar_cache"
+    private const val CACHE_KEY = "calendar_json"
+    private const val REMOTE_JSON_URL = "https://raw.githubusercontent.com/9w2ncp-stack/medi-reminder-ai-v2/feature/mymedivia-calendar-refresh-build508/calendar/malaysia-calendar.json"
+
+    fun loadCached(context: Context) {
+        val cached = context.getSharedPreferences(CACHE_PREFS, Context.MODE_PRIVATE).getString(CACHE_KEY, null)
+        if (!cached.isNullOrBlank()) runCatching { applyJson(cached) }
+    }
+
+    suspend fun refresh(context: Context): String = withContext(Dispatchers.IO) {
+        val connection = (URL(REMOTE_JSON_URL).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 15000
+            readTimeout = 20000
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("Cache-Control", "no-cache")
+        }
+        try {
+            val code = connection.responseCode
+            check(code in 200..299) { "Pelayan kemas kini tidak dapat dicapai (HTTP $code)." }
+            val json = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            applyJson(json)
+            context.getSharedPreferences(CACHE_PREFS, Context.MODE_PRIVATE).edit().putString(CACHE_KEY, json).apply()
+            "Kalendar berjaya dikemas kini. ${days.size} tarikh cuti/perayaan dan ${MalaysiaSchoolCalendarData.breaks.size} tempoh cuti sekolah dimuatkan. Versi data: $lastUpdated."
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun applyJson(raw: String) {
+        val root = JSONObject(raw)
+        require(root.getInt("schemaVersion") == 1) { "Format data kalendar tidak disokong." }
+        val holidayArray = root.getJSONArray("holidays")
+        val schoolArray = root.getJSONArray("schoolBreaks")
+        val parsedDays = (0 until holidayArray.length()).map { index ->
+            val item = holidayArray.getJSONObject(index)
+            val jurisdictionsJson = item.optJSONArray("jurisdictions")
+            val jurisdictions = if (jurisdictionsJson == null) setOf("Malaysia") else
+                (0 until jurisdictionsJson.length()).map { jurisdictionsJson.getString(it) }.toSet()
+            MalaysiaCalendarDay(
+                date = LocalDate.parse(item.getString("date")),
+                title = item.getString("title"),
+                category = item.optString("category", "Cuti"),
+                jurisdictions = jurisdictions,
+                provisional = item.optBoolean("provisional", false),
+                note = item.optString("note", "")
+            )
+        }.sortedBy { it.date }
+        val parsedBreaks = (0 until schoolArray.length()).map { index ->
+            val item = schoolArray.getJSONObject(index)
+            val start = LocalDate.parse(item.getString("start"))
+            val end = LocalDate.parse(item.getString("end"))
+            require(!end.isBefore(start)) { "Julat cuti sekolah tidak sah." }
+            val group = item.getString("group")
+            require(group == "A" || group == "B") { "Kumpulan sekolah tidak sah." }
+            MalaysiaSchoolBreak(start, end, item.getString("title"), group)
+        }
+        require(parsedDays.isNotEmpty() && parsedBreaks.isNotEmpty()) { "Data kalendar kosong atau tidak lengkap." }
+        days = parsedDays
+        MalaysiaSchoolCalendarData.breaks = parsedBreaks
+        lastUpdated = root.optString("updatedAt", "Versi terkini")
+    }
 
     fun on(date: LocalDate, jurisdiction: String = "Semua Malaysia"): List<MalaysiaCalendarDay> =
         days.filter { it.date == date && (jurisdiction == "Semua Malaysia" || it.jurisdictions.contains("Malaysia") || it.jurisdictions.contains(jurisdiction)) }
@@ -73,7 +144,7 @@ object MalaysiaSchoolCalendarData {
         "Putrajaya", "Labuan"
     )
 
-    val breaks = listOf(
+    @Volatile var breaks: List<MalaysiaSchoolBreak> = listOf(
         MalaysiaSchoolBreak(LocalDate.of(2027, 3, 5), LocalDate.of(2027, 3, 13), "Cuti Penggal 1 2027", "A"),
         MalaysiaSchoolBreak(LocalDate.of(2027, 5, 21), LocalDate.of(2027, 6, 5), "Cuti Pertengahan Tahun 2027", "A"),
         MalaysiaSchoolBreak(LocalDate.of(2027, 8, 27), LocalDate.of(2027, 9, 4), "Cuti Penggal 2 2027", "A"),
