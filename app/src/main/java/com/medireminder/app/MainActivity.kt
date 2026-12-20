@@ -1710,6 +1710,33 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         }
         label(tr("CUTI UMUM & PERAYAAN MALAYSIA", "MALAYSIA PUBLIC HOLIDAYS & FESTIVALS"))
         body.addView(agendaHost, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
+        button(tr("Segerakkan Kalendar Telefon", "Sync Phone Calendar")) {
+            val readGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
+            val writeGranted = ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_CALENDAR) == PackageManager.PERMISSION_GRANTED
+            if (!readGranted || !writeGranted) {
+                ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR), 746)
+            } else {
+                lifecycleScope.launch {
+                    runCatching {
+                        CalendarSyncManager(this@MainActivity, db.dao()).sync(selectedPatientId)
+                    }.onSuccess { result ->
+                        cachedAppointments = db.dao().appointments(selectedPatientId).first()
+                        runOnUiThread {
+                            renderCalendar(cachedAppointments)
+                            renderAgenda(cachedAppointments)
+                            AlertDialog.Builder(this@MainActivity).setTitle("Penyegerakan Kalendar")
+                                .setMessage(result.message).setPositiveButton("OK", null).show()
+                        }
+                    }.onFailure { error ->
+                        runOnUiThread {
+                            AlertDialog.Builder(this@MainActivity).setTitle("Penyegerakan tidak berjaya")
+                                .setMessage(error.message ?: "Ralat tidak diketahui")
+                                .setPositiveButton("OK", null).show()
+                        }
+                    }
+                }
+            }
+        }
         label(tr("TEMU JANJI PROFIL INI", "THIS PROFILE'S APPOINTMENTS"))
         lifecycleScope.launch {
             cachedAppointments = db.dao().appointments(selectedPatientId).first()
