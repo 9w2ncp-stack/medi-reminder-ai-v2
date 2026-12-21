@@ -175,3 +175,28 @@ export const snapshotDailyAnalytics = onSchedule(
     });
   }
 );
+
+// Admin-only broadcast history. Return a minimal safe projection; never expose tokens or device IDs.
+export const getBroadcastHistory = onCall(
+  { enforceAppCheck: true, region: "asia-southeast1" },
+  async (request) => {
+    requireAdmin(request);
+    const snapshot = await db.collection("broadcasts")
+      .orderBy("createdAt", "desc").limit(50).get();
+    return {
+      items: snapshot.docs.map(doc => {
+        const data = doc.data();
+        const createdAt = data.createdAt as Timestamp | undefined;
+        return {
+          id: doc.id,
+          title: String(data.title ?? ""),
+          body: String(data.body ?? ""),
+          category: String(data.category ?? "announcement"),
+          targetVersion: String(data.targetVersion ?? "all"),
+          status: String(data.status ?? "published"),
+          createdAt: createdAt?.toDate().toISOString() ?? null
+        };
+      })
+    };
+  }
+);
