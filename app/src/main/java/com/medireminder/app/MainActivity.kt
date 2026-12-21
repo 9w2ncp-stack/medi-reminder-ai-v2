@@ -1,6 +1,13 @@
 
 package com.medireminder.app
 
+import com.medireminder.app.communication.CommunicationManager
+import com.google.firebase.FirebaseApp
+import com.google.firebase.appcheck.FirebaseAppCheck
+import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Query
+
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.location.Location
@@ -133,6 +140,16 @@ class MainActivity : FragmentActivity(), SensorEventListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        runCatching {
+            FirebaseApp.initializeApp(this)
+            FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
+                PlayIntegrityAppCheckProviderFactory.getInstance()
+            )
+            val communication = CommunicationManager(this)
+            communication.applyStoredAnalyticsConsent()
+            if (communication.analyticsConsentGranted()) communication.sendHeartbeat()
+            if (communication.notificationsEnabled()) communication.setNotificationsEnabled(true)
+        }
         // Keep app content below Android status bar; prevent title overlapping system clock/icons.
         WindowCompat.setDecorFitsSystemWindows(window, true)
         window.statusBarColor = darkGreen
@@ -1148,6 +1165,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         base(tr("Tetapan", "Settings"))
         label(tr("MAKLUMAT APLIKASI", "APP INFORMATION"))
         button(tr("Tentang MYMEDIVIA", "About MYMEDIVIA")) { showAboutApp() }
+        button(tr("Pusat Komunikasi & Privasi", "Communication & Privacy Centre")) { showCommunicationSettings() }
         label(tr("PENGURUSAN PROFIL", "PROFILE MANAGEMENT"))
         button(tr("Urus Profil Pesakit", "Manage Patient Profiles")) { showPatients() }
         label(tr("KESELAMATAN APLIKASI", "APP SECURITY"))
@@ -1237,6 +1255,101 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             }
         }
         button(tr("Kembali", "Back")) { goBack() }
+    }
+
+    private fun showCommunicationSettings() {
+        base(tr("Pusat Komunikasi & Privasi", "Communication & Privacy Centre"))
+        val communication = CommunicationManager(this)
+        label(tr("STATISTIK PENGGUNA TANPA NAMA", "ANONYMOUS USER ANALYTICS"))
+        card(tr(
+            "Statistik hanya dihantar selepas anda memilih SETUJU. ID rawak pemasangan, versi aplikasi dan versi Android sahaja digunakan. Nama, profil pesakit, ubat, diagnosis, bacaan kesihatan, dokumen dan lokasi GPS tidak dihantar.",
+            "Analytics is sent only after you choose to opt in. Only a random installation ID, app version and Android version are used. Names, patient profiles, medicines, diagnoses, health readings, documents and GPS location are never sent."
+        ))
+        val analyticsOn = communication.analyticsConsentGranted()
+        button(if (analyticsOn) tr("Tarik Balik Persetujuan Statistik", "Withdraw Analytics Consent") else tr("Setuju & Aktifkan Statistik", "Agree & Enable Analytics")) {
+            communication.setAnalyticsConsent(!analyticsOn) { synced ->
+                runOnUiThread {
+                    val message = if (!analyticsOn && !synced) tr("Persetujuan disimpan. Sambungan statistik akan dicuba semula apabila internet tersedia.", "Consent saved. Analytics sync will retry when internet is available.")
+                    else if (!analyticsOn) tr("Statistik tanpa nama diaktifkan.", "Anonymous analytics enabled.")
+                    else tr("Persetujuan ditarik balik. Pengumpulan statistik dihentikan.", "Consent withdrawn. Analytics collection stopped.")
+                    Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                    showCommunicationSettings()
+                }
+            }
+        }
+
+        label(tr("PENGUMUMAN & NOTIFIKASI PEMBANGUN", "DEVELOPER ANNOUNCEMENTS & NOTIFICATIONS"))
+        val notificationsOn = communication.notificationsEnabled()
+        card(tr(
+            "Pengumuman termasuk keluaran versi baharu, penyelenggaraan dan makluman teknikal. Tetapan ini berasingan daripada persetujuan statistik. Kebenaran notifikasi Android juga diperlukan.",
+            "Announcements include new releases, maintenance and technical notices. This setting is separate from analytics consent. Android notification permission is also required."
+        ))
+        button(if (notificationsOn) tr("Matikan Pengumuman Pembangun", "Turn Off Developer Announcements") else tr("Aktifkan Pengumuman Pembangun", "Enable Developer Announcements")) {
+            if (notificationsOn) {
+                communication.setNotificationsEnabled(false) {
+                    runOnUiThread { showCommunicationSettings() }
+                }
+            } else if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 746)
+                Toast.makeText(this, tr("Benarkan notifikasi Android untuk mengaktifkan pengumuman.", "Allow Android notifications to enable announcements."), Toast.LENGTH_LONG).show()
+            } else {
+                communication.setNotificationsEnabled(true) { ok ->
+                    runOnUiThread {
+                        val message = if (ok) tr("Pendaftaran notifikasi berjaya.", "Notification registration complete.") else tr("Pendaftaran menunggu sambungan Firebase/App Check.", "Registration is waiting for Firebase/App Check connectivity.")
+                        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                        showCommunicationSettings()
+                    }
+                }
+            }
+        }
+        button(tr("Baca Peti Masuk Pengumuman", "Open Announcement Inbox")) { showBroadcastInbox() }
+        card(tr(
+            "Ciri awan memerlukan Firebase Functions, App Check dan Firestore disediakan oleh pentadbir projek. Jika belum diaktifkan, data kekal setempat dan penyegerakan akan gagal dengan selamat.",
+            "Cloud features require Firebase Functions, App Check and Firestore to be configured by the project administrator. Until enabled, local app data stays on-device and sync fails safely."
+        ))
+        button(tr("Kembali ke Tetapan", "Back to Settings")) { showSettings() }
+    }
+
+    private fun showBroadcastInbox() {
+        base(tr("Peti Masuk Pengumuman", "Announcement Inbox"))
+        card(tr("Pengumuman pembangun dan makluman kemas kini aplikasi.", "Developer announcements and app update notices."))
+        FirebaseFirestore.getInstance().collection("broadcasts")
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .limit(50)
+            .get()
+            .addOnSuccessListener { snapshot ->
+                val currentVersion = runCatching {
+                    if (android.os.Build.VERSION.SDK_INT >= 33) {
+                        packageManager.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0)).versionName
+                    } else {
+                        @Suppress("DEPRECATION")
+                        packageManager.getPackageInfo(packageName, 0).versionName
+                    }
+                }.getOrNull()
+                val messages = snapshot.documents.filter { doc ->
+                    val target = doc.getString("targetVersion")
+                    doc.getString("status") == "published" &&
+                        (target.isNullOrBlank() || target == "all" || target == currentVersion)
+                }
+                if (messages.isEmpty()) {
+                    card(tr("Tiada pengumuman buat masa ini.", "There are no announcements yet."))
+                } else {
+                    messages.forEach { doc ->
+                        val titleText = doc.getString("title") ?: "MYMEDIVIA"
+                        val bodyText = doc.getString("body") ?: ""
+                        val categoryText = doc.getString("category") ?: "announcement"
+                        val dateText = doc.getTimestamp("createdAt")?.toDate()?.let {
+                            SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault()).format(it)
+                        } ?: ""
+                        card(titleText + "\n" + categoryText.uppercase(Locale.ROOT) + " · " + dateText + "\n\n" + bodyText)
+                    }
+                }
+            }
+            .addOnFailureListener {
+                card(tr("Peti masuk belum dapat dimuatkan. Semak sambungan internet dan konfigurasi Firebase.", "Inbox could not be loaded. Check internet connectivity and Firebase configuration."))
+            }
+        button(tr("Kembali", "Back")) { showCommunicationSettings() }
     }
 
     private fun playVoicePreview() {
@@ -1870,6 +1983,18 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         if (requestCode == 744) {
             if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) showWeather()
             else Toast.makeText(this, "Kebenaran lokasi tidak diberi. Cuaca sekitar tidak dapat disemak.", Toast.LENGTH_LONG).show()
+        }
+        if (requestCode == 746) {
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                CommunicationManager(this).setNotificationsEnabled(true) { ok ->
+                    runOnUiThread {
+                        Toast.makeText(this, if (ok) "Pengumuman MYMEDIVIA diaktifkan." else "Pendaftaran menunggu sambungan Firebase/App Check.", Toast.LENGTH_LONG).show()
+                        showCommunicationSettings()
+                    }
+                }
+            } else {
+                Toast.makeText(this, "Kebenaran notifikasi tidak diberi. Pengumuman kekal dimatikan.", Toast.LENGTH_LONG).show()
+            }
         }
     }
 
