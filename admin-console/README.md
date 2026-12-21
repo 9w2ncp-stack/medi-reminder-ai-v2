@@ -1,34 +1,41 @@
-# MYMEDIVIA Admin & Communication System
+# MYMEDIVIA Admin Console
 
-This console is separate from the Android app. Ordinary MYMEDIVIA users do not need an account or login.
+Console web berasingan untuk pentadbir MYMEDIVIA. Pengguna aplikasi Android biasa tidak memerlukan akaun atau log masuk.
 
-## Firebase project
+## Fungsi konsol
 
-The Android app configuration in `app/google-services.json` identifies project `medi-reminder-7cb8f`.
+- Ringkasan pemasangan yang memilih untuk berkongsi statistik, aktiviti 24 jam/7 hari/30 hari dan pecahan versi.
+- Terbitkan pengumuman pembangun, keluaran baharu, penyelenggaraan, gangguan teknikal dan makluman keselamatan.
+- Sasarkan pengumuman kepada semua versi atau satu versi aplikasi.
+- Paparkan sejarah sehingga 50 pengumuman terkini.
+- Log masuk pentadbir melalui Firebase Authentication. Hanya akaun dengan custom claim `admin: true` dibenarkan menggunakan fungsi pentadbiran.
 
-Before cloud features can work:
+## Konfigurasi Firebase
 
-1. Enable Cloud Firestore and Cloud Functions in the Firebase project.
-2. Register a **Web App** in the same Firebase project.
-3. Configure Firebase App Check for the Android app with Play Integrity.
-4. Configure App Check for the Web App with reCAPTCHA v3 and copy its site key.
-5. Enable Email/Password sign-in for the admin console only.
-6. Set the custom claim `admin: true` on approved administrator accounts using a trusted Admin SDK environment. Never put a service-account key in this repository or APK.
-7. Deploy the functions and Firestore rules with the Firebase CLI from a trusted development environment:
+Projek Firebase aplikasi: `medi-reminder-7cb8f`.
+
+1. Aktifkan Cloud Firestore, Cloud Functions dan Authentication.
+2. Daftarkan Firebase Web App dalam projek yang sama.
+3. Aktifkan kaedah Email/Password untuk akaun pentadbir sahaja.
+4. Tetapkan custom claim `admin: true` kepada akaun pentadbir menggunakan persekitaran Admin SDK yang dipercayai. Jangan simpan service-account key dalam repositori atau APK.
+5. Konfigurasikan App Check Android menggunakan Play Integrity.
+6. Konfigurasikan App Check Web menggunakan reCAPTCHA v3 dan sediakan site key.
+7. Deploy backend dan peraturan Firestore:
    `firebase deploy --only functions,firestore:rules`.
-8. Serve `admin-console/` over HTTPS. Paste the Web App config and App Check site key into the console to connect.
+8. Hoskan kandungan folder `admin-console/` melalui HTTPS.
+9. Buka konsol, tampal Firebase Web App config serta reCAPTCHA v3 site key, kemudian log masuk.
 
-## Privacy model
+## Privasi dan keselamatan
 
-- Analytics is off by default and requires an explicit in-app opt-in.
-- The app sends only a random installation UUID, app version and Android API level.
-- No patient names, profile data, medicines, diagnoses, measurements, documents or GPS coordinates are sent.
-- Withdrawing consent stops future heartbeats and requests deletion of the installation analytics record. If offline, deletion is retried on a later app launch.
-- Notification opt-in is separate from analytics consent. Turning notifications off unregisters the FCM token.
-- Only administrators with the Firebase custom claim `admin: true` can read aggregate analytics or send broadcasts.
-- Broadcasts are stored in the in-app inbox and delivered by FCM to devices that opted in to developer announcements.
-- App updates are announcements only; the app never silently installs an APK.
+- Analitik pemasangan kekal pilihan pengguna dan dimatikan secara lalai.
+- Data analitik terhad kepada UUID pemasangan rawak, versi aplikasi dan Android API level.
+- Nama pengguna/pesakit, profil, ubat, diagnosis, bacaan kesihatan, dokumen dan koordinat GPS tidak dihantar ke backend analitik.
+- Menarik balik persetujuan analitik menghentikan heartbeat dan meminta rekod analitik pemasangan dipadamkan.
+- Pengumuman pembangun diaktifkan secara lalai dalam tetapan aplikasi; pengguna boleh mematikannya. Paparan push notification tetap tertakluk kepada kebenaran notifikasi Android.
+- Hanya pentadbir yang mempunyai custom claim `admin: true` boleh membaca statistik agregat, sejarah pengumuman atau menghantar siaran.
+- Sejarah pengumuman dibaca melalui callable Cloud Function yang memerlukan App Check dan pengesahan pentadbir. Token FCM dan ID peranti tidak dipulangkan kepada konsol.
+- Pengumuman juga disimpan dalam peti masuk aplikasi. Tiada APK dipasang secara senyap.
 
-## Important release gate
+## Status pelaksanaan
 
-A successful GitHub Actions build does not prove Firebase services are deployed or that the APK works on a physical phone. Configure the Firebase services, deploy the backend, then install and test the APK on the TECNO POVA 6 Pro 5G before considering this upgrade stable.
+Kod konsol dan backend berada dalam branch pembangunan. GitHub Actions yang berjaya hanya mengesahkan binaan/validasi kod; ia tidak bermaksud Firebase sudah dideploy atau konsol sudah dihoskan. Pengaktifan cloud memerlukan konfigurasi projek Firebase, akaun pentadbir dan hosting HTTPS. Selepas konfigurasi, uji pemasangan APK pada TECNO POVA 6 Pro 5G sebelum menganggap naik taraf stabil.
