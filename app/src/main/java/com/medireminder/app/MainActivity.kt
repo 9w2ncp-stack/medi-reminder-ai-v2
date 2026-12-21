@@ -1240,9 +1240,15 @@ class MainActivity : FragmentActivity() {
     @Deprecated("Use of Activity Result API can be added in a later UI refactor")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (resultCode != RESULT_OK) return
+        if (resultCode != RESULT_OK) {
+            if (requestCode == RESTORE_BACKUP) restoreToFirstRun = false
+            return
+        }
         val uri: Uri? = data?.data
-        val safeUri = uri ?: return
+        val safeUri = uri ?: run {
+            if (requestCode == RESTORE_BACKUP) restoreToFirstRun = false
+            return
+        }
         if (requestCode == CREATE_REPORT_PDF) {
             try {
                 saveReportPdf(safeUri, pendingReportText)
@@ -1290,6 +1296,7 @@ class MainActivity : FragmentActivity() {
                     }
                 }
             } catch (e: Exception) {
+                if (requestCode == RESTORE_BACKUP) restoreToFirstRun = false
                 runOnUiThread { Toast.makeText(this@MainActivity, "Gagal: ${e.message}", Toast.LENGTH_LONG).show() }
             }
         }
