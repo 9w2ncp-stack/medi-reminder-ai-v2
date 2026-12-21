@@ -7,9 +7,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Encrypted, additive backups. Restore never clears the live database:
+ * Password-free JSON backups. Restore never clears the live database:
  * rows are merged by primary key so an imported file cannot erase newer local data.
- * Legacy v1 JSON backups remain importable for backwards compatibility.
+ * Legacy unencrypted v1 JSON backups remain importable for backwards compatibility.
  */
 object BackupRestore {
     private const val PAYLOAD_FORMAT = "MEDI-REMINDER-BACKUP"
