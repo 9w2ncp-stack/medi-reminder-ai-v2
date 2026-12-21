@@ -7,8 +7,8 @@ import com.google.firebase.messaging.FirebaseMessaging
 import java.util.UUID
 
 /**
- * Privacy-first communication bridge. Analytics is disabled by default and only
- * enabled after an explicit user choice. Patient and health data are never sent.
+ * Privacy-first communication bridge. Developer announcements are enabled by default;
+ * anonymous analytics remains disabled until the user explicitly opts in. Patient and health data are never sent.
  */
 class CommunicationManager(context: Context) {
     private val appContext = context.applicationContext
@@ -16,7 +16,7 @@ class CommunicationManager(context: Context) {
     private val functions = FirebaseFunctions.getInstance("asia-southeast1")
 
     fun analyticsConsentGranted() = prefs.getBoolean(KEY_ANALYTICS_CONSENT, false)
-    fun notificationsEnabled() = prefs.getBoolean(KEY_NOTIFICATIONS_ENABLED, false)
+    fun notificationsEnabled() = prefs.getBoolean(KEY_NOTIFICATIONS_ENABLED, true)
 
     fun installationId(): String {
         prefs.getString(KEY_INSTALLATION_ID, null)?.takeIf { it.isNotBlank() }?.let { return it }
