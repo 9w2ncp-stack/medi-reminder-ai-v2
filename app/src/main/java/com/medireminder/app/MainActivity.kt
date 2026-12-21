@@ -1278,25 +1278,25 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         label(tr("PENGUMUMAN & NOTIFIKASI PEMBANGUN", "DEVELOPER ANNOUNCEMENTS & NOTIFICATIONS"))
         val notificationsOn = communication.notificationsEnabled()
         card(tr(
-            "Pengumuman termasuk keluaran versi baharu, penyelenggaraan dan makluman teknikal. Tetapan ini berasingan daripada persetujuan statistik. Kebenaran notifikasi Android juga diperlukan.",
-            "Announcements include new releases, maintenance and technical notices. This setting is separate from analytics consent. Android notification permission is also required."
+            "Pengumuman pembangun diaktifkan secara automatik selepas pemasangan. Tiada persetujuan khas dalam aplikasi diperlukan. Anda boleh mematikannya di sini. Android tetap mengawal kebenaran paparan notifikasi pada peranti.",
+            "Developer announcements are enabled automatically after installation. No separate in-app consent is required. You can turn them off here. Android still controls notification display permission on the device."
         ))
-        button(if (notificationsOn) tr("Matikan Pengumuman Pembangun", "Turn Off Developer Announcements") else tr("Aktifkan Pengumuman Pembangun", "Enable Developer Announcements")) {
-            if (notificationsOn) {
-                communication.setNotificationsEnabled(false) {
-                    runOnUiThread { showCommunicationSettings() }
-                }
-            } else if (android.os.Build.VERSION.SDK_INT >= 33 &&
-                ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 746)
-                Toast.makeText(this, tr("Benarkan notifikasi Android untuk mengaktifkan pengumuman.", "Allow Android notifications to enable announcements."), Toast.LENGTH_LONG).show()
-            } else {
-                communication.setNotificationsEnabled(true) { ok ->
-                    runOnUiThread {
-                        val message = if (ok) tr("Pendaftaran notifikasi berjaya.", "Notification registration complete.") else tr("Pendaftaran menunggu sambungan Firebase/App Check.", "Registration is waiting for Firebase/App Check connectivity.")
-                        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
-                        showCommunicationSettings()
+        button(if (notificationsOn) tr("Matikan Pengumuman Pembangun", "Turn Off Developer Announcements") else tr("Aktifkan Semula Pengumuman", "Re-enable Developer Announcements")) {
+            communication.setNotificationsEnabled(!notificationsOn) { ok ->
+                runOnUiThread {
+                    val permissionGranted = android.os.Build.VERSION.SDK_INT < 33 ||
+                        ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+                    val message = when {
+                        !notificationsOn && !permissionGranted -> tr(
+                            "Pengumuman diaktifkan dalam aplikasi. Untuk paparan notifikasi, benarkan MYMEDIVIA melalui tetapan notifikasi Android.",
+                            "Announcements are enabled in the app. To display notifications, allow MYMEDIVIA in Android notification settings."
+                        )
+                        !notificationsOn && !ok -> tr("Pengumuman diaktifkan. Pendaftaran pelayan akan dicuba semula apabila sambungan tersedia.", "Announcements are enabled. Server registration will retry when connectivity is available.")
+                        !notificationsOn -> tr("Pengumuman pembangun diaktifkan.", "Developer announcements enabled.")
+                        else -> tr("Pengumuman pembangun dimatikan.", "Developer announcements disabled.")
                     }
+                    Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                    showCommunicationSettings()
                 }
             }
         }
