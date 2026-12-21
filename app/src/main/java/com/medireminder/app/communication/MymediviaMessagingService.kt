@@ -21,7 +21,7 @@ class MymediviaMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         super.onMessageReceived(message)
         val prefs = getSharedPreferences("mymedivia_communication", Context.MODE_PRIVATE)
-        if (!prefs.getBoolean("broadcast_notifications_enabled", false)) return
+        if (!prefs.getBoolean("broadcast_notifications_enabled", true)) return
 
         val title = message.data["title"] ?: message.notification?.title ?: "MYMEDIVIA"
         val body = message.data["body"] ?: message.notification?.body ?: return
