@@ -41,6 +41,11 @@ class CommunicationManager(context: Context) {
         } else if (prefs.getBoolean(KEY_DELETE_PENDING, false)) {
             deleteAnalyticsInstallation()
         }
+        if (notificationsEnabled()) {
+            setNotificationsEnabled(true)
+        } else if (prefs.getBoolean(KEY_NOTIFICATION_DELETE_PENDING, false)) {
+            unregisterDevice()
+        }
     }
 
     private fun deleteAnalyticsInstallation(onComplete: ((Boolean) -> Unit)? = null) {
@@ -72,10 +77,8 @@ class CommunicationManager(context: Context) {
     fun setNotificationsEnabled(enabled: Boolean, onComplete: ((Boolean) -> Unit)? = null) {
         prefs.edit().putBoolean(KEY_NOTIFICATIONS_ENABLED, enabled).apply()
         if (!enabled) {
-            functions.getHttpsCallable("unregisterDevice").call(
-                hashMapOf("installationId" to installationId())
-            ).addOnSuccessListener { onComplete?.invoke(true) }
-                .addOnFailureListener { onComplete?.invoke(false) }
+            prefs.edit().putBoolean(KEY_NOTIFICATION_DELETE_PENDING, true).apply()
+            unregisterDevice(onComplete)
             return
         }
         FirebaseMessaging.getInstance().token
@@ -90,6 +93,17 @@ class CommunicationManager(context: Context) {
                     .addOnFailureListener { onComplete?.invoke(false) }
             }
             .addOnFailureListener { onComplete?.invoke(false) }
+    }
+
+    private fun unregisterDevice(onComplete: ((Boolean) -> Unit)? = null) {
+        functions.getHttpsCallable("unregisterDevice").call(
+            hashMapOf("installationId" to installationId())
+        ).addOnSuccessListener {
+            prefs.edit().putBoolean(KEY_NOTIFICATION_DELETE_PENDING, false).apply()
+            onComplete?.invoke(true)
+        }.addOnFailureListener {
+            onComplete?.invoke(false)
+        }
     }
 
     fun refreshMessagingToken(token: String) {
@@ -122,5 +136,6 @@ class CommunicationManager(context: Context) {
         private const val KEY_NOTIFICATIONS_ENABLED = "broadcast_notifications_enabled"
         private const val KEY_INSTALLATION_ID = "anonymous_installation_id"
         private const val KEY_DELETE_PENDING = "analytics_delete_pending"
+        private const val KEY_NOTIFICATION_DELETE_PENDING = "notification_delete_pending"
     }
 }
