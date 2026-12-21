@@ -140,16 +140,13 @@ class MainActivity : FragmentActivity(), SensorEventListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        FirebaseApp.initializeApp(this)
         runCatching {
-            FirebaseApp.initializeApp(this)
             FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
                 PlayIntegrityAppCheckProviderFactory.getInstance()
             )
-            val communication = CommunicationManager(this)
-            communication.applyStoredAnalyticsConsent()
-            if (communication.analyticsConsentGranted()) communication.sendHeartbeat()
-            if (communication.notificationsEnabled()) communication.setNotificationsEnabled(true)
         }
+        CommunicationManager(this).applyStoredAnalyticsConsent()
         // Keep app content below Android status bar; prevent title overlapping system clock/icons.
         WindowCompat.setDecorFitsSystemWindows(window, true)
         window.statusBarColor = darkGreen
