@@ -1,0 +1,31 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAdmin() {
+      return request.auth != null && request.auth.token.admin == true;
+    }
+
+    // Published announcements contain no patient or health information.
+    match /broadcasts/{messageId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // Device and analytics records are written by trusted Cloud Functions only.
+    match /deviceRegistrations/{installationId} {
+      allow read, write: if false;
+    }
+    match /analyticsInstallations/{installationId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+    match /analyticsDaily/{dayId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+    match /adminAudit/{entryId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+  }
+}
