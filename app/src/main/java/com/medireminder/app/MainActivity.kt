@@ -3379,7 +3379,66 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         if (!requirePatient()) return
         base(tr("Rawatan Susulan NCD", "NCD Follow-up Care"))
         card(tr("Rekod khas lawatan klinik untuk diabetes, tekanan darah dan pemantauan NCD. Setiap rekod disimpan mengikut profil pesakit.", "Dedicated clinic-visit records for diabetes, blood pressure and NCD monitoring. Each record is stored under the selected patient profile."))
-        label(tr("Tambah lawatan akan datang", "Add a future visit"))
+
+        val ncdDashboardCard = TextView(this).apply {
+            text = tr("Memuat ringkasan NCD...", "Loading NCD summary...")
+            textSize = 15f
+            setTextColor(Color.BLACK)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = rounded(Color.WHITE)
+        }
+        body.addView(ncdDashboardCard, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
+        lifecycleScope.launch {
+            // DAO filters by selected patient and orders visits newest first.
+            val dashboardVisits = db.dao().ncdVisits(selectedPatientId).first()
+            val latestVisit = dashboardVisits.firstOrNull()
+            val isoDateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }
+            fun isValidIsoDate(value: String): Boolean {
+                val parsed = runCatching { isoDateFormat.parse(value) }.getOrNull()
+                return parsed != null && isoDateFormat.format(parsed) == value
+            }
+            val today = isoDateFormat.format(java.util.Date())
+            val nextFollowUp = dashboardVisits.asSequence()
+                .map { it.followUpDate.trim() }
+                .filter { isValidIsoDate(it) && it >= today }
+                .minOrNull()
+
+            // Read each metric from its newest visit that contains a value.
+            val latestBpVisit = dashboardVisits.firstOrNull { it.systolic != null && it.diastolic != null }
+            val latestWeightVisit = dashboardVisits.firstOrNull { it.weightKg != null }
+            val latestBmiVisit = dashboardVisits.firstOrNull { it.bmi != null }
+            val latestHba1cVisit = dashboardVisits.firstOrNull { it.hba1cPercent != null }
+            val latestGlucoseVisit = dashboardVisits.firstOrNull { it.glucoseMmol != null }
+
+            fun visitDateOrDash(visit: NcdVisit?): String =
+                visit?.visitDate?.takeIf { it.isNotBlank() } ?: "—"
+
+            val dashboardText = buildString {
+                append(tr("Jumlah lawatan direkodkan: ", "Total visits recorded: "))
+                append(dashboardVisits.size)
+                append("\n")
+                append(tr("Lawatan terakhir: ", "Latest visit: "))
+                append(visitDateOrDash(latestVisit))
+                append("\n")
+                append(tr("Tekanan darah: ", "Blood pressure: "))
+                append(latestBpVisit?.let { "${it.systolic}/${it.diastolic} mmHg · ${it.visitDate}" } ?: "—")
+                append("\n")
+                append(tr("Berat: ", "Weight: "))
+                append(latestWeightVisit?.let { "${it.weightKg} kg · ${it.visitDate}" } ?: "—")
+                append("  ·  BMI: ")
+                append(latestBmiVisit?.let { "${"%.1f".format(Locale.US, it.bmi)} · ${it.visitDate}" } ?: "—")
+                append("\n")
+                append("HbA1c: ")
+                append(latestHba1cVisit?.let { "${it.hba1cPercent}% · ${it.visitDate}" } ?: "—")
+                append("  ·  ")
+                append(tr("Glukosa: ", "Glucose: "))
+                append(latestGlucoseVisit?.let { "${it.glucoseMmol} mmol/L · ${it.visitDate}" } ?: "—")
+                append("\n")
+                append(tr("Susulan akan datang: ", "Next follow-up: "))
+                append(nextFollowUp ?: tr("Belum direkodkan", "Not recorded"))
+            }
+            runOnUiThread { ncdDashboardCard.text = dashboardText }
+        }        label(tr("Tambah lawatan akan datang", "Add a future visit"))
         val visitDate = field("Tarikh lawatan")
         val clinic = field("Nama klinik / hospital")
         val weight = field("Berat (kg)").apply { inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL }
