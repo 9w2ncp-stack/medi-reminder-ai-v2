@@ -1,0 +1,33 @@
+name: Validate MYMEDIVIA Admin Communication Backend
+
+on:
+  pull_request:
+    branches: [ "feature/ncd-remove-import-button" ]
+    paths:
+      - "functions/**"
+      - "firebase.json"
+      - "firestore.rules"
+      - ".github/workflows/admin-communication-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  functions-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: functions/package.json
+      - name: Install dependencies
+        working-directory: functions
+        run: npm install
+      - name: Compile Cloud Functions
+        working-directory: functions
+        run: npm run build
