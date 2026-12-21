@@ -17,7 +17,7 @@
     .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
     .metric{background:#edf5ef;border-radius:12px;padding:14px}.metric strong{display:block;font-size:27px}
     .muted{color:#60766a;font-size:13px}.status{padding:10px;border-radius:10px;background:#f1f5f2;white-space:pre-wrap}
-    .hidden{display:none}.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1}
+    .hidden{display:none}.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1}\n    .history-item{border:1px solid #d7e6dc;border-radius:12px;padding:14px;margin:10px 0}.history-item h3{margin:0 0 6px;font-size:16px}.history-meta{font-size:12px;color:#60766a;margin-bottom:8px}.history-body{white-space:pre-wrap;overflow-wrap:anywhere}
   </style>
 </head>
 <body>
@@ -90,7 +90,7 @@
   import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-functions.js";
 
   const $ = id => document.getElementById(id);
-  let app, auth, functions, analyticsCall, broadcastCall;
+  let app, auth, functions, analyticsCall, broadcastCall, historyCall;
   const show = (id, yes) => $(id).classList.toggle("hidden", !yes);
 
   $("connect").addEventListener("click", async () => {
@@ -105,7 +105,7 @@
       auth = getAuth(app);
       functions = getFunctions(app, "asia-southeast1");
       analyticsCall = httpsCallable(functions, "getAdminAnalytics");
-      broadcastCall = httpsCallable(functions, "sendBroadcast");
+      broadcastCall = httpsCallable(functions, "sendBroadcast");\n      historyCall = httpsCallable(functions, "getBroadcastHistory");
       show("login", true);
       $("setupStatus").textContent = "Firebase disambungkan. Log masuk dengan akaun pentadbir.";
       onAuthStateChanged(auth, user => {
@@ -145,6 +145,38 @@
     }
   }
   $("refresh").addEventListener("click", loadAnalytics);
+  $("refreshHistory").addEventListener("click", loadHistory);
+
+  async function loadHistory() {
+    $("historyStatus").textContent = "Memuat sejarah pengumuman…";
+    $("historyList").replaceChildren();
+    try {
+      const result = (await historyCall()).data;
+      const items = Array.isArray(result.items) ? result.items : [];
+      if (!items.length) {
+        $("historyStatus").textContent = "Belum ada pengumuman diterbitkan.";
+        return;
+      }
+      $("historyStatus").textContent = items.length + " pengumuman terkini (maksimum 50).";
+      for (const item of items) {
+        const card = document.createElement("article");
+        card.className = "history-item";
+        const heading = document.createElement("h3");
+        heading.textContent = item.title || "Tanpa tajuk";
+        const meta = document.createElement("div");
+        meta.className = "history-meta";
+        const date = item.createdAt ? new Date(item.createdAt).toLocaleString("ms-MY") : "Tarikh tidak tersedia";
+        meta.textContent = [date, item.category, "Sasaran: " + (item.targetVersion || "all"), item.status].join(" · ");
+        const body = document.createElement("div");
+        body.className = "history-body";
+        body.textContent = item.body || "";
+        card.append(heading, meta, body);
+        $("historyList").append(card);
+      }
+    } catch (error) {
+      $("historyStatus").textContent = error.message || String(error);
+    }
+  }
   $("signOut").addEventListener("click", () => signOut(auth));
 
   $("send").addEventListener("click", async () => {
