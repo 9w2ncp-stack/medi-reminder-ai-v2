@@ -960,6 +960,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         "Pulihkan Backup JSON" to "Restore JSON Backup",
         "Pulihkan Backup Lama Tersulit" to "Restore Legacy Encrypted Backup",
         "Backup JSON tanpa kata laluan berjaya disimpan. Simpan fail dengan selamat." to "Password-free JSON backup saved. Store the file securely.",
+        "Backup JSON baharu tidak memerlukan kata laluan. AMARAN: fail ini tidak disulitkan dan mengandungi maklumat kesihatan peribadi. Simpan di lokasi dipercayai, jangan kongsi, dan padam salinan yang tidak diperlukan. Pemulihan menggabungkan data tanpa memadam rekod sedia ada." to "New JSON backups do not require a password. WARNING: this file is not encrypted and contains personal health information. Store it securely, do not share it, and delete unnecessary copies. Restore merges data without deleting existing records.",
         "Backup & Pulihkan Data" to "Backup & Restore Data",
         "Eksport / Simpan Backup Tersulit" to "Export / Save Encrypted Backup",
         "Tetapkan kata laluan backup" to "Set backup password",
