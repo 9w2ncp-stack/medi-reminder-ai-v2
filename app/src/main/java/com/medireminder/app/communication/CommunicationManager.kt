@@ -2,8 +2,6 @@ package com.medireminder.app.communication
 
 import android.content.Context
 import android.os.Build
-import android.os.Bundle
-import com.google.firebase.analytics.FirebaseAnalytics
 import com.google.firebase.functions.FirebaseFunctions
 import com.google.firebase.messaging.FirebaseMessaging
 import java.util.UUID
@@ -15,8 +13,7 @@ import java.util.UUID
 class CommunicationManager(context: Context) {
     private val appContext = context.applicationContext
     private val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-    private val analytics = FirebaseAnalytics.getInstance(appContext)
-    private val functions = FirebaseFunctions.getInstance()
+    private val functions = FirebaseFunctions.getInstance("asia-southeast1")
 
     fun analyticsConsentGranted() = prefs.getBoolean(KEY_ANALYTICS_CONSENT, false)
     fun notificationsEnabled() = prefs.getBoolean(KEY_NOTIFICATIONS_ENABLED, false)
@@ -30,25 +27,31 @@ class CommunicationManager(context: Context) {
 
     fun setAnalyticsConsent(enabled: Boolean, onComplete: ((Boolean) -> Unit)? = null) {
         prefs.edit().putBoolean(KEY_ANALYTICS_CONSENT, enabled).apply()
-        analytics.setAnalyticsCollectionEnabled(enabled)
         if (!enabled) {
-            analytics.setUserId(null)
-            onComplete?.invoke(true)
+            prefs.edit().putBoolean(KEY_DELETE_PENDING, true).apply()
+            deleteAnalyticsInstallation(onComplete)
             return
         }
-        analytics.setUserId(installationId())
-        analytics.setUserProperty("app_version", appVersion())
-        analytics.logEvent("privacy_consent_granted", Bundle().apply {
-            putString("consent_version", "2026-12-21-v1")
-        })
         sendHeartbeat(onComplete)
     }
 
     fun applyStoredAnalyticsConsent() {
-        val enabled = analyticsConsentGranted()
-        analytics.setAnalyticsCollectionEnabled(enabled)
-        analytics.setUserId(if (enabled) installationId() else null)
-        if (enabled) analytics.setUserProperty("app_version", appVersion())
+        if (analyticsConsentGranted()) {
+            sendHeartbeat()
+        } else if (prefs.getBoolean(KEY_DELETE_PENDING, false)) {
+            deleteAnalyticsInstallation()
+        }
+    }
+
+    private fun deleteAnalyticsInstallation(onComplete: ((Boolean) -> Unit)? = null) {
+        functions.getHttpsCallable("deleteAnalyticsInstallation").call(
+            hashMapOf("installationId" to installationId())
+        ).addOnSuccessListener {
+            prefs.edit().putBoolean(KEY_DELETE_PENDING, false).apply()
+            onComplete?.invoke(true)
+        }.addOnFailureListener {
+            onComplete?.invoke(false)
+        }
     }
 
     fun sendHeartbeat(onComplete: ((Boolean) -> Unit)? = null) {
@@ -118,5 +121,6 @@ class CommunicationManager(context: Context) {
         private const val KEY_ANALYTICS_CONSENT = "analytics_consent"
         private const val KEY_NOTIFICATIONS_ENABLED = "broadcast_notifications_enabled"
         private const val KEY_INSTALLATION_ID = "anonymous_installation_id"
+        private const val KEY_DELETE_PENDING = "analytics_delete_pending"
     }
 }
