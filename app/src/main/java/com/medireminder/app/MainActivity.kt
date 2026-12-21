@@ -48,7 +48,7 @@ class MainActivity : FragmentActivity() {
     private val RESTORE_BACKUP = 8102
     private val CREATE_REPORT_PDF = 8103
     private var pendingReportText: String = ""
-    private var pendingBackupPassword: CharArray? = null
+    private var restoreToFirstRun = false
     private var unlockPromptShowing = false
     private var appUnlocked = false
     private val securityPrefs by lazy { getSharedPreferences("medi_reminder", MODE_PRIVATE) }
@@ -516,6 +516,7 @@ class MainActivity : FragmentActivity() {
         base("Pendaftaran Profil Pertama")
         label("PROFIL PEMILIK")
         card("Daftar profil pertama untuk mula menggunakan MYMEDIVIA. Tiada login, ID atau kata laluan diperlukan.")
+        button("Pulihkan Backup Sebelum Pendaftaran") { startRestoreBackup(true) }
         val name = field("Nama penuh")
         val phone = field("Nombor telefon (pilihan)")
         val clinic = field("Klinik kesihatan (pilihan)")
@@ -1211,61 +1212,43 @@ class MainActivity : FragmentActivity() {
         } finally { document.close() }
     }
 
-    private fun requestBackupPassword(title: String, onAccepted: (CharArray) -> Unit) {
-        val input = EditText(this).apply {
-            hint = "Kata laluan backup (minimum 10 aksara)"
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setPadding(dp(16), dp(12), dp(16), dp(12))
+    private fun startRestoreBackup(fromFirstRun: Boolean) {
+        restoreToFirstRun = fromFirstRun
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        AlertDialog.Builder(this)
-            .setTitle(title)
-            .setMessage("Gunakan kata laluan yang kuat dan simpan di tempat selamat. Kata laluan ini tidak boleh dipulihkan oleh aplikasi.")
-            .setView(input)
-            .setNegativeButton("Batal", null)
-            .setPositiveButton("Teruskan") { _, _ ->
-                val value = input.text.toString()
-                if (value.length < 10) {
-                    Toast.makeText(this, "Kata laluan mesti sekurang-kurangnya 10 aksara.", Toast.LENGTH_LONG).show()
-                } else onAccepted(value.toCharArray())
-            }.show()
+        startActivityForResult(intent, RESTORE_BACKUP)
     }
 
     private fun backupInfo() {
         base("Backup & Pulihkan Data")
-        card("Backup mengandungi profil, ubat, jadual, temu janji, rekod kesihatan, stok, log pengambilan, kebenaran penjaga dan audit. Fail baharu disulitkan dengan kata laluan. Pemulihan menggabungkan rekod dan tidak memadam data sedia ada.")
-        button("Eksport / Simpan Backup Tersulit") {
-            requestBackupPassword("Tetapkan kata laluan backup") { password ->
-                pendingBackupPassword?.fill(0.toChar())
-                pendingBackupPassword = password
-                val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                    addCategory(Intent.CATEGORY_OPENABLE)
-                    type = "application/octet-stream"
-                    putExtra(Intent.EXTRA_TITLE, "medi-reminder-backup.mrbak")
-                }
-                startActivityForResult(intent, CREATE_BACKUP)
+        card("Backup merangkumi profil, ubat, jadual, temu janji, rekod kesihatan, stok, log pengambilan, kebenaran penjaga dan audit. Backup baharu tidak menggunakan kata laluan atau penyulitan. Simpan fail di lokasi yang selamat. Pemulihan menggabungkan rekod dan tidak memadam data sedia ada. Backup lama yang disulitkan dengan kata laluan tidak disokong dalam aliran tanpa kata laluan ini.")
+        button("Eksport / Simpan Backup") {
+            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "application/json"
+                putExtra(Intent.EXTRA_TITLE, "mymedivia-backup.json")
             }
+            startActivityForResult(intent, CREATE_BACKUP)
         }
-        button("Pulihkan daripada Backup") {
-            requestBackupPassword("Masukkan kata laluan backup") { password ->
-                pendingBackupPassword?.fill(0.toChar())
-                pendingBackupPassword = password
-                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                    addCategory(Intent.CATEGORY_OPENABLE)
-                    type = "*/*"
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-                startActivityForResult(intent, RESTORE_BACKUP)
-            }
-        }
+        button("Pulihkan daripada Backup") { startRestoreBackup(false) }
         button("Kembali") { showHome() }
     }
 
     @Deprecated("Use of Activity Result API can be added in a later UI refactor")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (resultCode != RESULT_OK) return
+        if (resultCode != RESULT_OK) {
+            if (requestCode == RESTORE_BACKUP) restoreToFirstRun = false
+            return
+        }
         val uri: Uri? = data?.data
-        val safeUri = uri ?: return
+        val safeUri = uri ?: run {
+            if (requestCode == RESTORE_BACKUP) restoreToFirstRun = false
+            return
+        }
         if (requestCode == CREATE_REPORT_PDF) {
             try {
                 saveReportPdf(safeUri, pendingReportText)
@@ -1278,27 +1261,42 @@ class MainActivity : FragmentActivity() {
         lifecycleScope.launch {
             try {
                 if (requestCode == CREATE_BACKUP) {
-                    val password = pendingBackupPassword ?: error("Kata laluan backup tiada.")
-                    try {
-                        BackupRestore.export(this@MainActivity, safeUri, db, password)
-                    } finally {
-                        password.fill(0.toChar())
-                        pendingBackupPassword = null
-                    }
-                    runOnUiThread { Toast.makeText(this@MainActivity, "Backup tersulit berjaya disimpan.", Toast.LENGTH_LONG).show() }
+                    BackupRestore.export(this@MainActivity, safeUri, db)
+                    runOnUiThread { Toast.makeText(this@MainActivity, "Backup berjaya disimpan tanpa kata laluan.", Toast.LENGTH_LONG).show() }
                 } else if (requestCode == RESTORE_BACKUP) {
-                    val password = pendingBackupPassword ?: error("Kata laluan backup tiada.")
-                    try {
-                        BackupRestore.restore(this@MainActivity, safeUri, db, password)
-                    } finally {
-                        password.fill(0.toChar())
-                        pendingBackupPassword = null
-                    }
+                    BackupRestore.restore(this@MainActivity, safeUri, db)
                     db.dao().allMedicines().forEach { ReminderScheduler.scheduleMedicine(this@MainActivity, it) }
                     db.dao().allAppointments().forEach { ReminderScheduler.scheduleAppointment(this@MainActivity, it) }
-                    runOnUiThread { Toast.makeText(this@MainActivity, "Data backup berjaya digabungkan. Data sedia ada tidak dipadam.", Toast.LENGTH_LONG).show() }
+                    if (restoreToFirstRun) {
+                        val restoredProfiles = db.dao().allPatients().filter { !it.archived }
+                        val firstProfile = restoredProfiles.firstOrNull()
+                            ?: error("Backup tiada profil aktif untuk dipulihkan.")
+                        val prefs = getSharedPreferences("medi_reminder", MODE_PRIVATE)
+                        val uid = firstProfile.ownerUid.takeIf { it.isNotBlank() }
+                            ?: prefs.getString("owner_uid_lock", null)?.takeIf { it.isNotBlank() }
+                            ?: "local_" + UUID.randomUUID().toString()
+                        if (firstProfile.ownerUid.isBlank()) db.dao().claimUnownedPatients(uid)
+                        activeAccountUid = uid
+                        activeAccountName = firstProfile.name
+                        val active = ensureOfflineProfile(uid, firstProfile.name)
+                            ?: error("Profil backup berjaya dibaca tetapi tidak dapat diaktifkan.")
+                        prefs.edit().putString("owner_uid_lock", uid)
+                            .putString("local_device_owner_uid", uid)
+                            .putLong("selected_patient_id", active.id)
+                            .putLong("offline_profile_patient_id_$uid", active.id).apply()
+                        selectedPatientId = active.id
+                        restoreToFirstRun = false
+                        runOnUiThread {
+                            Toast.makeText(this@MainActivity, "Backup berjaya dipulihkan. Profil sedia digunakan.", Toast.LENGTH_LONG).show()
+                            showHome()
+                        }
+                    } else {
+                        restoreToFirstRun = false
+                        runOnUiThread { Toast.makeText(this@MainActivity, "Data backup berjaya digabungkan. Data sedia ada tidak dipadam.", Toast.LENGTH_LONG).show() }
+                    }
                 }
             } catch (e: Exception) {
+                if (requestCode == RESTORE_BACKUP) restoreToFirstRun = false
                 runOnUiThread { Toast.makeText(this@MainActivity, "Gagal: ${e.message}", Toast.LENGTH_LONG).show() }
             }
         }
