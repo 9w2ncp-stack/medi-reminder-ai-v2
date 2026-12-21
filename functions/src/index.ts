@@ -41,6 +41,18 @@ export const recordInstallHeartbeat = onCall(
   }
 );
 
+export const deleteAnalyticsInstallation = onCall(
+  { enforceAppCheck: true, region: "asia-southeast1" },
+  async (request) => {
+    const { installationId } = request.data ?? {};
+    if (!validInstallationId(installationId)) {
+      throw new HttpsError("invalid-argument", "Invalid installation ID.");
+    }
+    await db.collection("analyticsInstallations").doc(installationId).delete();
+    return { deleted: true };
+  }
+);
+
 export const registerDevice = onCall(
   { enforceAppCheck: true, region: "asia-southeast1" },
   async (request) => {
