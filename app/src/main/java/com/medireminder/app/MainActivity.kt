@@ -85,6 +85,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     private var pendingReportText: String = ""
     private var pendingCameraFile: File? = null
     private var pendingBackupPassword: CharArray? = null
+    private var restoreToFirstRun: Boolean = false
     private var stepTrackingActive = false
     private var headerClockView: TextView? = null
     private val headerClockHandler = Handler(Looper.getMainLooper())
@@ -954,6 +955,11 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         "Kata laluan backup (minimum 10 aksara)" to "Backup password (at least 10 characters)",
         "Teruskan" to "Continue",
         "Kata laluan mesti sekurang-kurangnya 10 aksara." to "The password must be at least 10 characters.",
+        "Pulihkan Backup Sedia Ada" to "Restore Existing Backup",
+        "Eksport Backup JSON Tanpa Kata Laluan" to "Export Password-Free JSON Backup",
+        "Pulihkan Backup JSON" to "Restore JSON Backup",
+        "Pulihkan Backup Lama Tersulit" to "Restore Legacy Encrypted Backup",
+        "Backup JSON tanpa kata laluan berjaya disimpan. Simpan fail dengan selamat." to "Password-free JSON backup saved. Store the file securely.",
         "Backup & Pulihkan Data" to "Backup & Restore Data",
         "Eksport / Simpan Backup Tersulit" to "Export / Save Encrypted Backup",
         "Tetapkan kata laluan backup" to "Set backup password",
@@ -1413,6 +1419,17 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         base("Pendaftaran Profil Pertama")
         label("PROFIL PEMILIK")
         card("Daftar profil pertama untuk mula menggunakan MYMEDIVIA. Tiada login, ID atau kata laluan diperlukan.")
+        button("Pulihkan Backup Sedia Ada") {
+            restoreToFirstRun = true
+            pendingBackupPassword?.fill(0.toChar())
+            pendingBackupPassword = null
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "application/json"
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivityForResult(intent, RESTORE_BACKUP)
+        }
         val name = field("Nama penuh")
         val phone = field("Nombor telefon (pilihan)")
         val clinic = field("Klinik kesihatan (pilihan)")
@@ -3731,21 +3748,31 @@ class MainActivity : FragmentActivity(), SensorEventListener {
 
     private fun backupInfo() {
         base("Backup & Pulihkan Data")
-        card("Backup mengandungi profil, ubat, jadual, temu janji, rekod kesihatan, stok, log pengambilan, kebenaran penjaga dan audit. Fail baharu disulitkan dengan kata laluan. Pemulihan menggabungkan rekod dan tidak memadam data sedia ada.")
-        button("Eksport / Simpan Backup Tersulit") {
-            requestBackupPassword("Tetapkan kata laluan backup") { password ->
-                pendingBackupPassword?.fill(0.toChar())
-                pendingBackupPassword = password
-                val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                    addCategory(Intent.CATEGORY_OPENABLE)
-                    type = "application/octet-stream"
-                    putExtra(Intent.EXTRA_TITLE, "medi-reminder-backup.mrbak")
-                }
-                startActivityForResult(intent, CREATE_BACKUP)
+        card("Backup JSON baharu tidak memerlukan kata laluan. AMARAN: fail ini tidak disulitkan dan mengandungi maklumat kesihatan peribadi. Simpan di lokasi dipercayai, jangan kongsi, dan padam salinan yang tidak diperlukan. Pemulihan menggabungkan data tanpa memadam rekod sedia ada.")
+        button("Eksport Backup JSON Tanpa Kata Laluan") {
+            pendingBackupPassword?.fill(0.toChar())
+            pendingBackupPassword = null
+            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "application/json"
+                putExtra(Intent.EXTRA_TITLE, "mymedivia-backup.json")
             }
+            startActivityForResult(intent, CREATE_BACKUP)
         }
-        button("Pulihkan daripada Backup") {
-            requestBackupPassword("Masukkan kata laluan backup") { password ->
+        button("Pulihkan Backup JSON") {
+            restoreToFirstRun = false
+            pendingBackupPassword?.fill(0.toChar())
+            pendingBackupPassword = null
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "application/json"
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivityForResult(intent, RESTORE_BACKUP)
+        }
+        button("Pulihkan Backup Lama Tersulit") {
+            restoreToFirstRun = false
+            requestBackupPassword("Masukkan kata laluan backup lama") { password ->
                 pendingBackupPassword?.fill(0.toChar())
                 pendingBackupPassword = password
                 val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -3790,24 +3817,35 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         lifecycleScope.launch {
             try {
                 if (requestCode == CREATE_BACKUP) {
-                    val password = pendingBackupPassword ?: error("Kata laluan backup tiada.")
-                    try {
-                        BackupRestore.export(this@MainActivity, safeUri, db, password)
-                    } finally {
-                        password.fill(0.toChar())
-                        pendingBackupPassword = null
-                    }
-                    runOnUiThread { Toast.makeText(this@MainActivity, "Backup tersulit berjaya disimpan.", Toast.LENGTH_LONG).show() }
+                    BackupRestore.export(this@MainActivity, safeUri, db, null)
+                    runOnUiThread { Toast.makeText(this@MainActivity, "Backup JSON tanpa kata laluan berjaya disimpan. Simpan fail dengan selamat.", Toast.LENGTH_LONG).show() }
                 } else if (requestCode == RESTORE_BACKUP) {
-                    val password = pendingBackupPassword ?: error("Kata laluan backup tiada.")
+                    val password = pendingBackupPassword
                     try {
                         BackupRestore.restore(this@MainActivity, safeUri, db, password)
                     } finally {
-                        password.fill(0.toChar())
+                        password?.fill(0.toChar())
                         pendingBackupPassword = null
                     }
                     db.dao().allMedicines().forEach { ReminderScheduler.scheduleMedicine(this@MainActivity, it) }
                     db.dao().allAppointments().forEach { ReminderScheduler.scheduleAppointment(this@MainActivity, it) }
+                    if (restoreToFirstRun) {
+                        val importedProfiles = db.dao().allPatients()
+                        val firstProfile = importedProfiles.firstOrNull()
+                            ?: error("Backup tiada profil untuk dipulihkan.")
+                        val uid = firstProfile.ownerUid.ifBlank { "local_" + UUID.randomUUID().toString() }
+                        val prefs = getSharedPreferences("medi_reminder", MODE_PRIVATE)
+                        prefs.edit().putString("owner_uid_lock", uid)
+                            .putString("local_device_owner_uid", uid).apply()
+                        if (importedProfiles.any { it.ownerUid.isBlank() }) db.dao().claimUnownedPatients(uid)
+                        activeAccountUid = uid
+                        activeAccountName = firstProfile.name
+                        selectedPatientId = firstProfile.id
+                        prefs.edit().putLong("selected_patient_id", selectedPatientId)
+                            .putLong("offline_profile_patient_id_$uid", selectedPatientId).apply()
+                        restoreToFirstRun = false
+                        runOnUiThread { showHome() }
+                    }
                     runOnUiThread { Toast.makeText(this@MainActivity, "Data backup berjaya digabungkan. Data sedia ada tidak dipadam.", Toast.LENGTH_LONG).show() }
                 }
             } catch (e: Exception) {
