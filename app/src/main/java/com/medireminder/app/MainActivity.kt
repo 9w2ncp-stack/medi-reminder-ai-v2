@@ -3388,35 +3388,50 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         }
         body.addView(ncdDashboardCard, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
         lifecycleScope.launch {
+            // DAO returns this patient's visits ordered by visitDate DESC.
             val dashboardVisits = db.dao().ncdVisits(selectedPatientId).first()
-            val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
-            val nextFollowUp = dashboardVisits.map { it.followUpDate.trim() }
-                .filter { it.matches(Regex("""\d{4}-\d{2}-\d{2}""")) && it >= today }
-                .minOrNull()
             val latestVisit = dashboardVisits.firstOrNull()
+            val isoDateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }
+            fun isValidIsoDate(value: String): Boolean {
+                val parsed = runCatching { isoDateFormat.parse(value) }.getOrNull()
+                return parsed != null && isoDateFormat.format(parsed) == value
+            }
+            val today = isoDateFormat.format(java.util.Date())
+            val nextFollowUp = dashboardVisits.asSequence()
+                .map { it.followUpDate.trim() }
+                .filter { isValidIsoDate(it) && it >= today }
+                .minOrNull()
+
+            // Each metric is taken from its most recent visit that actually contains that value.
+            val latestBpVisit = dashboardVisits.firstOrNull { it.systolic != null && it.diastolic != null }
+            val latestWeightVisit = dashboardVisits.firstOrNull { it.weightKg != null }
+            val latestBmiVisit = dashboardVisits.firstOrNull { it.bmi != null }
+            val latestHba1cVisit = dashboardVisits.firstOrNull { it.hba1cPercent != null }
+            val latestGlucoseVisit = dashboardVisits.firstOrNull { it.glucoseMmol != null }
+
+            fun visitDateOrDash(visit: NcdVisit?): String =
+                visit?.visitDate?.takeIf { it.isNotBlank() } ?: "—"
+
             val dashboardText = buildString {
                 append(tr("Jumlah lawatan direkodkan: ", "Total visits recorded: "))
                 append(dashboardVisits.size)
                 append("\n")
                 append(tr("Lawatan terakhir: ", "Latest visit: "))
-                append(latestVisit?.visitDate?.takeIf { it.isNotBlank() } ?: tr("Belum ada", "None yet"))
-                if (latestVisit != null) {
-                    val latestBp = if (latestVisit.systolic != null && latestVisit.diastolic != null) "${latestVisit.systolic}/${latestVisit.diastolic} mmHg" else "—"
-                    append("\n")
-                    append(tr("Tekanan darah: ", "Blood pressure: "))
-                    append(latestBp)
-                    append("\n")
-                    append(tr("Berat: ", "Weight: "))
-                    append(latestVisit.weightKg?.let { "$it kg" } ?: "—")
-                    append("  ·  BMI: ")
-                    append(latestVisit.bmi?.let { "%.1f".format(Locale.US, it) } ?: "—")
-                    append("\n")
-                    append("HbA1c: ")
-                    append(latestVisit.hba1cPercent?.let { "$it%" } ?: "—")
-                    append("  ·  ")
-                    append(tr("Glukosa: ", "Glucose: "))
-                    append(latestVisit.glucoseMmol?.let { "$it mmol/L" } ?: "—")
-                }
+                append(visitDateOrDash(latestVisit))
+                append("\n")
+                append(tr("Tekanan darah: ", "Blood pressure: "))
+                append(latestBpVisit?.let { "${it.systolic}/${it.diastolic} mmHg · ${it.visitDate}" } ?: "—")
+                append("\n")
+                append(tr("Berat: ", "Weight: "))
+                append(latestWeightVisit?.let { "${it.weightKg} kg · ${it.visitDate}" } ?: "—")
+                append("  ·  BMI: ")
+                append(latestBmiVisit?.let { "${"%.1f".format(Locale.US, it.bmi)} · ${it.visitDate}" } ?: "—")
+                append("\n")
+                append("HbA1c: ")
+                append(latestHba1cVisit?.let { "${it.hba1cPercent}% · ${it.visitDate}" } ?: "—")
+                append("  ·  ")
+                append(tr("Glukosa: ", "Glucose: "))
+                append(latestGlucoseVisit?.let { "${it.glucoseMmol} mmol/L · ${it.visitDate}" } ?: "—")
                 append("\n")
                 append(tr("Susulan akan datang: ", "Next follow-up: "))
                 append(nextFollowUp ?: tr("Belum direkodkan", "Not recorded"))
