@@ -30,6 +30,8 @@ import android.content.pm.PackageManager
 import androidx.core.app.ActivityCompat
 import androidx.core.view.WindowCompat
 import com.medireminder.app.reminders.ReminderScheduler
+import com.medireminder.app.notifications.NotificationHistory
+import com.medireminder.app.notifications.SavedAppNotification
 import android.graphics.Color
 import android.graphics.pdf.PdfDocument
 import android.graphics.Paint
@@ -325,6 +327,22 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
             setTextColor(Color.WHITE)
         }, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        titleRow.addView(TextView(this).apply {
+            val unread = NotificationHistory.all(this@MainActivity).count { !it.read }
+            text = if (unread > 0) "🔔 $unread" else "🔔"
+            textSize = 17f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            contentDescription = ui("Pusat Notifikasi")
+            setPadding(dp(7), dp(5), dp(7), dp(5))
+            background = GradientDrawable().apply {
+                setColor(Color.argb(45, 255, 255, 255))
+                cornerRadius = dp(12).toFloat()
+            }
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { showNotificationCentre() }
+        }, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, dp(42)).apply { rightMargin = dp(6) })
         titleRow.addView(TextView(this).apply {
             text = "⚙"
             textSize = 23f
@@ -1159,6 +1177,85 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         "en" -> englishUi[text] ?: text
         "ms_perak" -> perakUi[text] ?: perakize(text)
         else -> text
+    }
+
+    private fun showNotificationCentre() {
+        base(tr("Pusat Notifikasi", "Notification Centre"))
+        val notifications = NotificationHistory.all(this)
+        val unreadCount = notifications.count { !it.read }
+        card(tr("Jumlah notifikasi: ${notifications.size}  ·  Belum dibaca: $unreadCount", "Notifications: ${notifications.size}  ·  Unread: $unreadCount"))
+        button(tr("Tandakan semua sebagai dibaca", "Mark all as read")) {
+            NotificationHistory.markAllRead(this)
+            showNotificationCentre()
+        }
+        button(tr("Kosongkan semua sejarah", "Clear all history")) {
+            AlertDialog.Builder(this)
+                .setTitle(tr("Kosongkan sejarah notifikasi?", "Clear notification history?"))
+                .setMessage(tr("Semua rekod notifikasi yang disimpan akan dipadam.", "All saved notification records will be deleted."))
+                .setNegativeButton(tr("Batal", "Cancel"), null)
+                .setPositiveButton(tr("Padam", "Delete")) { _, _ ->
+                    NotificationHistory.clear(this)
+                    showNotificationCentre()
+                }.show()
+        }
+        label(tr("SEMUA NOTIFIKASI", "ALL NOTIFICATIONS"))
+        if (notifications.isEmpty()) {
+            card(tr("Belum ada notifikasi tersimpan. Notifikasi aplikasi akan direkodkan mulai sekarang.", "No notifications saved yet. App notifications will be recorded from now on."))
+            return
+        }
+        notifications.forEach { item ->
+            val status = if (item.read) tr("Sudah dibaca", "Read") else tr("Belum dibaca", "Unread")
+            val panel = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(15), dp(13), dp(15), dp(13))
+                background = rounded(Color.WHITE, dp(16).toFloat())
+            }
+            panel.addView(TextView(this).apply {
+                text = "${item.title}  ·  ${item.category}"
+                textSize = 16f
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                setTextColor(ink)
+            })
+            panel.addView(TextView(this).apply {
+                text = item.message
+                textSize = 14f
+                setTextColor(ink)
+                setPadding(0, dp(6), 0, dp(5))
+            })
+            panel.addView(TextView(this).apply {
+                text = "${NotificationHistory.dateLabel(item.timestamp)}  ·  $status"
+                textSize = 12f
+                setTextColor(muted)
+            })
+            panel.addView(TextView(this).apply {
+                text = tr("Lihat butiran", "View details")
+                textSize = 14f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(green)
+                setPadding(0, dp(10), 0, dp(4))
+                setOnClickListener {
+                    NotificationHistory.markRead(this@MainActivity, item.id)
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle(item.title)
+                        .setMessage("${item.message}\n\n${NotificationHistory.dateLabel(item.timestamp)}")
+                        .setPositiveButton(tr("Tutup", "Close"), null)
+                        .show()
+                }
+            })
+            panel.addView(TextView(this).apply {
+                text = tr("Padam notifikasi", "Delete notification")
+                textSize = 12f
+                setTextColor(Color.rgb(170, 65, 65))
+                setPadding(0, dp(6), 0, 0)
+                setOnClickListener {
+                    NotificationHistory.delete(this@MainActivity, item.id)
+                    showNotificationCentre()
+                }
+            })
+            body.addView(panel, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(10)
+            })
+        }
     }
 
     private fun showSettings() {
