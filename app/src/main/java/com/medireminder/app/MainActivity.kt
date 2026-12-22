@@ -1179,7 +1179,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         else -> text
     }
 
-    private fun showNotificationCentre() {
+    private fun showNotificationCentre(categoryFilter: String? = null) {
         base(tr("Pusat Notifikasi", "Notification Centre"))
         val notifications = NotificationHistory.all(this)
         val unreadCount = notifications.count { !it.read }
@@ -1198,12 +1198,19 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                     showNotificationCentre()
                 }.show()
         }
-        label(tr("SEMUA NOTIFIKASI", "ALL NOTIFICATIONS"))
-        if (notifications.isEmpty()) {
+        label(tr("TAPIS KATEGORI", "FILTER CATEGORY"))
+        listOf("SEMUA", "UBAT", "TEMUJANJI", "KESIHATAN", "SISTEM").forEach { category ->
+            button(if (category == "SEMUA") tr("Semua", "All") else category) {
+                showNotificationCentre(if (category == "SEMUA") null else category)
+            }
+        }
+        label(if (categoryFilter == null) tr("SEMUA NOTIFIKASI", "ALL NOTIFICATIONS") else categoryFilter)
+        val visibleNotifications = if (categoryFilter == null) notifications else notifications.filter { it.category == categoryFilter }
+        if (visibleNotifications.isEmpty()) {
             card(tr("Belum ada notifikasi tersimpan. Notifikasi aplikasi akan direkodkan mulai sekarang.", "No notifications saved yet. App notifications will be recorded from now on."))
             return
         }
-        notifications.forEach { item ->
+        visibleNotifications.forEach { item ->
             val status = if (item.read) tr("Sudah dibaca", "Read") else tr("Belum dibaca", "Unread")
             val panel = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
