@@ -3,7 +3,7 @@ name: Build MEDI-REMINDER AI V2.0 APK
 on:
   workflow_dispatch:
   push:
-    branches: [ "main", "feature/full-v2-upgrade", "feature/room-v2-migration", "feature/mymedi-account-ui", "feature/mymedivia-rebrand-security", "feature/mymedivia-v2.1-complete", "feature/medi-reminder-polished-navigation-history" ]
+    branches: [ "upgrade/build546-remove-communication-privacy-centre-from-545", "main", "feature/full-v2-upgrade", "feature/room-v2-migration", "feature/mymedi-account-ui", "feature/mymedivia-rebrand-security", "feature/mymedivia-v2.1-complete", "feature/medi-reminder-polished-navigation-history" ]
 
 permissions:
   contents: write
