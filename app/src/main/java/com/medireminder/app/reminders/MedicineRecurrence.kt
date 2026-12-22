@@ -6,7 +6,7 @@ import java.util.Locale
 
 object MedicineRecurrence {
     fun intervalDays(instructions: String): Int =
-        Regex("""Jadual pengambilan: setiap (\\d+) hari""", RegexOption.IGNORE_CASE)
+        Regex("""Jadual pengambilan: setiap (\d+) hari""", RegexOption.IGNORE_CASE)
             .find(instructions)?.groupValues?.getOrNull(1)?.toIntOrNull()?.coerceIn(1, 30) ?: 1
 
     fun isDueToday(startDate: String, intervalDays: Int, today: Calendar = Calendar.getInstance()): Boolean {
