@@ -1,12 +1,12 @@
 name: Build MEDI-REMINDER AI V2.0 APK
-# Build #546: remove Communication & Privacy Centre from Build #545
+# Build #549: remove all Communication & Privacy Centre components
 
 on:
   workflow_dispatch:
   pull_request:
-    branches: [ "baseline/build545-stable" ]
-  push:
     branches: [ "upgrade/build546-remove-communication-privacy-centre-from-545" ]
+  push:
+    branches: [ "upgrade/build549-remove-all-communication-privacy-from-548" ]
 
 permissions:
   contents: read
