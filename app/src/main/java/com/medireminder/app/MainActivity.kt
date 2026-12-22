@@ -2796,15 +2796,6 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                     name = name.text.toString().trim(),
                     dose = dose.text.toString().trim(),
                     time = selectedTimes.sorted().joinToString(","),
-                    instructions = buildString {
-                        val selectedMealInstruction = mealInstruction.selectedItem?.toString().orEmpty()
-                        if (selectedMealInstruction != "Tidak dinyatakan") append("Arahan makan: ").append(selectedMealInstruction)
-                        val notes = instructionNotes.text.toString().trim()
-                        if (notes.isNotBlank()) {
-                            if (isNotEmpty()) append(" | ")
-                            append("Catatan: ").append(notes)
-                        }
-                    },
                     startDate = startDate,
                     instructions = buildString {
                         val selectedMealInstruction = mealInstruction.selectedItem?.toString().orEmpty()
