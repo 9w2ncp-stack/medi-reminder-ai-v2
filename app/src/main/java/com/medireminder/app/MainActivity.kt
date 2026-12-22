@@ -2746,6 +2746,26 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 refreshTimes()
             }, now.get(java.util.Calendar.HOUR_OF_DAY), now.get(java.util.Calendar.MINUTE), true).show()
         }
+        label("KEKERAPAN PENGAMBILAN")
+        val recurrenceOptions = listOf("Setiap hari", "Selang sehari (setiap 2 hari)", "Setiap 3 hari", "Seminggu sekali", "Jadual tersuai (bilangan hari)")
+        val recurrenceSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, recurrenceOptions)
+            setSelection(0)
+        }
+        body.addView(recurrenceSpinner, LayoutParams(-1, dp(52)))
+        val customInterval = EditText(this).apply {
+            hint = "Jarak hari (2 hingga 30) untuk jadual tersuai"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            visibility = View.GONE
+        }
+        body.addView(customInterval, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
+        recurrenceSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                customInterval.visibility = if (position == 4) View.VISIBLE else View.GONE
+            }
+        }
+
         label("ARAHAN WAKTU MAKAN (PILIHAN)")
         val mealOptions = listOf(
             "Tidak dinyatakan",
@@ -2785,8 +2805,32 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                             append("Catatan: ").append(notes)
                         }
                     },
-                    startDate = startDate
+                    startDate = startDate,
+                    instructions = buildString {
+                        val selectedMealInstruction = mealInstruction.selectedItem?.toString().orEmpty()
+                        if (selectedMealInstruction != "Tidak dinyatakan") append("Arahan makan: ").append(selectedMealInstruction)
+                        val notes = instructionNotes.text.toString().trim()
+                        if (notes.isNotBlank()) {
+                            if (isNotEmpty()) append(" | ")
+                            append("Catatan: ").append(notes)
+                        }
+                        val intervalDays = when (recurrenceSpinner.selectedItemPosition) {
+                            1 -> 2
+                            2 -> 3
+                            3 -> 7
+                            4 -> customInterval.text.toString().toIntOrNull()?.coerceIn(2, 30) ?: 0
+                            else -> 1
+                        }
+                        if (intervalDays > 0) {
+                            if (isNotEmpty()) append(" | ")
+                            append("Jadual pengambilan: setiap ").append(intervalDays).append(" hari")
+                        }
+                    }
                 )
+                if (recurrenceSpinner.selectedItemPosition == 4 && customInterval.text.toString().toIntOrNull() !in 2..30) {
+                    customInterval.error = "Masukkan jarak antara 2 hingga 30 hari"
+                    return@launch
+                }
                 val newId = db.dao().addMedicine(newMedicine)
                 ReminderScheduler.scheduleMedicine(this@MainActivity, newMedicine.copy(id = newId))
                 runOnUiThread {
@@ -4139,6 +4183,28 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         val doseInput = editField("Dos pada label/preskripsi", item.dose)
         val timeInput = editField("Waktu peringatan (HH:MM; berbilang waktu dipisahkan koma)", item.time)
         val dateInput = editField("Tarikh mula (YYYY-MM-DD)", item.startDate)
+        val currentInterval = Regex("""Jadual pengambilan: setiap (\\d+) hari""", RegexOption.IGNORE_CASE)
+            .find(item.instructions)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 1
+        val editRecurrenceOptions = listOf("Setiap hari", "Selang sehari (setiap 2 hari)", "Setiap 3 hari", "Seminggu sekali", "Jadual tersuai (bilangan hari)")
+        layout.addView(TextView(this).apply { text = ui("Kekerapan pengambilan"); textSize = 14f })
+        val editRecurrence = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, editRecurrenceOptions)
+            setSelection(when (currentInterval) { 2 -> 1; 3 -> 2; 7 -> 3; 1 -> 0; else -> 4 })
+        }
+        layout.addView(editRecurrence, LinearLayout.LayoutParams(-1, dp(52)))
+        val editCustomInterval = EditText(this).apply {
+            hint = ui("Jarak hari (2 hingga 30)")
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setText(if (currentInterval !in listOf(1, 2, 3, 7)) currentInterval.toString() else "")
+            visibility = if (editRecurrence.selectedItemPosition == 4) View.VISIBLE else View.GONE
+        }
+        layout.addView(editCustomInterval, LinearLayout.LayoutParams(-1, -2))
+        editRecurrence.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                editCustomInterval.visibility = if (position == 4) View.VISIBLE else View.GONE
+            }
+        }
         layout.addView(TextView(this).apply {
             text = ui("Arahan waktu makan")
             textSize = 14f
@@ -4169,11 +4235,26 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 }
                 val selectedMeal = mealSpinner.selectedItem?.toString().orEmpty()
                 val notes = notesInput.text.toString().trim()
+                val intervalDays = when (editRecurrence.selectedItemPosition) {
+                    1 -> 2
+                    2 -> 3
+                    3 -> 7
+                    4 -> editCustomInterval.text.toString().toIntOrNull()?.coerceIn(2, 30) ?: 0
+                    else -> 1
+                }
+                if (intervalDays !in 1..30) {
+                    editCustomInterval.error = ui("Masukkan jarak antara 2 hingga 30 hari")
+                    return@setPositiveButton
+                }
                 val instructions = buildString {
                     if (selectedMeal != "Tidak dinyatakan") append("Arahan makan: ").append(selectedMeal)
                     if (notes.isNotBlank()) {
                         if (isNotEmpty()) append(" | ")
                         append("Catatan: ").append(notes)
+                    }
+                    if (intervalDays > 1) {
+                        if (isNotEmpty()) append(" | ")
+                        append("Jadual pengambilan: setiap ").append(intervalDays).append(" hari")
                     }
                 }
                 lifecycleScope.launch {
