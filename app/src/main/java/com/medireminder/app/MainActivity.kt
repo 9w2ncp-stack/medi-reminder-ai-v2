@@ -2765,7 +2765,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     private fun showFitness() {
         if (!requirePatient()) return
         base("Fitness & Aktiviti")
-        card("Rekod kecergasan disimpan mengikut profil keluarga yang dipilih. GPS memerlukan kebenaran lokasi dan boleh menggunakan bateri tambahan. Rekod yang telah disimpan boleh dibuka semula dan dicetak sebagai PDF.")
+        card("Pusat kecergasan profil aktif. Semua rekod dipisahkan mengikut profil keluarga yang dipilih. Pilih kategori di bawah untuk merekod atau menyemak aktiviti.")
         lifecycleScope.launch {
             val sessions = db.fitnessDao().sessionsForProfile(selectedPatientId).first()
             val metrics = db.fitnessDao().metricsForProfile(selectedPatientId).first()
@@ -2773,7 +2773,12 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             runOnUiThread {
                 val km = sessions.sumOf { it.distanceMeters } / 1000.0
                 val mins = sessions.sumOf { it.durationSeconds } / 60
-                card("Jumlah aktiviti: ${sessions.size}\nMasa direkodkan: ${mins} minit\nJarak GPS: ${"%.2f".format(Locale.US, km)} km\nSasaran aktif: ${goals.size}")
+                label("RINGKASAN KESELURUHAN")
+                card("JUMLAH AKTIVITI\n${sessions.size} sesi")
+                card("MASA AKTIVITI\n${mins} minit")
+                card("JARAK DIREKODKAN\n${"%.2f".format(Locale.US, km)} km")
+                card("SASARAN AKTIF\n${goals.size}")
+
                 val today = java.time.LocalDate.now()
                 val weekStart = today.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
                 val monthStart = today.withDayOfMonth(1)
@@ -2783,49 +2788,63 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                         ?: runCatching { java.time.LocalDate.parse(value.take(10)) }.getOrNull()
                 val thisWeek = sessions.filter { fitnessDate(it.startedAt)?.let { d -> !d.isBefore(weekStart) && !d.isAfter(today) } == true }
                 val thisMonth = sessions.filter { fitnessDate(it.startedAt)?.let { d -> !d.isBefore(monthStart) && !d.isAfter(today) } == true }
-                val weekKm = thisWeek.sumOf { it.distanceMeters } / 1000.0
-                val monthKm = thisMonth.sumOf { it.distanceMeters } / 1000.0
-                card("KEMAJUAN MINGGU INI\\nAktiviti: ${thisWeek.size} · Masa: ${thisWeek.sumOf { it.durationSeconds } / 60} minit · Jarak: ${"%.2f".format(Locale.US, weekKm)} km")
-                card("KEMAJUAN BULAN INI\\nAktiviti: ${thisMonth.size} · Masa: ${thisMonth.sumOf { it.durationSeconds } / 60} minit · Jarak: ${"%.2f".format(Locale.US, monthKm)} km")
-                label("PECAHAN MENGIKUT JENIS")
-                val activityGroups = sessions.groupBy { it.activityType }.toList().sortedByDescending { it.second.size }
-                if (activityGroups.isEmpty()) card("Pecahan aktiviti akan dipaparkan selepas rekod pertama disimpan.")
-                activityGroups.forEach { (activity, items) ->
-                    val groupMinutes = items.sumOf { it.durationSeconds } / 60
-                    val groupKm = items.sumOf { it.distanceMeters } / 1000.0
-                    card("$activity\\n${items.size} sesi · $groupMinutes minit · ${"%.2f".format(Locale.US, groupKm)} km")
+                fun periodSummary(title: String, items: List<FitnessSession>): String {
+                    val distance = items.sumOf { it.distanceMeters } / 1000.0
+                    return "$title\n${items.size} aktiviti · ${items.sumOf { it.durationSeconds } / 60} minit · ${"%.2f".format(Locale.US, distance)} km"
                 }
-                label("LANGKAH HARI INI")
-                button("👟 Lihat kiraan langkah") { showActivity() }
-                label("MULA AKTIVITI GPS")
+                label("KEMAJUAN")
+                card(periodSummary("MINGGU INI", thisWeek))
+                card(periodSummary("BULAN INI", thisMonth))
+
+                label("AKTIVITI GPS")
+                card("Pilih aktiviti untuk mula merekod laluan, jarak dan tempoh. GPS memerlukan kebenaran lokasi dan boleh menggunakan bateri tambahan.")
                 button("🚶 Berjalan") { startFitnessGps("Walking") }
                 button("🏃 Jogging / Larian") { startFitnessGps("Running") }
                 button("🚴 Berbasikal") { startFitnessGps("Cycling") }
+
                 label("REKOD MANUAL")
                 button("💪 Senaman / Aktiviti lain") { addFitnessSession() }
-                button("🏊 Rekod berenang") { addFitnessSession("Swimming") }
+                button("🏊 Berenang") { addFitnessSession("Swimming") }
                 button("💧 Pengambilan air") { addFitnessMetric("Hydration", "ml") }
                 button("😴 Rekod tidur") { addFitnessMetric("Sleep", "jam") }
                 button("❤️ Kadar denyutan jantung") { addFitnessMetric("Heart Rate", "bpm") }
+                button("👟 Kiraan langkah hari ini") { showActivity() }
+
+                label("PECAHAN AKTIVITI")
+                val activityGroups = sessions.groupBy { it.activityType }.toList().sortedByDescending { it.second.size }
+                if (activityGroups.isEmpty()) {
+                    card("Belum ada pecahan aktiviti. Pecahan mengikut jenis akan muncul selepas rekod pertama disimpan.")
+                } else {
+                    activityGroups.forEach { (activity, items) ->
+                        val groupMinutes = items.sumOf { it.durationSeconds } / 60
+                        val groupKm = items.sumOf { it.distanceMeters } / 1000.0
+                        card("$activity\n${items.size} sesi · $groupMinutes minit · ${"%.2f".format(Locale.US, groupKm)} km")
+                    }
+                }
+
+                label("SASARAN")
                 button("🎯 Tambah sasaran") { addFitnessGoal() }
-                label("SEJARAH AKTIVITI")
-                button("🖨 Cetak / Eksport semua rekod PDF") { exportFitnessReport() }
-                label("LAPORAN BERKALA")
-                button("📅 Laporan minggu ini (PDF)") { exportFitnessReport(period = "WEEK") }
-                button("🗓 Laporan bulan ini (PDF)") { exportFitnessReport(period = "MONTH") }
+                if (goals.isEmpty()) card("Belum ada sasaran aktif.")
+                goals.forEach { goal -> card("${goal.goalType}: ${goal.targetValue} ${goal.unit} · ${goal.period}") }
+
+                label("METRIK TERKINI")
+                if (metrics.isEmpty()) card("Belum ada metrik direkodkan.")
+                metrics.take(12).forEach { metric ->
+                    card("${metric.metricType}: ${metric.value} ${metric.unit}\n${metric.recordedAt}")
+                }
+
+                label("SEJARAH & LAPORAN")
                 if (sessions.isEmpty()) card("Belum ada aktiviti direkodkan.")
                 sessions.forEach { session ->
                     val distanceKm = session.distanceMeters / 1000.0
                     val averageSpeed = if (session.durationSeconds > 0 && session.distanceMeters > 0) session.distanceMeters / session.durationSeconds * 3.6 else 0.0
-                    card("${session.activityType} · ${session.startedAt}\nTempoh: ${session.durationSeconds / 60} minit · Jarak: ${"%.2f".format(Locale.US, distanceKm)} km\nKelajuan purata: ${"%.2f".format(Locale.US, averageSpeed)} km/j")
-                    button("📋 Buka halaman aktiviti") { showFitnessRouteDetails(session) }
-                    button("🖨 Cetak rekod aktiviti") { exportFitnessReport(session) }
+                    card("${session.activityType}\n${session.startedAt}\nTempoh: ${session.durationSeconds / 60} minit · Jarak: ${"%.2f".format(Locale.US, distanceKm)} km · Kelajuan purata: ${"%.2f".format(Locale.US, averageSpeed)} km/j")
+                    button("Buka butiran aktiviti") { showFitnessRouteDetails(session) }
+                    button("Eksport rekod ini (PDF)") { exportFitnessReport(session) }
                 }
-                label("METRIK TERKINI")
-                metrics.take(12).forEach { metric -> card("${metric.metricType}: ${metric.value} ${metric.unit} · ${metric.recordedAt}") }
-                label("SASARAN")
-                if (goals.isEmpty()) card("Belum ada sasaran aktif.")
-                goals.forEach { goal -> card("${goal.goalType}: ${goal.targetValue} ${goal.unit} · ${goal.period}") }
+                button("📄 Eksport semua rekod (PDF)") { exportFitnessReport() }
+                button("📅 Laporan minggu ini (PDF)") { exportFitnessReport(period = "WEEK") }
+                button("🗓 Laporan bulan ini (PDF)") { exportFitnessReport(period = "MONTH") }
             }
         }
         button("Kembali") { goBack() }
