@@ -49,13 +49,6 @@
         </receiver>
         <service android:name=".FitnessTrackingService" android:exported="false" android:foregroundServiceType="location" />
         <service android:name=".StepTrackingService" android:exported="false" android:foregroundServiceType="health" />
-        <service
-            android:name=".communication.MymediviaMessagingService"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="com.google.firebase.MESSAGING_EVENT" />
-            </intent-filter>
-        </service>
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
