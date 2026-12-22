@@ -33,6 +33,7 @@ import android.content.pm.PackageManager
 import androidx.core.app.ActivityCompat
 import androidx.core.view.WindowCompat
 import com.medireminder.app.reminders.ReminderScheduler
+import com.medireminder.app.notifications.NotificationHistory
 import android.graphics.Color
 import android.graphics.pdf.PdfDocument
 import android.graphics.Paint
@@ -328,6 +329,22 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
             setTextColor(Color.WHITE)
         }, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        titleRow.addView(TextView(this).apply {
+            val unread = NotificationHistory.all(this@MainActivity, selectedPatientId).count { !it.read }
+            text = if (unread > 0) "🔔 $unread" else "🔔"
+            textSize = 17f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            contentDescription = tr("Pusat Notifikasi", "Notification Centre")
+            setPadding(dp(7), dp(5), dp(7), dp(5))
+            background = GradientDrawable().apply {
+                setColor(Color.argb(45, 255, 255, 255))
+                cornerRadius = dp(12).toFloat()
+            }
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { showNotificationCentre() }
+        }, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, dp(42)).apply { rightMargin = dp(6) })
         titleRow.addView(TextView(this).apply {
             text = "⚙"
             textSize = 23f
@@ -1156,6 +1173,93 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         "en" -> englishUi[text] ?: text
         "ms_perak" -> perakUi[text] ?: perakize(text)
         else -> text
+    }
+
+    private fun showNotificationCentre(categoryFilter: String? = null) {
+        base(tr("Pusat Notifikasi", "Notification Centre"))
+        val notifications = NotificationHistory.all(this, selectedPatientId)
+        val unreadCount = notifications.count { !it.read }
+        card(tr("Jumlah notifikasi: ${notifications.size} · Belum dibaca: $unreadCount", "Notifications: ${notifications.size} · Unread: $unreadCount"))
+        button(tr("Tandakan semua sebagai dibaca", "Mark all as read")) {
+            NotificationHistory.markAllRead(this, selectedPatientId)
+            showNotificationCentre(categoryFilter)
+        }
+        button(tr("Kosongkan sejarah profil ini", "Clear this profile's history")) {
+            AlertDialog.Builder(this)
+                .setTitle(tr("Kosongkan sejarah notifikasi?", "Clear notification history?"))
+                .setMessage(tr("Rekod notifikasi profil aktif akan dipadam.", "Notification history for the active profile will be deleted."))
+                .setNegativeButton(tr("Batal", "Cancel"), null)
+                .setPositiveButton(tr("Padam", "Delete")) { _, _ ->
+                    NotificationHistory.clear(this, selectedPatientId)
+                    showNotificationCentre()
+                }.show()
+        }
+        label(tr("TAPIS KATEGORI", "FILTER CATEGORY"))
+        listOf("SEMUA", "UBAT", "TEMUJANJI", "KESIHATAN", "SISTEM").forEach { category ->
+            button(if (category == "SEMUA") tr("Semua", "All") else category) {
+                showNotificationCentre(if (category == "SEMUA") null else category)
+            }
+        }
+        val visible = if (categoryFilter == null) notifications else notifications.filter { it.category == categoryFilter }
+        if (visible.isEmpty()) {
+            card(tr("Belum ada notifikasi untuk profil ini.", "No notifications for this profile yet."))
+            return
+        }
+        visible.forEach { item ->
+            val panel = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(15), dp(13), dp(15), dp(13))
+                background = GradientDrawable().apply {
+                    setColor(Color.WHITE)
+                    cornerRadius = dp(15).toFloat()
+                    setStroke(dp(1), themeBorder)
+                }
+            }
+            panel.addView(TextView(this).apply {
+                text = item.title
+                textSize = 16f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(ink)
+            })
+            panel.addView(TextView(this).apply {
+                text = item.message
+                textSize = 14f
+                setTextColor(ink)
+                setPadding(0, dp(6), 0, dp(5))
+            })
+            panel.addView(TextView(this).apply {
+                text = "${NotificationHistory.dateLabel(item.timestamp)} · " +
+                    if (item.read) tr("Dibaca", "Read") else tr("Belum dibaca", "Unread")
+                textSize = 12f
+                setTextColor(muted)
+            })
+            panel.addView(TextView(this).apply {
+                text = tr("Lihat butiran", "View details")
+                textSize = 14f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(green)
+                setPadding(0, dp(10), 0, dp(4))
+                setOnClickListener {
+                    NotificationHistory.markRead(this@MainActivity, selectedPatientId, item.id)
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle(item.title)
+                        .setMessage("${item.message}\n\n${NotificationHistory.dateLabel(item.timestamp)}")
+                        .setPositiveButton(tr("Tutup", "Close"), null)
+                        .show()
+                }
+            })
+            panel.addView(TextView(this).apply {
+                text = tr("Padam notifikasi", "Delete notification")
+                textSize = 12f
+                setTextColor(Color.rgb(170, 65, 65))
+                setPadding(0, dp(6), 0, 0)
+                setOnClickListener {
+                    NotificationHistory.delete(this@MainActivity, selectedPatientId, item.id)
+                    showNotificationCentre(categoryFilter)
+                }
+            })
+            body.addView(panel, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
+        }
     }
 
     private fun showSettings() {
