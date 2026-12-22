@@ -4156,8 +4156,8 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         )
         val instruction = item.instructions.trim()
         val mealMatch = Regex("""(?:^|\s*\|\s*)Arahan makan:\s*(Tidak dinyatakan|Sebelum makan|Selepas makan|Bersama makanan|Tidak berkaitan)""", RegexOption.IGNORE_CASE).find(instruction)
-        val legacyNotes = if (mealMatch == null) instruction else instruction
-            .replace(mealMatch.value, "")
+        val legacyNotes = (if (mealMatch == null) instruction else instruction.replace(mealMatch.value, ""))
+            .replace(Regex("""(?:^|\s*\|\s*)Jadual pengambilan: setiap \d+ hari""", RegexOption.IGNORE_CASE), "")
             .replace(Regex("""(?:^|\s*\|\s*)Catatan:\s*"""), "")
             .trim()
         val layout = LinearLayout(this).apply {
@@ -4174,7 +4174,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         val doseInput = editField("Dos pada label/preskripsi", item.dose)
         val timeInput = editField("Waktu peringatan (HH:MM; berbilang waktu dipisahkan koma)", item.time)
         val dateInput = editField("Tarikh mula (YYYY-MM-DD)", item.startDate)
-        val currentInterval = Regex("""Jadual pengambilan: setiap (\\d+) hari""", RegexOption.IGNORE_CASE)
+        val currentInterval = Regex("""Jadual pengambilan: setiap (\d+) hari""", RegexOption.IGNORE_CASE)
             .find(item.instructions)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 1
         val editRecurrenceOptions = listOf("Setiap hari", "Selang sehari (setiap 2 hari)", "Setiap 3 hari", "Seminggu sekali", "Jadual tersuai (bilangan hari)")
         layout.addView(TextView(this).apply { text = ui("Kekerapan pengambilan"); textSize = 14f })
