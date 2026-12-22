@@ -2818,7 +2818,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                         }
                     }
                 )
-                if (recurrenceSpinner.selectedItemPosition == 4 && customInterval.text.toString().toIntOrNull() !in 2..30) {
+                if (recurrenceSpinner.selectedItemPosition == 4 && customInterval.text.toString().toIntOrNull()?.let { it in 2..30 } != true) {
                     customInterval.error = "Masukkan jarak antara 2 hingga 30 hari"
                     return@launch
                 }
