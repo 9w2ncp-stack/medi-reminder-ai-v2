@@ -26,6 +26,11 @@ class ReminderReceiver : BroadcastReceiver() {
         val title = intent.getStringExtra("title") ?: "MEDI-REMINDER"
         val message = intent.getStringExtra("message") ?: "Peringatan anda"
         val patientId = intent.getLongExtra("patientId", 0L)
+        if (title.startsWith("Peringatan ubat:", ignoreCase = true)) {
+            val startDate = intent.getStringExtra("medicineStartDate").orEmpty()
+            val intervalDays = intent.getIntExtra("medicineIntervalDays", 1).coerceIn(1, 30)
+            if (!MedicineRecurrence.isDueToday(startDate, intervalDays)) return
+        }
         val category = when {
             title.contains("ubat", ignoreCase = true) -> "UBAT"
             title.contains("temu janji", ignoreCase = true) || title.contains("appointment", ignoreCase = true) -> "TEMUJANJI"
