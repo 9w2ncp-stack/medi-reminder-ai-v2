@@ -13,6 +13,7 @@ import android.speech.tts.UtteranceProgressListener
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import java.util.Locale
+import com.medireminder.app.notifications.NotificationHistory
 
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -24,6 +25,14 @@ class ReminderReceiver : BroadcastReceiver() {
         }
         val title = intent.getStringExtra("title") ?: "MEDI-REMINDER"
         val message = intent.getStringExtra("message") ?: "Peringatan anda"
+        val patientId = intent.getLongExtra("patientId", 0L)
+        val category = when {
+            title.contains("ubat", ignoreCase = true) -> "UBAT"
+            title.contains("temu janji", ignoreCase = true) || title.contains("appointment", ignoreCase = true) -> "TEMUJANJI"
+            title.contains("kesihatan", ignoreCase = true) || title.contains("health", ignoreCase = true) -> "KESIHATAN"
+            else -> "SISTEM"
+        }
+        NotificationHistory.add(context, patientId, title, message, category)
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle(title)
