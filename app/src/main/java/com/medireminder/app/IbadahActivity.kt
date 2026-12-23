@@ -45,7 +45,9 @@ class IbadahActivity : Activity() {
         button("KEMAS KINI WAKTU SOLAT") { loadTimes() }
         times = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }; body.addView(times)
         label("KEMUDAHAN IBADAH")
-        button("ARAH KIBLAT · KOMPAS") {\n            if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 742) else showCompass()\n        }
+        button("ARAH KIBLAT · KOMPAS") {
+            if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 742) else showCompass()
+        }
         button("MASJID & SURAU BERDEKATAN") { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/search/masjid+surau+near+me"))) }
         button("JADUAL RASMI JAKIM") { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.e-solat.gov.my/"))) }
         label("PERINGATAN IBADAH · ON / OFF")
@@ -135,7 +137,12 @@ class IbadahActivity : Activity() {
         }
     }
 
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {\n        super.onRequestPermissionsResult(requestCode, permissions, grantResults)\n        if (requestCode == 742 && grantResults.any { it == PackageManager.PERMISSION_GRANTED }) showCompass()\n    }\n\n    private fun showCompass() {
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 742 && grantResults.any { it == PackageManager.PERMISSION_GRANTED }) showCompass()
+    }
+
+    private fun showCompass() {
         val manager=getSystemService(SENSOR_SERVICE) as SensorManager
         val sensor=manager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
         if(sensor==null) { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://qiblafinder.withgoogle.com/"))); return }
