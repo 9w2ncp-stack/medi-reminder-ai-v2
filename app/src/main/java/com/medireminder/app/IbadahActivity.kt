@@ -17,6 +17,9 @@ import com.google.android.gms.location.CancellationTokenSource
 import android.view.View
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
 import android.view.Gravity
 import android.widget.*
 import android.net.Uri
@@ -393,32 +396,29 @@ class IbadahActivity : Activity() {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(24, 24, 24, 24)
+            setPadding(18, 12, 18, 12)
         }
-        val arrow = TextView(this).apply {
-            text = "▲"
-            textSize = 76f
-            gravity = Gravity.CENTER
-            setTextColor(Color.rgb(18, 105, 83))
-        }
+        val compassDial = QiblaCompassDial(this)
+        panel.addView(compassDial, LinearLayout.LayoutParams(-1, 0, 1f))
         val details = TextView(this).apply {
-            textSize = 16f
+            textSize = 15f
             gravity = Gravity.CENTER
             setTextColor(Color.DKGRAY)
-            setPadding(8, 16, 8, 8)
+            setPadding(8, 12, 8, 8)
         }
-        panel.addView(arrow, LinearLayout.LayoutParams(-1, -2))
         panel.addView(details, LinearLayout.LayoutParams(-1, -2))
         val dialog = android.app.AlertDialog.Builder(this)
-            .setTitle("Kompas Kiblat")
+            .setTitle("KOMPAS ARAH KIBLAT")
             .setView(panel)
             .setPositiveButton("Tutup", null)
             .create()
 
+        var sensorReliable = true
         val listener = object : SensorEventListener {
             override fun onAccuracyChanged(s: Sensor?, accuracy: Int) {
-                if (accuracy == SensorManager.SENSOR_STATUS_UNRELIABLE) {
-                    details.text = "Kompas belum stabil. Jauhkan telefon daripada magnet, casing bermagnet dan peralatan elektronik; gerakkan telefon perlahan dalam bentuk angka 8."
+                sensorReliable = accuracy != SensorManager.SENSOR_STATUS_UNRELIABLE
+                if (!sensorReliable) {
+                    details.text = "AMARAN: Bacaan kompas tidak stabil. Jauhkan telefon daripada magnet, casing bermagnet dan peralatan elektronik. Kalibrasi kompas sebelum digunakan."
                 }
             }
 
@@ -436,16 +436,101 @@ class IbadahActivity : Activity() {
                 SensorManager.getOrientation(rotation, orientation)
                 val magneticHeading = (Math.toDegrees(orientation[0].toDouble()) + 360.0) % 360.0
                 val trueHeading = (magneticHeading + declination + 360.0) % 360.0
-                val relative = (qiblaBearing - trueHeading + 360.0) % 360.0
-                arrow.rotation = relative.toFloat()
-                details.text = "Arah kiblat: %.1f° dari utara benar\n\nPusing telefon sehingga anak panah menunjuk ke arah atas skrin.\n\nLokasi: %.5f, %.5f (ketepatan ±%.0f m)\nDeklinasi magnet: %.1f°\n\nJika bacaan tidak stabil, kalibrasi kompas telefon.".format(
-                    qiblaBearing, here.latitude, here.longitude, here.accuracy, declination
-                )
+                val relativeQibla = (qiblaBearing - trueHeading + 360.0) % 360.0
+                compassDial.update(relativeQibla, trueHeading, sensorReliable)
+                details.text = if (sensorReliable) {
+                    "ARAH KIBLAT: %.1f° dari utara benar\nLokasi: %.5f, %.5f\nKetepatan GPS: ±%.0f m\nDeklinasi magnet: %.1f°\n\nPusing telefon sehingga jarum merah menunjuk tepat ke atas.".format(
+                        qiblaBearing, here.latitude, here.longitude, here.accuracy, declination
+                    )
+                } else {
+                    "AMARAN: Sensor kompas tidak stabil. Jangan gunakan bacaan ini sehingga kompas dikalibrasi.\nBearing geografi: %.1f°".format(qiblaBearing)
+                }
             }
         }
         dialog.setOnDismissListener { manager.unregisterListener(listener) }
         dialog.show()
         manager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI)
+    }
+
+    private inner class QiblaCompassDial(context: android.content.Context) : View(context) {
+        private val dialPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private var relativeQibla = 0.0
+        private var trueHeading = 0.0
+        private var reliable = true
+
+        fun update(relative: Double, heading: Double, isReliable: Boolean) {
+            relativeQibla = relative
+            trueHeading = heading
+            reliable = isReliable
+            invalidate()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val cx = width / 2f
+            val cy = height / 2f
+            val radius = (minOf(width, height) / 2f) - 24f
+            if (radius <= 0f) return
+
+            dialPaint.style = Paint.Style.FILL
+            dialPaint.color = Color.rgb(246, 249, 247)
+            canvas.drawCircle(cx, cy, radius, dialPaint)
+
+            dialPaint.style = Paint.Style.STROKE
+            dialPaint.strokeWidth = 4f
+            dialPaint.color = Color.rgb(20, 75, 60)
+            canvas.drawCircle(cx, cy, radius, dialPaint)
+
+            canvas.save()
+            canvas.rotate((-trueHeading).toFloat(), cx, cy)
+            for (degree in 0 until 360 step 5) {
+                val major = degree % 30 == 0
+                val medium = degree % 10 == 0
+                val inner = radius - if (major) 22f else if (medium) 15f else 9f
+                dialPaint.strokeWidth = if (major) 3f else 1.3f
+                dialPaint.color = if (major) Color.rgb(30, 65, 55) else Color.LTGRAY
+                canvas.drawLine(cx, cy - radius + 7f, cx, cy - inner, dialPaint)
+                canvas.rotate(5f, cx, cy)
+            }
+            val labels = listOf("N", "E", "S", "W")
+            for (i in labels.indices) {
+                val angle = Math.toRadians(i * 90.0)
+                val tx = cx + kotlin.math.sin(angle).toFloat() * (radius - 48f)
+                val ty = cy - kotlin.math.cos(angle).toFloat() * (radius - 48f)
+                dialPaint.style = Paint.Style.FILL
+                dialPaint.textAlign = Paint.Align.CENTER
+                dialPaint.textSize = 22f
+                dialPaint.typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+                dialPaint.color = if (i == 0) Color.rgb(190, 35, 35) else Color.rgb(25, 65, 55)
+                canvas.drawText(labels[i], tx, ty + 8f, dialPaint)
+            }
+            canvas.restore()
+
+            canvas.save()
+            canvas.rotate(relativeQibla.toFloat(), cx, cy)
+            val needle = Path().apply {
+                moveTo(cx, cy - radius + 42f)
+                lineTo(cx - 13f, cy + 10f)
+                lineTo(cx, cy + 2f)
+                lineTo(cx + 13f, cy + 10f)
+                close()
+            }
+            dialPaint.style = Paint.Style.FILL
+            dialPaint.color = if (reliable) Color.rgb(205, 35, 35) else Color.GRAY
+            canvas.drawPath(needle, dialPaint)
+            canvas.restore()
+
+            dialPaint.color = Color.rgb(20, 75, 60)
+            canvas.drawCircle(cx, cy, 9f, dialPaint)
+            dialPaint.color = Color.WHITE
+            canvas.drawCircle(cx, cy, 3f, dialPaint)
+
+            dialPaint.color = Color.rgb(20, 75, 60)
+            dialPaint.textAlign = Paint.Align.CENTER
+            dialPaint.textSize = 15f
+            dialPaint.typeface = android.graphics.Typeface.DEFAULT_BOLD
+            canvas.drawText("KIBLAT", cx, cy + radius + 18f, dialPaint)
+        }
     }
 
     private fun label(text:String) { body.addView(TextView(this).apply { this.text=text; textSize=13f; setTypeface(null,1); setTextColor(Color.rgb(20,65,55)); setPadding(2,18,2,9) }) }
