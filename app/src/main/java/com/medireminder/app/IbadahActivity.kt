@@ -16,6 +16,8 @@ import android.widget.*
 import android.net.Uri
 import org.json.JSONObject
 import java.net.URL
+import java.net.HttpURLConnection
+import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.*
 import kotlin.concurrent.thread
@@ -25,8 +27,9 @@ class IbadahActivity : Activity() {
     private lateinit var zone: Spinner
     private lateinit var status: TextView
     private lateinit var times: LinearLayout
-    private val zones = listOf("PRK02" to "Perak: Ipoh / Kampar / Batu Gajah", "PRK03" to "Perak: Taiping / Kuala Kangsar", "PRK05" to "Perak: Manjung / Pangkor", "PRK01" to "Perak: Tapah / Slim River", "PNG01" to "Pulau Pinang", "SGR01" to "Selangor: Gombak / Petaling", "WLY01" to "Kuala Lumpur / Putrajaya")
+    private var zones = listOf("PRK02" to "Perak: Ipoh / Kampar / Batu Gajah", "PRK03" to "Perak: Taiping / Kuala Kangsar", "PRK05" to "Perak: Manjung / Pangkor", "PRK01" to "Perak: Tapah / Slim River", "PNG01" to "Pulau Pinang", "SGR01" to "Selangor: Gombak / Petaling", "WLY01" to "Kuala Lumpur / Putrajaya")
     private var latestPrayerData: JSONObject? = null
+    private lateinit var zoneAdapter: ArrayAdapter<String>
     private val prefs by lazy { getSharedPreferences("mymedivia_ibadah", MODE_PRIVATE) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -39,7 +42,9 @@ class IbadahActivity : Activity() {
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(16,14,16,28) }
         scroll.addView(body); root.addView(scroll, LinearLayout.LayoutParams(-1,0,1f)); setContentView(root)
         label("ZON WAKTU SOLAT")
-        zone = Spinner(this).apply { adapter = ArrayAdapter(this@IbadahActivity, android.R.layout.simple_spinner_dropdown_item, zones.map { it.second }); setSelection(zones.indexOfFirst { it.first == prefs.getString("zone","PRK02") }.coerceAtLeast(0)) }
+        zoneAdapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, zones.map { it.first + " — " + it.second })
+        zone = Spinner(this).apply { adapter = zoneAdapter; setSelection(zones.indexOfFirst { it.first == prefs.getString("zone","PRK02") }.coerceAtLeast(0)) }
+        loadAllZones()
         body.addView(zone)
         status = TextView(this).apply { text = "Pilih zon dan kemas kini data."; setTextColor(Color.DKGRAY); setPadding(0,10,0,10) }; body.addView(status)
         button("KEMAS KINI WAKTU SOLAT") { loadTimes() }
@@ -63,13 +68,69 @@ class IbadahActivity : Activity() {
         dua("Doa berbuka puasa","ذَهَبَ الظَّمَأُ وَابْتَلَّتِ الْعُرُوقُ وَثَبَتَ الْأَجْرُ إِنْ شَاءَ اللَّهُ","Zahabaz-zama'u wabtallatil-'uruqu wa thabatal-ajru insya-Allah.","Telah hilang dahaga, telah basah urat-urat dan telah ditetapkan pahala, insya-Allah.")
         button("KEMBALI") { finish() }
     }
+
+    private fun loadAllZones() {
+        status.text = "Memuatkan semua zon waktu solat Malaysia…"
+        thread {
+            try {
+                val conn = (URL("https://api.waktusolat.app/zones").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"; connectTimeout = 12000; readTimeout = 15000
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("User-Agent", "MYMEDIVIA/2.2.2")
+                }
+                val code = conn.responseCode
+                if (code !in 200..299) throw IOException("Pelayan zon membalas HTTP " + code)
+                val response = conn.inputStream.bufferedReader().use { it.readText() }
+                conn.disconnect()
+                val root = org.json.JSONTokener(response).nextValue()
+                val items = when (root) {
+                    is org.json.JSONArray -> root
+                    is JSONObject -> root.optJSONArray("zones") ?: root.optJSONArray("data") ?: root.optJSONArray("results")
+                    else -> null
+                } ?: throw IOException("Format senarai zon tidak dikenali")
+                val found = mutableListOf<Pair<String,String>>()
+                for (i in 0 until items.length()) {
+                    val o = items.optJSONObject(i) ?: continue
+                    val codeValue = o.optString("jakimCode", o.optString("zone", o.optString("code", ""))).trim()
+                    if (codeValue.isBlank() || codeValue == "null") continue
+                    val state = o.optString("state", o.optString("negeri", "")).trim()
+                    val district = o.optString("district", o.optString("daerah", o.optString("location", o.optString("name", "")))).trim()
+                    val label = listOf(state, district).filter { it.isNotBlank() && it != "null" }.distinct().joinToString(": ")
+                    found.add(codeValue.uppercase(Locale.ROOT) to (if (label.isBlank()) codeValue else label))
+                }
+                if (found.isEmpty()) throw IOException("Tiada zon sah diterima")
+                runOnUiThread {
+                    val saved = prefs.getString("zone", "PRK02")
+                    zones = found.distinctBy { it.first }.sortedBy { it.first }
+                    zoneAdapter.clear()
+                    zoneAdapter.addAll(zones.map { it.first + " — " + it.second })
+                    zoneAdapter.notifyDataSetChanged()
+                    zone.setSelection(zones.indexOfFirst { it.first == saved }.coerceAtLeast(0))
+                    status.text = "Senarai lengkap zon Malaysia dimuatkan: " + zones.size + " zon. Pilih zon anda dan kemas kini."
+                }
+            } catch (e: Exception) {
+                runOnUiThread { status.text = "Tidak dapat memuatkan senarai zon. Semak internet. Butiran: " + (e.message ?: e.javaClass.simpleName) }
+            }
+        }
+    }
+
     private fun loadTimes() {
-        val selected = zones.getOrElse(zone.selectedItemPosition) { zones[0] }
+        val selected = zones.getOrElse(zone.selectedItemPosition) { zones.firstOrNull { it.first == "PRK02" } ?: zones[0] }
         prefs.edit().putString("zone",selected.first).apply()
         status.text = "Sedang mengemas kini untuk " + selected.second
         thread {
             try {
-                val json = JSONObject(URL("https://api.waktusolat.app/v2/solat/"+selected.first).readText())
+                
+                val connection = (URL("https://api.waktusolat.app/v2/solat/" + selected.first).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"; connectTimeout = 12000; readTimeout = 15000
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("User-Agent", "MYMEDIVIA/2.2.2")
+                }
+                val responseCode = connection.responseCode
+                if (responseCode !in 200..299) throw IOException("Pelayan waktu solat membalas HTTP " + responseCode)
+                val responseText = connection.inputStream.bufferedReader().use { it.readText() }
+                connection.disconnect()
+                val json = JSONObject(responseText)
                 val arr = json.optJSONArray("prayerTime") ?: throw Exception("Jadual tidak ditemui")
                 val today = SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
                 var item: JSONObject? = null
@@ -91,7 +152,16 @@ class IbadahActivity : Activity() {
                     status.text="Data waktu solat dikemas kini: "+today+" · "+selected.first
                     updatePrayerAlarms()
                 }
-            } catch (e: Exception) { runOnUiThread { status.text="Gagal mendapatkan data. Semak internet dan cuba lagi." } }
+            
+            } catch (e: java.net.UnknownHostException) {
+                runOnUiThread { status.text = "Tiada sambungan internet. Hidupkan Wi-Fi/data mudah alih dan cuba lagi." }
+            } catch (e: java.net.SocketTimeoutException) {
+                runOnUiThread { status.text = "Sambungan ke pelayan mengambil masa terlalu lama. Cuba lagi sebentar." }
+            } catch (e: IOException) {
+                runOnUiThread { status.text = "Gagal mengambil data waktu solat: " + (e.message ?: "ralat rangkaian") }
+            } catch (e: Exception) {
+                runOnUiThread { status.text = "Data waktu solat tidak dapat dibaca: " + (e.message ?: e.javaClass.simpleName) }
+            }
         }
     }
 
