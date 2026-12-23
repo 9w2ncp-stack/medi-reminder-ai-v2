@@ -2,6 +2,8 @@ package com.medireminder.app
 
 import android.app.Activity
 import android.os.Bundle
+import android.Manifest
+import android.content.pm.PackageManager
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -29,6 +31,7 @@ class IbadahActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) { requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 741) }
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(241,247,244)) }
         val head = TextView(this).apply { text = "☾  MYMEDIVIA IBADAH\nPanduan ibadah harian"; textSize = 22f; setTextColor(Color.WHITE); setPadding(22,24,22,24); setBackgroundColor(Color.rgb(16,60,54)) }
         root.addView(head)
@@ -109,7 +112,7 @@ class IbadahActivity : Activity() {
                 }
             }
         }
-        listOf("imsak" to 5,"maghrib" to 2).forEach { pair ->
+        listOf("imsak" to 1,"maghrib" to 2).forEach { pair ->
             val id=1300+pair.second
             IbadahReminderReceiver.cancel(this,id)
             if(prefs.getBoolean("reminder_"+pair.second,true)) {
