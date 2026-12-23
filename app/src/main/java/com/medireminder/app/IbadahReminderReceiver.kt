@@ -25,15 +25,21 @@ class IbadahReminderReceiver : BroadcastReceiver() {
             .setPriority(NotificationCompat.PRIORITY_HIGH).setAutoCancel(true)
             .setVibrate(longArrayOf(0, 350, 250, 350)).build()
         manager.notify(intent.getIntExtra("id", 900), notification)
+        val id=intent.getIntExtra("id",900)
+        val title=intent.getStringExtra("title") ?: "Peringatan Ibadah"
+        val message=intent.getStringExtra("message") ?: "Masuk waktu ibadah."
+        val hour=intent.getIntExtra("hour",-1); val minute=intent.getIntExtra("minute",-1)
+        if(hour>=0 && minute>=0) schedule(context,id,title,message,hour,minute)
     }
 
-    companion object {
+    companion object {\n        fun restore(context: Context) {\n            val prefs=context.getSharedPreferences("mymedivia_ibadah_alarms", Context.MODE_PRIVATE)\n            prefs.all.forEach { (key,value) ->\n                val p=(value as? String)?.split("|") ?: return@forEach\n                if(p.size==4) schedule(context,key.toIntOrNull()?:return@forEach,p[0],p[1],p[2].toIntOrNull()?:return@forEach,p[3].toIntOrNull()?:return@forEach)\n            }\n        }
         fun schedule(context: Context, id: Int, title: String, message: String, hour: Int, minute: Int) {
             val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
             val intent = Intent(context, IbadahReminderReceiver::class.java).apply {
-                putExtra("id", id); putExtra("title", title); putExtra("message", message)
+                putExtra("id", id); putExtra("title", title); putExtra("message", message); putExtra("hour",hour); putExtra("minute",minute)
             }
             val pending = PendingIntent.getBroadcast(context, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            context.getSharedPreferences("mymedivia_ibadah_alarms", Context.MODE_PRIVATE).edit().putString(id.toString(), "$title|$message|$hour|$minute").apply()
             val now = Calendar.getInstance()
             val next = Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY,hour); set(Calendar.MINUTE,minute); set(Calendar.SECOND,0); set(Calendar.MILLISECOND,0); if (!after(now)) add(Calendar.DAY_OF_YEAR,1) }
             if (Build.VERSION.SDK_INT >= 23) alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,next.timeInMillis,pending)
@@ -43,6 +49,7 @@ class IbadahReminderReceiver : BroadcastReceiver() {
             val intent=Intent(context,IbadahReminderReceiver::class.java)
             val pending=PendingIntent.getBroadcast(context,id,intent,PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE)
             if(pending!=null) (context.getSystemService(Context.ALARM_SERVICE) as AlarmManager).cancel(pending)
+            context.getSharedPreferences("mymedivia_ibadah_alarms", Context.MODE_PRIVATE).edit().remove(id.toString()).apply()
         }
     }
 }
