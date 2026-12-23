@@ -47,6 +47,7 @@ class IbadahActivity : Activity() {
         zone = Spinner(this).apply { adapter = zoneAdapter; setSelection(zones.indexOfFirst { it.first == prefs.getString("zone","PRK02") }.coerceAtLeast(0)) }
         body.addView(zone)
         status = TextView(this).apply { text = "Pilih zon dan kemas kini data."; setTextColor(Color.DKGRAY); setPadding(0,10,0,10) }; body.addView(status)
+        button("KESAN LOKASI & CADANG ZON SOLAT") { detectPrayerZone() }
         loadAllZones()
         button("KEMAS KINI WAKTU SOLAT") { loadTimes() }
         times = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }; body.addView(times)
@@ -70,6 +71,46 @@ class IbadahActivity : Activity() {
         button("KEMBALI") { finish() }
     }
 
+    private fun detectPrayerZone() {
+        val fine = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val coarse = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!fine && !coarse) {
+            requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 743)
+            status.text = "Kebenaran lokasi diperlukan. Lokasi diproses pada peranti."
+            return
+        }
+        status.text = "Mengesan lokasi peranti…"
+        thread {
+            try {
+                val manager = getSystemService(LOCATION_SERVICE) as android.location.LocationManager
+                val candidates = mutableListOf<android.location.Location>()
+                try { if (fine) manager.getLastKnownLocation(android.location.LocationManager.GPS_PROVIDER)?.let { candidates.add(it) } } catch (_: Exception) { }
+                try { manager.getLastKnownLocation(android.location.LocationManager.NETWORK_PROVIDER)?.let { candidates.add(it) } } catch (_: Exception) { }
+                val now = System.currentTimeMillis()
+                val here = candidates.filter { now - it.time in 0..86400000L && it.accuracy <= 5000f }.maxByOrNull { it.time }
+                    ?: throw IOException("Lokasi terkini belum tersedia. Hidupkan Location/GPS dan cuba lagi.")
+                if (!android.location.Geocoder.isPresent()) throw IOException("Geocoder peranti tidak tersedia.")
+                val addresses = android.location.Geocoder(this, Locale("ms", "MY")).getFromLocation(here.latitude, here.longitude, 3).orEmpty()
+                val place = addresses.flatMap { listOfNotNull(it.locality, it.subAdminArea, it.adminArea, it.subLocality) }.joinToString(" ").lowercase(Locale.ROOT)
+                val state = addresses.firstOrNull()?.adminArea.orEmpty().lowercase(Locale.ROOT)
+                val wanted = when {
+                    state.contains("penang") || state.contains("pulau pinang") || place.contains("george town") || place.contains("georgetown") -> "PNG01"
+                    state.contains("perak") && listOf("bidor", "tapah", "slim river", "tanjung malim").any { place.contains(it) } -> "PRK01"
+                    state.contains("perak") && listOf("taiping", "kuala kangsar").any { place.contains(it) } -> "PRK03"
+                    state.contains("perak") && listOf("manjung", "pangkor", "lumut").any { place.contains(it) } -> "PRK05"
+                    state.contains("perak") -> "PRK02"
+                    state.contains("selangor") -> "SGR01"
+                    state.contains("kuala lumpur") || state.contains("putrajaya") -> "WLY01"
+                    else -> ""
+                }
+                val suggestion = zones.firstOrNull { it.first == wanted }
+                runOnUiThread {
+                    if (suggestion == null) status.text = "Lokasi dikesan tetapi zon JAKIM belum dapat dipastikan. Sila pilih zon secara manual."
+                    else { zone.setSelection(zones.indexOfFirst { it.first == suggestion.first }); status.text = "Cadangan zon: " + suggestion.first + " — " + suggestion.second + ". Semak dan tekan KEMAS KINI WAKTU SOLAT." }
+                }
+            } catch (e: Exception) { runOnUiThread { status.text = e.message ?: "Lokasi tidak dapat dikesan. Pilih zon secara manual." } }
+        }
+    }
     private fun loadAllZones() {
         status.text = "Memuatkan semua zon waktu solat Malaysia…"
         thread {
@@ -245,6 +286,7 @@ class IbadahActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == 742 && grantResults.any { it == PackageManager.PERMISSION_GRANTED }) showCompass()
+        if (requestCode == 743 && grantResults.any { it == PackageManager.PERMISSION_GRANTED }) detectPrayerZone()
     }
 
     private fun showCompass() {
