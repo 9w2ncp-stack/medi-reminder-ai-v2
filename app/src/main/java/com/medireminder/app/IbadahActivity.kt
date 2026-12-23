@@ -36,7 +36,7 @@ class IbadahActivity : Activity() {
     private lateinit var zone: Spinner
     private lateinit var status: TextView
     private lateinit var times: LinearLayout
-    private var zones = listOf("PRK02" to "Perak: Ipoh / Kampar / Batu Gajah", "PRK03" to "Perak: Taiping / Kuala Kangsar", "PRK05" to "Perak: Manjung / Pangkor", "PRK01" to "Perak: Tapah / Slim River", "PNG01" to "Pulau Pinang", "SGR01" to "Selangor: Gombak / Petaling", "WLY01" to "Kuala Lumpur / Putrajaya")
+    private var zones = listOf("PRK01" to "Perak: Tapah / Slim River / Bidor", "PRK02" to "Perak: Ipoh / Kampar / Batu Gajah / Kuala Kangsar", "PRK05" to "Perak: Manjung / Pangkor", "PRK06" to "Perak: Selama / Taiping / Bagan Serai / Parit Buntar", "PNG01" to "Pulau Pinang", "SGR01" to "Selangor: Gombak / Petaling", "WLY01" to "Kuala Lumpur / Putrajaya")
     private var latestPrayerData: JSONObject? = null
     private lateinit var zoneAdapter: ArrayAdapter<String>
     private val prefs by lazy { getSharedPreferences("mymedivia_ibadah", MODE_PRIVATE) }
@@ -49,7 +49,34 @@ class IbadahActivity : Activity() {
         root.addView(head)
         val scroll = ScrollView(this)
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(16,14,16,28) }
-        scroll.addView(body); root.addView(scroll, LinearLayout.LayoutParams(-1,0,1f)); setContentView(root)
+        scroll.addView(body)
+        root.addView(scroll, LinearLayout.LayoutParams(-1,0,1f))
+        val backFooter = TextView(this).apply {
+            text = "KEMBALI"
+            gravity = Gravity.CENTER
+            textSize = 15f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            setPadding(14, 14, 14, 14)
+            setBackgroundColor(Color.rgb(18,105,83))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { finish() }
+        }
+        root.addView(backFooter, LinearLayout.LayoutParams(-1, -2).apply {
+            leftMargin = 16; rightMargin = 16; topMargin = 6
+        })
+        root.setOnApplyWindowInsetsListener { view, insets ->
+            val bottomInset = if (android.os.Build.VERSION.SDK_INT >= 30) {
+                insets.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom
+            } else {
+                @Suppress("DEPRECATION")
+                insets.systemWindowInsetBottom
+            }
+            backFooter.setPadding(14, 14, 14, 14 + bottomInset)
+            insets
+        }
+        setContentView(root)
         label("ZON WAKTU SOLAT")
         zoneAdapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, zones.map { it.first + " — " + it.second })
         zone = Spinner(this).apply { adapter = zoneAdapter; setSelection(zones.indexOfFirst { it.first == prefs.getString("zone","PRK02") }.coerceAtLeast(0)) }
@@ -76,7 +103,6 @@ class IbadahActivity : Activity() {
         dua("Doa pagi","اللَّهُمَّ بِكَ أَصْبَحْنَا وَبِكَ أَمْسَيْنَا","Allahumma bika asbahna wa bika amsayna.","Ya Allah, dengan izin-Mu kami memasuki waktu pagi dan petang.")
         dua("Doa sebelum tidur","بِاسْمِكَ اللَّهُمَّ أَمُوتُ وَأَحْيَا","Bismika Allahumma amutu wa ahya.","Dengan nama-Mu ya Allah, aku hidup dan aku mati.")
         dua("Doa berbuka puasa","ذَهَبَ الظَّمَأُ وَابْتَلَّتِ الْعُرُوقُ وَثَبَتَ الْأَجْرُ إِنْ شَاءَ اللَّهُ","Zahabaz-zama'u wabtallatil-'uruqu wa thabatal-ajru insya-Allah.","Telah hilang dahaga, telah basah urat-urat dan telah ditetapkan pahala, insya-Allah.")
-        button("KEMBALI") { finish() }
     }
 
     private fun hasLocationPermission(): Boolean =
@@ -110,7 +136,7 @@ class IbadahActivity : Activity() {
         LocationServices.getFusedLocationProviderClient(this)
             .getCurrentLocation(request, token.token)
             .addOnSuccessListener { here ->
-                if (here == null || here.accuracy > 3000f ||
+                if (here == null || here.accuracy > 1000f ||
                     System.currentTimeMillis() - here.time > 60000L) {
                     status.text = "Lokasi GPS semasa belum cukup tepat. Pastikan Location/GPS dihidupkan dan cuba sekali lagi."
                     return@addOnSuccessListener
@@ -128,10 +154,19 @@ class IbadahActivity : Activity() {
                         val wanted = when {
                             state.contains("penang") || state.contains("pulau pinang") ||
                                 place.contains("george town") || place.contains("georgetown") -> "PNG01"
-                            state.contains("perak") && listOf("bidor", "tapah", "slim river", "tanjung malim").any { place.contains(it) } -> "PRK01"
-                            state.contains("perak") && listOf("taiping", "kuala kangsar").any { place.contains(it) } -> "PRK03"
-                            state.contains("perak") && listOf("manjung", "pangkor", "lumut").any { place.contains(it) } -> "PRK05"
-                            state.contains("perak") -> "PRK02"
+                            state.contains("perak") && listOf(
+                                "selama", "taiping", "bagan serai", "parit buntar",
+                                "kamunting", "kuala sepetang"
+                            ).any { place.contains(it) } -> "PRK06"
+                            state.contains("perak") && listOf(
+                                "bidor", "tapah", "slim river", "tanjung malim"
+                            ).any { place.contains(it) } -> "PRK01"
+                            state.contains("perak") && listOf(
+                                "manjung", "pangkor", "lumut"
+                            ).any { place.contains(it) } -> "PRK05"
+                            state.contains("perak") && listOf(
+                                "ipoh", "kampar", "batu gajah", "kuala kangsar"
+                            ).any { place.contains(it) } -> "PRK02"
                             state.contains("selangor") -> "SGR01"
                             state.contains("kuala lumpur") || state.contains("putrajaya") -> "WLY01"
                             else -> ""
