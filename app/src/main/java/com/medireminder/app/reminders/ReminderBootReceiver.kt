@@ -27,7 +27,9 @@ class ReminderBootReceiver : BroadcastReceiver() {
             action != Intent.ACTION_TIME_CHANGED &&
             action != Intent.ACTION_TIMEZONE_CHANGED) return
 
-        com.medireminder.app.IbadahReminderReceiver.restore(context.applicationContext)\n\n        val pending = goAsync()
+        com.medireminder.app.IbadahReminderReceiver.restore(context.applicationContext)
+
+        val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val db = Room.databaseBuilder(
