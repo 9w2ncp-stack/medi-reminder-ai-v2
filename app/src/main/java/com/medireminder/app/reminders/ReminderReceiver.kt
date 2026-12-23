@@ -38,9 +38,23 @@ class ReminderReceiver : BroadcastReceiver() {
             else -> "SISTEM"
         }
         NotificationHistory.add(context, patientId, title, message, category)
+        val language = context.getSharedPreferences("medi_reminder", Context.MODE_PRIVATE)
+            .getString("app_language", "ms") ?: "ms"
+        val localizedTitle = when {
+            language == "en" && title.startsWith("Peringatan ubat:", true) ->
+                "Medication reminder:" + title.substringAfter("Peringatan ubat:")
+            language == "en" && title.startsWith("Temu janji:", true) ->
+                "Appointment:" + title.substringAfter("Temu janji:")
+            language == "ms_perak" && title.startsWith("Peringatan ubat:", true) ->
+                "Hoi kome! Masa ubat:" + title.substringAfter("Peringatan ubat:")
+            language == "ms_perak" && title.startsWith("Temu janji:", true) ->
+                "Hoi kome! Temu janji:" + title.substringAfter("Temu janji:")
+            else -> title
+        }
+        // Medicine names, doses and clinician-entered instructions remain verbatim.
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle(title)
+            .setContentTitle(localizedTitle)
             .setContentText(message)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
