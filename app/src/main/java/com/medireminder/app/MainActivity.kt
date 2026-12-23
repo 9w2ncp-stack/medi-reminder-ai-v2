@@ -1700,6 +1700,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         menuButton("🩺", "Rekod & Pemantauan", "Bacaan kesihatan, trend dan laporan") { showHealthHub() }
         menuButton("🛡️", "Maklumat & Keselamatan Pesakit", "Kad kecemasan, alahan, sejarah dan vaksinasi") { showPatientSafetyHub() }
         menuButton("💡", "Bantuan Kesihatan & Data", "Panduan offline dan backup/pulihkan data") { showSupportHub() }
+        menuButton("☾", "MYMEDIVIA IBADAH", "Waktu solat, kiblat, masjid, surau dan doa harian") { startActivity(Intent(this, IbadahActivity::class.java)) }
     }
 
 
