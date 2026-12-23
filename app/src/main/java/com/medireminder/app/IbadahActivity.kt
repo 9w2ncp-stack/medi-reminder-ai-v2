@@ -40,12 +40,32 @@ class IbadahActivity : Activity() {
     private var latestPrayerData: JSONObject? = null
     private lateinit var zoneAdapter: ArrayAdapter<String>
     private val prefs by lazy { getSharedPreferences("mymedivia_ibadah", MODE_PRIVATE) }
+    private val appPrefs by lazy { getSharedPreferences("medi_reminder", MODE_PRIVATE) }
+    private val appLanguage: String get() = appPrefs.getString("app_language", "ms") ?: "ms"
+    private val appTheme: String get() = appPrefs.getString("app_theme", "malaysia_elegant") ?: "malaysia_elegant"
+    private val primaryColor: Int get() = when (appTheme) {
+        "lavender" -> Color.rgb(130, 98, 190)
+        "midnight" -> Color.rgb(75, 125, 190)
+        else -> Color.rgb(11, 107, 79)
+    }
+    private val darkColor: Int get() = when (appTheme) {
+        "lavender" -> Color.rgb(54, 39, 86)
+        "midnight" -> Color.rgb(20, 31, 53)
+        else -> Color.rgb(6, 70, 53)
+    }
+    private val pageColor: Int get() = when (appTheme) {
+        "lavender" -> Color.rgb(248, 245, 252)
+        "midnight" -> Color.rgb(242, 246, 252)
+        else -> Color.rgb(241, 247, 244)
+    }
+    private fun tx(ms: String, en: String): String = if (appLanguage == "en") en else ms
+
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) { requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 741) }
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(241,247,244)) }
-        val head = TextView(this).apply { text = "☾  MYMEDIVIA IBADAH\nPanduan ibadah harian"; textSize = 22f; setTextColor(Color.WHITE); setPadding(22,24,22,24); setBackgroundColor(Color.rgb(16,60,54)) }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(pageColor) }
+        val head = TextView(this).apply { text = "☾  MYMEDIVIA IBADAH\n" + tx("Panduan ibadah harian", "Daily worship guide"); textSize = 22f; setTextColor(Color.WHITE); setPadding(22,24,22,24); setBackgroundColor(darkColor) }
         root.addView(head)
         val scroll = ScrollView(this)
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(16,14,16,28) }
@@ -58,7 +78,7 @@ class IbadahActivity : Activity() {
             setTypeface(null, android.graphics.Typeface.BOLD)
             setTextColor(Color.WHITE)
             setPadding(14, 14, 14, 14)
-            setBackgroundColor(Color.rgb(18,105,83))
+            setBackgroundColor(primaryColor)
             isClickable = true
             isFocusable = true
             setOnClickListener { finish() }
@@ -77,29 +97,29 @@ class IbadahActivity : Activity() {
             insets
         }
         setContentView(root)
-        label("ZON WAKTU SOLAT")
+        label(tx("ZON WAKTU SOLAT","PRAYER TIME ZONE"))
         zoneAdapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, zones.map { it.first + " — " + it.second })
         zone = Spinner(this).apply { adapter = zoneAdapter; setSelection(zones.indexOfFirst { it.first == prefs.getString("zone","PRK02") }.coerceAtLeast(0)) }
         body.addView(zone)
-        status = TextView(this).apply { text = "Pilih zon dan kemas kini data."; setTextColor(Color.DKGRAY); setPadding(0,10,0,10) }; body.addView(status)
-        button("KESAN LOKASI & CADANG ZON SOLAT") { detectPrayerZone() }
+        status = TextView(this).apply { text = tx("Pilih zon dan kemas kini data.","Select a zone and refresh the data."); setTextColor(Color.DKGRAY); setPadding(0,10,0,10) }; body.addView(status)
+        button(tx("KESAN LOKASI & CADANG ZON SOLAT","DETECT LOCATION & SUGGEST PRAYER ZONE")) { detectPrayerZone() }
         loadAllZones { requestAutomaticLocationDetection() }
-        button("KEMAS KINI WAKTU SOLAT") { loadTimes() }
+        button(tx("KEMAS KINI WAKTU SOLAT","UPDATE PRAYER TIMES")) { loadTimes() }
         times = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }; body.addView(times)
-        label("KEMUDAHAN IBADAH")
-        button("ARAH KIBLAT · KOMPAS") {
+        label(tx("KEMUDAHAN IBADAH","WORSHIP FACILITIES"))
+        button(tx("ARAH KIBLAT · KOMPAS","QIBLA DIRECTION · COMPASS")) {
             if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 742) else showCompass()
         }
-        button("MASJID & SURAU BERDEKATAN") { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/search/masjid+surau+near+me"))) }
-        button("JADUAL RASMI JAKIM") { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.e-solat.gov.my/"))) }
-        label("PERINGATAN IBADAH · ON / OFF")
+        button(tx("MASJID & SURAU BERDEKATAN","NEARBY MOSQUES & PRAYER ROOMS")) { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/search/masjid+surau+near+me"))) }
+        button(tx("JADUAL RASMI JAKIM","OFFICIAL JAKIM SCHEDULE")) { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.e-solat.gov.my/"))) }
+        label(tx("PERINGATAN IBADAH · ON / OFF","WORSHIP REMINDERS · ON / OFF"))
         listOf("Waktu solat","Imsak","Berbuka puasa","Doa pagi · 07:00","Doa petang · 18:00","Doa sebelum tidur · 21:00","Peringatan Jumaat · 08:00").forEachIndexed { i, name ->
             val row = LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL; setPadding(4,8,4,8) }
-            row.addView(TextView(this).apply { text=name; textSize=15f; setTextColor(Color.DKGRAY) }, LinearLayout.LayoutParams(0,-2,1f))
+            row.addView(TextView(this).apply { text=if (appLanguage == "en") listOf("Prayer times","Imsak","Breaking fast","Morning reminder · 07:00","Evening reminder · 18:00","Before sleep · 21:00","Friday reminder · 08:00")[i] else name; textSize=15f; setTextColor(Color.DKGRAY) }, LinearLayout.LayoutParams(0,-2,1f))
             row.addView(Switch(this).apply { isChecked=prefs.getBoolean("reminder_"+i,i<4); setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean("reminder_"+i,checked).apply(); updatePrayerAlarms() } })
             body.addView(row)
         }
-        label("DOA HARIAN")
+        // Daily dua cards intentionally removed; reminders remain available in notifications.
         dua("Doa pagi","اللَّهُمَّ بِكَ أَصْبَحْنَا وَبِكَ أَمْسَيْنَا","Allahumma bika asbahna wa bika amsayna.","Ya Allah, dengan izin-Mu kami memasuki waktu pagi dan petang.")
         dua("Doa sebelum tidur","بِاسْمِكَ اللَّهُمَّ أَمُوتُ وَأَحْيَا","Bismika Allahumma amutu wa ahya.","Dengan nama-Mu ya Allah, aku hidup dan aku mati.")
         dua("Doa berbuka puasa","ذَهَبَ الظَّمَأُ وَابْتَلَّتِ الْعُرُوقُ وَثَبَتَ الْأَجْرُ إِنْ شَاءَ اللَّهُ","Zahabaz-zama'u wabtallatil-'uruqu wa thabatal-ajru insya-Allah.","Telah hilang dahaga, telah basah urat-urat dan telah ditetapkan pahala, insya-Allah.")
@@ -568,14 +588,6 @@ class IbadahActivity : Activity() {
         }
     }
 
-    private fun label(text:String) { body.addView(TextView(this).apply { this.text=text; textSize=13f; setTypeface(null,1); setTextColor(Color.rgb(20,65,55)); setPadding(2,18,2,9) }) }
-    private fun button(text:String, action:()->Unit) { val b=TextView(this).apply { this.text=text; gravity=Gravity.CENTER; textSize=15f; setTypeface(null,1); setTextColor(Color.WHITE); setPadding(14,16,14,16); setBackgroundColor(Color.rgb(18,105,83)); setOnClickListener { action() } }; val p=LinearLayout.LayoutParams(-1,-2); p.bottomMargin=8; body.addView(b,p) }
-    private fun dua(title:String,arabic:String,rumi:String,meaning:String) {
-        val box=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(14,13,14,13); setBackgroundColor(Color.WHITE) }
-        box.addView(TextView(this).apply { text=title; textSize=16f; setTypeface(null,1); setTextColor(Color.rgb(20,65,55)) })
-        box.addView(TextView(this).apply { text=arabic; textSize=22f; gravity=Gravity.RIGHT; setTextColor(Color.BLACK); setPadding(0,10,0,8) })
-        box.addView(TextView(this).apply { text=rumi; textSize=14f; setTextColor(Color.DKGRAY) })
-        box.addView(TextView(this).apply { text=meaning; textSize=14f; setTextColor(Color.DKGRAY); setPadding(0,5,0,0) })
-        val p=LinearLayout.LayoutParams(-1,-2); p.bottomMargin=8; body.addView(box,p)
-    }
+    private fun label(text:String) { body.addView(TextView(this).apply { this.text=text; textSize=13f; setTypeface(null,1); setTextColor(darkColor); setPadding(2,18,2,9) }) }
+    private fun button(text:String, action:()->Unit) { val b=TextView(this).apply { this.text=text; gravity=Gravity.CENTER; textSize=15f; setTypeface(null,1); setTextColor(Color.WHITE); setPadding(14,16,14,16); setBackgroundColor(primaryColor); setOnClickListener { action() } }; val p=LinearLayout.LayoutParams(-1,-2); p.bottomMargin=8; body.addView(b,p) }
 }
