@@ -780,7 +780,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     private fun currentLanguage(): String =
         getSharedPreferences("medi_reminder", MODE_PRIVATE).getString("app_language", "ms") ?: "ms"
 
-    private fun displayLocale(): Locale = if (currentLanguage() == "en") Locale.UK else Locale("ms", "MY")
+    private fun displayLocale(): Locale = if (currentLanguage() == "en") Locale.UK else Locale("ms", "MY") // Perak dialect uses Malaysian Malay locale for dates and numbers.
 
     private val perakUi = mapOf(
         "Selamat datang ke MYMEDIVIA" to "Haa, selamat datang ke MYMEDIVIA!",
@@ -1334,12 +1334,12 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         }
         label(tr("SUARA PERINGATAN", "VOICE REMINDERS"))
         val voiceEnabled = securityPrefs.getBoolean("voice_reminders_enabled", false)
-        card(if (voiceEnabled) tr("Suara peringatan diaktifkan. Peringatan akan dibacakan dalam Bahasa Melayu.", "Voice reminders are enabled. Reminders will be spoken in English.") else tr("Suara peringatan dimatikan. Anda masih menerima notifikasi biasa.", "Voice reminders are disabled. You will still receive regular notifications."))
-        button(if (voiceEnabled) "Matikan Suara Peringatan" else "Aktifkan Suara Peringatan") {
+        card(if (voiceEnabled) tr("Suara peringatan diaktifkan. Peringatan akan dibacakan mengikut bahasa pilihan.", "Voice reminders are enabled. Reminders will be spoken in the selected language.") else tr("Suara peringatan dimatikan. Anda masih menerima notifikasi biasa.", "Voice reminders are disabled. You will still receive regular notifications."))
+        button(if (voiceEnabled) tr("Matikan Suara Peringatan", "Turn Off Voice Reminders") else tr("Aktifkan Suara Peringatan", "Enable Voice Reminders")) {
             securityPrefs.edit().putBoolean("voice_reminders_enabled", !voiceEnabled).apply()
             showSettings()
         }
-        button("Dengar Contoh Suara") { playVoicePreview() }
+        button(tr("Dengar Contoh Suara", "Play Voice Sample")) { playVoicePreview() }
         label(tr("TEMA APLIKASI", "APP THEME"))
         card(tr("Pilih warna paparan MYMEDIVIA. Tema boleh ditukar pada bila-bila masa dan tidak mengubah rekod pesakit.", "Choose the MYMEDIVIA colour style. You can change themes at any time; patient records are not affected."))
         val themes = listOf(
