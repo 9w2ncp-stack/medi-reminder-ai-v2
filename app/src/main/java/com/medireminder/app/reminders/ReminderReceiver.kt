@@ -13,6 +13,7 @@ import android.speech.tts.UtteranceProgressListener
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import java.util.Locale
+import com.medireminder.app.notifications.NotificationHistory
 
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -24,9 +25,36 @@ class ReminderReceiver : BroadcastReceiver() {
         }
         val title = intent.getStringExtra("title") ?: "MEDI-REMINDER"
         val message = intent.getStringExtra("message") ?: "Peringatan anda"
+        val patientId = intent.getLongExtra("patientId", 0L)
+        if (title.startsWith("Peringatan ubat:", ignoreCase = true)) {
+            val startDate = intent.getStringExtra("medicineStartDate").orEmpty()
+            val intervalDays = intent.getIntExtra("medicineIntervalDays", 1).coerceIn(1, 30)
+            if (!MedicineRecurrence.isDueToday(startDate, intervalDays)) return
+        }
+        val category = when {
+            title.contains("ubat", ignoreCase = true) -> "UBAT"
+            title.contains("temu janji", ignoreCase = true) || title.contains("appointment", ignoreCase = true) -> "TEMUJANJI"
+            title.contains("kesihatan", ignoreCase = true) || title.contains("health", ignoreCase = true) -> "KESIHATAN"
+            else -> "SISTEM"
+        }
+        NotificationHistory.add(context, patientId, title, message, category)
+        val language = context.getSharedPreferences("medi_reminder", Context.MODE_PRIVATE)
+            .getString("app_language", "ms") ?: "ms"
+        val localizedTitle = when {
+            language == "en" && title.startsWith("Peringatan ubat:", true) ->
+                "Medication reminder:" + title.substringAfter("Peringatan ubat:")
+            language == "en" && title.startsWith("Temu janji:", true) ->
+                "Appointment:" + title.substringAfter("Temu janji:")
+            language == "ms_perak" && title.startsWith("Peringatan ubat:", true) ->
+                "Hoi kome! Masa ubat:" + title.substringAfter("Peringatan ubat:")
+            language == "ms_perak" && title.startsWith("Temu janji:", true) ->
+                "Hoi kome! Temu janji:" + title.substringAfter("Temu janji:")
+            else -> title
+        }
+        // Medicine names, doses and clinician-entered instructions remain verbatim.
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle(title)
+            .setContentTitle(localizedTitle)
             .setContentText(message)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -52,7 +80,13 @@ class ReminderReceiver : BroadcastReceiver() {
                 pending.finish()
             }
         }
-        val timeout = Runnable { finishOnce() }
+        val timeout = Runnable {
+            // A receiver must release both its async token and the TTS engine even if
+            // the engine never reports onDone/onError.
+            activeTts?.let { runCatching { it.stop(); it.shutdown() } }
+            activeTts = null
+            finishOnce()
+        }
         handler.postDelayed(timeout, 12000L)
 
         try {
@@ -93,19 +127,21 @@ class ReminderReceiver : BroadcastReceiver() {
                         if (language == "ms_perak") "Hoi kome! Jangan lupa temu janji." else "Peringatan temu janji."
                     else -> title
                 }
+                // Keep medicine names, doses and clinician-entered instructions verbatim.
+                // Only the reminder heading is localized; message content is user/clinician data.
                 val spokenText = "$spokenTitle $message"
                 tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) = Unit
                     override fun onDone(utteranceId: String?) {
-                        tts.shutdown()
-                        activeTts = null
+                        if (activeTts === tts) activeTts = null
+                        runCatching { tts.shutdown() }
                         handler.removeCallbacks(timeout)
                         finishOnce()
                     }
                     @Deprecated("Deprecated in Java")
                     override fun onError(utteranceId: String?) {
-                        tts.shutdown()
-                        activeTts = null
+                        if (activeTts === tts) activeTts = null
+                        runCatching { tts.shutdown() }
                         handler.removeCallbacks(timeout)
                         finishOnce()
                     }
