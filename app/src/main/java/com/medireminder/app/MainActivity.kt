@@ -1229,6 +1229,39 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 textSize = 12f
                 setTextColor(muted)
             })
+            if (item.category == "UBAT" && item.title.startsWith("Peringatan ubat:", ignoreCase = true)) {
+                panel.addView(TextView(this).apply {
+                    text = tr("✓  DAH AMBIL / MAKAN", "✓  TAKEN")
+                    textSize = 14f
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(Color.WHITE)
+                    gravity = Gravity.CENTER
+                    setPadding(dp(12), dp(12), dp(12), dp(12))
+                    background = rounded(green, dp(12).toFloat())
+                    setOnClickListener {
+                        lifecycleScope.launch {
+                            val medicineName = item.title.substringAfter(":", "").trim()
+                            val medicines = db.dao().medicines(selectedPatientId).first()
+                            val medicine = medicines.firstOrNull {
+                                medicineName.contains(it.name, ignoreCase = true) ||
+                                    it.name.contains(medicineName, ignoreCase = true)
+                            }
+                            val scheduledTime = medicine?.time?.split(',', ';')?.map { it.trim() }
+                                ?.firstOrNull { it.matches(Regex("""(?:[01]\d|2[0-3]):[0-5]\d""")) }
+                            if (medicine == null || scheduledTime == null) {
+                                runOnUiThread {
+                                    Toast.makeText(this@MainActivity, tr("Ubat atau waktu tidak dapat dipadankan. Sila semak senarai ubat.", "Could not match medicine or scheduled time. Check the medicine list."), Toast.LENGTH_LONG).show()
+                                }
+                            } else {
+                                confirmMedicineIntake(medicine, scheduledTime) {
+                                    NotificationHistory.delete(this@MainActivity, selectedPatientId, item.id)
+                                    showNotificationCentre(categoryFilter)
+                                }
+                            }
+                        }
+                    }
+                })
+            }
             panel.addView(TextView(this).apply {
                 text = tr("Lihat butiran", "View details")
                 textSize = 14f
@@ -3246,6 +3279,43 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         button("Kembali") { goBack() }
     }
 
+    private fun confirmMedicineIntake(medicine: Medicine, scheduledTime: String, onSaved: () -> Unit) {
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
+        val key = "${medicine.id}_${today}_${scheduledTime}"
+        lifecycleScope.launch {
+            val exists = db.dao().intakeLogs(medicine.id).any { it.occurrenceKey == key }
+            if (exists) {
+                runOnUiThread {
+                    Toast.makeText(this@MainActivity, tr("Pengambilan waktu ini telah direkodkan.", "This dose has already been recorded."), Toast.LENGTH_LONG).show()
+                }
+                return@launch
+            }
+            val prescribedQuantity = Regex("""^\s*(\d+(?:[.,]\d+)?)""")
+                .find(medicine.dose)?.groupValues?.getOrNull(1)?.replace(',', '.')?.toDoubleOrNull()
+                ?: 1.0
+            val now = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(java.util.Date())
+            runCatching {
+                db.dao().addIntakeLog(MedicationIntakeLog(
+                    medicineId = medicine.id,
+                    occurrenceKey = key,
+                    scheduledAt = "$today $scheduledTime",
+                    confirmedAt = now,
+                    status = "CONFIRMED",
+                    quantity = prescribedQuantity
+                ))
+            }.onSuccess {
+                runOnUiThread {
+                    Toast.makeText(this@MainActivity, tr("Pengambilan ubat direkodkan.", "Medicine intake recorded."), Toast.LENGTH_SHORT).show()
+                    onSaved()
+                }
+            }.onFailure {
+                runOnUiThread {
+                    Toast.makeText(this@MainActivity, tr("Rekod tidak dapat disimpan. Mungkin sudah direkodkan.", "Could not save intake. It may already be recorded."), Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
     private fun showMedicineIntake(medicine: Medicine) {
         base("Pengambilan Ubat")
         card("${medicine.name}\nDos: ${medicine.dose}\nWaktu berjadual: ${medicine.time}")
@@ -3254,52 +3324,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         label("PILIH WAKTU YANG TELAH DIAMBIL")
         times.forEach { timeValue ->
             button("Saya telah mengambil ubat · $timeValue") {
-                val key = "${medicine.id}_${today}_${timeValue}"
-                lifecycleScope.launch {
-                    val exists = db.dao().intakeLogs(medicine.id).any { it.occurrenceKey == key }
-                    if (exists) {
-                        runOnUiThread { Toast.makeText(this@MainActivity, "Pengambilan waktu ini telah direkodkan.", Toast.LENGTH_LONG).show() }
-                    } else {
-                        runOnUiThread {
-                            val quantityField = EditText(this@MainActivity).apply {
-                                hint = "Kuantiti sebenar diambil (contoh: 2 tablet)"
-                                inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
-                            }
-                            AlertDialog.Builder(this@MainActivity)
-                                .setTitle("Sahkan kuantiti pengambilan")
-                                .setMessage("Rujuk label atau arahan preskripsi. Masukkan jumlah sebenar yang telah diambil.")
-                                .setView(quantityField)
-                                .setNegativeButton("Batal", null)
-                                .setPositiveButton("Simpan", null)
-                                .create().also { dialog ->
-                                    dialog.setOnShowListener {
-                                        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                                            val quantity = quantityField.text.toString().replace(',', '.').toDoubleOrNull()
-                                            if (quantity == null || quantity <= 0.0 || quantity > 100.0) {
-                                                quantityField.error = "Masukkan kuantiti sebenar yang sah"
-                                                return@setOnClickListener
-                                            }
-                                            lifecycleScope.launch {
-                                                val now = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(java.util.Date())
-                                                runCatching {
-                                                    db.dao().addIntakeLog(MedicationIntakeLog(
-                                                        medicineId=medicine.id, occurrenceKey=key,
-                                                        scheduledAt="$today $timeValue", confirmedAt=now,
-                                                        status="CONFIRMED", quantity=quantity
-                                                    ))
-                                                }.onSuccess {
-                                                    runOnUiThread { dialog.dismiss(); Toast.makeText(this@MainActivity, "Pengambilan direkodkan.", Toast.LENGTH_SHORT).show(); showMedicineIntake(medicine) }
-                                                }.onFailure {
-                                                    runOnUiThread { Toast.makeText(this@MainActivity, "Rekod tidak dapat disimpan. Semak sama ada waktu ini sudah direkodkan.", Toast.LENGTH_LONG).show() }
-                                                }
-                                            }
-                                        }
-                                    }
-                                    dialog.show()
-                                }
-                        }
-                    }
-                }
+                confirmMedicineIntake(medicine, timeValue) { showMedicineIntake(medicine) }
             }
         }
         label("SEJARAH PENGAMBILAN")

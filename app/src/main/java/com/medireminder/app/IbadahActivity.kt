@@ -9,9 +9,17 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.hardware.GeomagneticField
+import android.view.Surface
+import com.google.android.gms.location.CurrentLocationRequest
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
+import com.google.android.gms.tasks.CancellationTokenSource
 import android.view.View
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
 import android.view.Gravity
 import android.widget.*
 import android.net.Uri
@@ -28,49 +36,182 @@ class IbadahActivity : Activity() {
     private lateinit var zone: Spinner
     private lateinit var status: TextView
     private lateinit var times: LinearLayout
-    private var zones = listOf("PRK02" to "Perak: Ipoh / Kampar / Batu Gajah", "PRK03" to "Perak: Taiping / Kuala Kangsar", "PRK05" to "Perak: Manjung / Pangkor", "PRK01" to "Perak: Tapah / Slim River", "PNG01" to "Pulau Pinang", "SGR01" to "Selangor: Gombak / Petaling", "WLY01" to "Kuala Lumpur / Putrajaya")
+    private var zones = listOf("PRK01" to "Perak: Tapah / Slim River / Bidor", "PRK02" to "Perak: Ipoh / Kampar / Batu Gajah / Kuala Kangsar", "PRK05" to "Perak: Manjung / Pangkor", "PRK06" to "Perak: Selama / Taiping / Bagan Serai / Parit Buntar", "PNG01" to "Pulau Pinang", "SGR01" to "Selangor: Gombak / Petaling", "WLY01" to "Kuala Lumpur / Putrajaya")
     private var latestPrayerData: JSONObject? = null
     private lateinit var zoneAdapter: ArrayAdapter<String>
     private val prefs by lazy { getSharedPreferences("mymedivia_ibadah", MODE_PRIVATE) }
+    private val appPrefs by lazy { getSharedPreferences("medi_reminder", MODE_PRIVATE) }
+    private val appLanguage: String get() = appPrefs.getString("app_language", "ms") ?: "ms"
+    private val appTheme: String get() = appPrefs.getString("app_theme", "malaysia_elegant") ?: "malaysia_elegant"
+    private val primaryColor: Int get() = when (appTheme) {
+        "lavender" -> Color.rgb(130, 98, 190)
+        "midnight" -> Color.rgb(75, 125, 190)
+        else -> Color.rgb(11, 107, 79)
+    }
+    private val darkColor: Int get() = when (appTheme) {
+        "lavender" -> Color.rgb(54, 39, 86)
+        "midnight" -> Color.rgb(20, 31, 53)
+        else -> Color.rgb(6, 70, 53)
+    }
+    private val pageColor: Int get() = when (appTheme) {
+        "lavender" -> Color.rgb(248, 245, 252)
+        "midnight" -> Color.rgb(242, 246, 252)
+        else -> Color.rgb(241, 247, 244)
+    }
+    private fun tx(ms: String, en: String): String = if (appLanguage == "en") en else ms
+
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) { requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 741) }
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(241,247,244)) }
-        val head = TextView(this).apply { text = "☾  MYMEDIVIA IBADAH\nPanduan ibadah harian"; textSize = 22f; setTextColor(Color.WHITE); setPadding(22,24,22,24); setBackgroundColor(Color.rgb(16,60,54)) }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(pageColor) }
+        val head = TextView(this).apply { text = "☾  MYMEDIVIA IBADAH\n" + tx("Panduan ibadah harian", "Daily worship guide"); textSize = 22f; setTextColor(Color.WHITE); setPadding(22,24,22,24); setBackgroundColor(darkColor) }
         root.addView(head)
         val scroll = ScrollView(this)
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(16,14,16,28) }
-        scroll.addView(body); root.addView(scroll, LinearLayout.LayoutParams(-1,0,1f)); setContentView(root)
-        label("ZON WAKTU SOLAT")
+        scroll.addView(body)
+        root.addView(scroll, LinearLayout.LayoutParams(-1,0,1f))
+        val backFooter = TextView(this).apply {
+            text = "KEMBALI"
+            gravity = Gravity.CENTER
+            textSize = 15f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            setPadding(14, 14, 14, 14)
+            setBackgroundColor(primaryColor)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { finish() }
+        }
+        root.addView(backFooter, LinearLayout.LayoutParams(-1, -2).apply {
+            leftMargin = 16; rightMargin = 16; topMargin = 6
+        })
+        root.setOnApplyWindowInsetsListener { view, insets ->
+            val bottomInset = if (android.os.Build.VERSION.SDK_INT >= 30) {
+                insets.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom
+            } else {
+                @Suppress("DEPRECATION")
+                insets.systemWindowInsetBottom
+            }
+            backFooter.setPadding(14, 14, 14, 14 + bottomInset)
+            insets
+        }
+        setContentView(root)
+        label(tx("ZON WAKTU SOLAT","PRAYER TIME ZONE"))
         zoneAdapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, zones.map { it.first + " — " + it.second })
         zone = Spinner(this).apply { adapter = zoneAdapter; setSelection(zones.indexOfFirst { it.first == prefs.getString("zone","PRK02") }.coerceAtLeast(0)) }
         body.addView(zone)
-        status = TextView(this).apply { text = "Pilih zon dan kemas kini data."; setTextColor(Color.DKGRAY); setPadding(0,10,0,10) }; body.addView(status)
-        loadAllZones()
-        button("KEMAS KINI WAKTU SOLAT") { loadTimes() }
+        status = TextView(this).apply { text = tx("Pilih zon dan kemas kini data.","Select a zone and refresh the data."); setTextColor(Color.DKGRAY); setPadding(0,10,0,10) }; body.addView(status)
+        button(tx("KESAN LOKASI & CADANG ZON SOLAT","DETECT LOCATION & SUGGEST PRAYER ZONE")) { detectPrayerZone() }
+        loadAllZones { requestAutomaticLocationDetection() }
+        button(tx("KEMAS KINI WAKTU SOLAT","UPDATE PRAYER TIMES")) { loadTimes() }
         times = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }; body.addView(times)
-        label("KEMUDAHAN IBADAH")
-        button("ARAH KIBLAT · KOMPAS") {
+        label(tx("KEMUDAHAN IBADAH","WORSHIP FACILITIES"))
+        button(tx("ARAH KIBLAT · KOMPAS","QIBLA DIRECTION · COMPASS")) {
             if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 742) else showCompass()
         }
-        button("MASJID & SURAU BERDEKATAN") { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/search/masjid+surau+near+me"))) }
-        button("JADUAL RASMI JAKIM") { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.e-solat.gov.my/"))) }
-        label("PERINGATAN IBADAH · ON / OFF")
+        button(tx("MASJID & SURAU BERDEKATAN","NEARBY MOSQUES & PRAYER ROOMS")) { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/search/masjid+surau+near+me"))) }
+        button(tx("JADUAL RASMI JAKIM","OFFICIAL JAKIM SCHEDULE")) { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.e-solat.gov.my/"))) }
+        label(tx("PERINGATAN IBADAH · ON / OFF","WORSHIP REMINDERS · ON / OFF"))
         listOf("Waktu solat","Imsak","Berbuka puasa","Doa pagi · 07:00","Doa petang · 18:00","Doa sebelum tidur · 21:00","Peringatan Jumaat · 08:00").forEachIndexed { i, name ->
             val row = LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL; setPadding(4,8,4,8) }
-            row.addView(TextView(this).apply { text=name; textSize=15f; setTextColor(Color.DKGRAY) }, LinearLayout.LayoutParams(0,-2,1f))
+            row.addView(TextView(this).apply { text=if (appLanguage == "en") listOf("Prayer times","Imsak","Breaking fast","Morning reminder · 07:00","Evening reminder · 18:00","Before sleep · 21:00","Friday reminder · 08:00")[i] else name; textSize=15f; setTextColor(Color.DKGRAY) }, LinearLayout.LayoutParams(0,-2,1f))
             row.addView(Switch(this).apply { isChecked=prefs.getBoolean("reminder_"+i,i<4); setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean("reminder_"+i,checked).apply(); updatePrayerAlarms() } })
             body.addView(row)
         }
-        label("DOA HARIAN")
-        dua("Doa pagi","اللَّهُمَّ بِكَ أَصْبَحْنَا وَبِكَ أَمْسَيْنَا","Allahumma bika asbahna wa bika amsayna.","Ya Allah, dengan izin-Mu kami memasuki waktu pagi dan petang.")
-        dua("Doa sebelum tidur","بِاسْمِكَ اللَّهُمَّ أَمُوتُ وَأَحْيَا","Bismika Allahumma amutu wa ahya.","Dengan nama-Mu ya Allah, aku hidup dan aku mati.")
-        dua("Doa berbuka puasa","ذَهَبَ الظَّمَأُ وَابْتَلَّتِ الْعُرُوقُ وَثَبَتَ الْأَجْرُ إِنْ شَاءَ اللَّهُ","Zahabaz-zama'u wabtallatil-'uruqu wa thabatal-ajru insya-Allah.","Telah hilang dahaga, telah basah urat-urat dan telah ditetapkan pahala, insya-Allah.")
-        button("KEMBALI") { finish() }
+        // Daily dua cards intentionally removed; reminders remain available in notifications.
     }
 
-    private fun loadAllZones() {
+    private fun hasLocationPermission(): Boolean =
+        checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    private fun requestAutomaticLocationDetection() {
+        if (!hasLocationPermission()) {
+            status.text = "Benarkan akses lokasi supaya zon solat dapat dikesan secara automatik."
+            requestPermissions(
+                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+                743
+            )
+        } else {
+            detectPrayerZone()
+        }
+    }
+
+    private fun detectPrayerZone() {
+        if (!hasLocationPermission()) {
+            requestAutomaticLocationDetection()
+            return
+        }
+        status.text = "Mendapatkan lokasi semasa untuk menentukan zon solat…"
+        val request = CurrentLocationRequest.Builder()
+            .setPriority(Priority.PRIORITY_HIGH_ACCURACY)
+            .setMaxUpdateAgeMillis(0)
+            .setDurationMillis(25000)
+            .build()
+        val token = CancellationTokenSource()
+        LocationServices.getFusedLocationProviderClient(this)
+            .getCurrentLocation(request, token.token)
+            .addOnSuccessListener { here ->
+                if (here == null || here.accuracy > 1000f ||
+                    System.currentTimeMillis() - here.time > 60000L) {
+                    status.text = "Lokasi GPS semasa belum cukup tepat. Pastikan Location/GPS dihidupkan dan cuba sekali lagi."
+                    return@addOnSuccessListener
+                }
+                thread {
+                    try {
+                        if (!android.location.Geocoder.isPresent()) throw IOException("Geocoder peranti tidak tersedia.")
+                        val addresses = android.location.Geocoder(this, Locale("ms", "MY"))
+                            .getFromLocation(here.latitude, here.longitude, 5).orEmpty()
+                        val fields = addresses.flatMap {
+                            listOfNotNull(it.locality, it.subAdminArea, it.adminArea, it.subLocality, it.featureName)
+                        }
+                        val place = fields.joinToString(" ").lowercase(Locale.ROOT)
+                        val state = addresses.firstOrNull()?.adminArea.orEmpty().lowercase(Locale.ROOT)
+                        val wanted = when {
+                            state.contains("penang") || state.contains("pulau pinang") ||
+                                place.contains("george town") || place.contains("georgetown") -> "PNG01"
+                            state.contains("perak") && listOf(
+                                "selama", "taiping", "bagan serai", "parit buntar",
+                                "kamunting", "kuala sepetang"
+                            ).any { place.contains(it) } -> "PRK06"
+                            state.contains("perak") && listOf(
+                                "bidor", "tapah", "slim river", "tanjung malim"
+                            ).any { place.contains(it) } -> "PRK01"
+                            state.contains("perak") && listOf(
+                                "manjung", "pangkor", "lumut"
+                            ).any { place.contains(it) } -> "PRK05"
+                            state.contains("perak") && listOf(
+                                "ipoh", "kampar", "batu gajah", "kuala kangsar"
+                            ).any { place.contains(it) } -> "PRK02"
+                            state.contains("selangor") -> "SGR01"
+                            state.contains("kuala lumpur") || state.contains("putrajaya") -> "WLY01"
+                            else -> ""
+                        }
+                        val suggestion = zones.firstOrNull { it.first == wanted }
+                        runOnUiThread {
+                            if (suggestion == null) {
+                                status.text = "Lokasi berjaya diperoleh tetapi zon JAKIM tidak dapat dipastikan. Sila pilih zon secara manual."
+                            } else {
+                                zone.setSelection(zones.indexOfFirst { it.first == suggestion.first })
+                                prefs.edit().putString("zone", suggestion.first).apply()
+                                status.text = "Lokasi dikesan: " + fields.firstOrNull().orEmpty() +
+                                    " · Zon " + suggestion.first + ". Mengemas kini waktu solat…"
+                                loadTimes()
+                            }
+                        }
+                    } catch (e: Exception) {
+                        runOnUiThread { status.text = "Lokasi diperoleh tetapi kawasan tidak dapat dikenal pasti: " +
+                            (e.message ?: e.javaClass.simpleName) }
+                    }
+                }
+            }
+            .addOnFailureListener { error ->
+                status.text = "Gagal mendapatkan lokasi semasa: " + (error.message ?: "Semak tetapan GPS dan kebenaran lokasi.")
+            }
+    }
+
+    private fun loadAllZones(onComplete: () -> Unit = {}) {
         status.text = "Memuatkan semua zon waktu solat Malaysia…"
         thread {
             try {
@@ -107,10 +248,14 @@ class IbadahActivity : Activity() {
                     zoneAdapter.addAll(zones.map { it.first + " — " + it.second })
                     zoneAdapter.notifyDataSetChanged()
                     zone.setSelection(zones.indexOfFirst { it.first == saved }.coerceAtLeast(0))
-                    status.text = "Senarai lengkap zon Malaysia dimuatkan: " + zones.size + " zon. Pilih zon anda dan kemas kini."
+                    status.text = "Senarai lengkap zon Malaysia dimuatkan: " + zones.size + " zon."
+                    onComplete()
                 }
             } catch (e: Exception) {
-                runOnUiThread { status.text = "Tidak dapat memuatkan senarai zon. Semak internet. Butiran: " + (e.message ?: e.javaClass.simpleName) }
+                runOnUiThread {
+                    status.text = "Tidak dapat memuatkan senarai zon. Semak internet. Butiran: " + (e.message ?: e.javaClass.simpleName)
+                    onComplete()
+                }
             }
         }
     }
@@ -245,61 +390,201 @@ class IbadahActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == 742 && grantResults.any { it == PackageManager.PERMISSION_GRANTED }) showCompass()
+        if (requestCode == 743 && grantResults.any { it == PackageManager.PERMISSION_GRANTED }) detectPrayerZone()
     }
 
     private fun showCompass() {
-        val manager=getSystemService(SENSOR_SERVICE) as SensorManager
-        val sensor=manager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
-        if(sensor==null) { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://qiblafinder.withgoogle.com/"))); return }
-        val kaabaLat=Math.toRadians(21.4225); val kaabaLon=Math.toRadians(39.8262)
-        val loc = getSystemService(LOCATION_SERVICE) as android.location.LocationManager
-        val hasFine = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        val hasCoarse = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        val here = try {
-            (if (hasFine) loc.getLastKnownLocation(android.location.LocationManager.GPS_PROVIDER) else null)
-                ?: if (hasFine || hasCoarse) loc.getLastKnownLocation(android.location.LocationManager.NETWORK_PROVIDER) else null
-        } catch (_: SecurityException) {
-            null
-        } catch (_: Exception) {
-            null
+        if (!hasLocationPermission()) {
+            requestPermissions(
+                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+                742
+            )
+            return
         }
-        if (here == null) { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://qiblafinder.withgoogle.com/"))); return }
+        status.text = "Mendapatkan lokasi semasa untuk kompas kiblat…"
+        val request = CurrentLocationRequest.Builder()
+            .setPriority(Priority.PRIORITY_HIGH_ACCURACY)
+            .setMaxUpdateAgeMillis(0)
+            .setDurationMillis(25000)
+            .build()
+        val token = CancellationTokenSource()
+        LocationServices.getFusedLocationProviderClient(this)
+            .getCurrentLocation(request, token.token)
+            .addOnSuccessListener { here ->
+                if (here == null || here.accuracy > 3000f ||
+                    System.currentTimeMillis() - here.time > 60000L) {
+                    Toast.makeText(this, "Lokasi semasa belum cukup tepat untuk kompas kiblat. Hidupkan GPS dan cuba lagi.", Toast.LENGTH_LONG).show()
+                } else {
+                    showCompassAtLocation(here)
+                }
+            }
+            .addOnFailureListener {
+                Toast.makeText(this, "Tidak dapat mendapatkan lokasi semasa. Semak GPS dan kebenaran lokasi.", Toast.LENGTH_LONG).show()
+            }
+    }
+
+    private fun showCompassAtLocation(here: android.location.Location) {
+        val manager = getSystemService(SENSOR_SERVICE) as SensorManager
+        val sensor = manager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+        if (sensor == null) {
+            Toast.makeText(this, "Sensor kompas peranti tidak tersedia.", Toast.LENGTH_LONG).show()
+            return
+        }
+
+        val kaabaLat = Math.toRadians(21.4225)
+        val kaabaLon = Math.toRadians(39.8262)
         val lat = Math.toRadians(here.latitude)
         val dlon = kaabaLon - Math.toRadians(here.longitude)
-        val qibla = (Math.toDegrees(kotlin.math.atan2(
+        val qiblaBearing = (Math.toDegrees(kotlin.math.atan2(
             kotlin.math.sin(dlon),
-            kotlin.math.cos(lat) * kotlin.math.tan(kaabaLat) - kotlin.math.sin(lat) * kotlin.math.cos(dlon)
-        )) + 360) % 360
+            kotlin.math.cos(lat) * kotlin.math.tan(kaabaLat) -
+                kotlin.math.sin(lat) * kotlin.math.cos(dlon)
+        )) + 360.0) % 360.0
         val declination = GeomagneticField(
             here.latitude.toFloat(), here.longitude.toFloat(),
             here.altitude.toFloat(), System.currentTimeMillis()
         ).declination.toDouble()
-        val reading=TextView(this).apply { text="Halakan bahagian atas telefon ke arah kiblat.\n\nArah kiblat: %.1f°".format(qibla); textSize=19f; gravity=Gravity.CENTER; setPadding(28,36,28,36) }
-        val dialog=android.app.AlertDialog.Builder(this).setTitle("Kompas Kiblat").setView(reading).setPositiveButton("Tutup",null).create()
-        val listener=object:SensorEventListener {
-            override fun onAccuracyChanged(s:Sensor?,accuracy:Int) {}
-            override fun onSensorChanged(event:SensorEvent) {
-                val rotation=FloatArray(9); val orientation=FloatArray(3)
-                SensorManager.getRotationMatrixFromVector(rotation,event.values); SensorManager.getOrientation(rotation,orientation)
-                val magneticHeading = (Math.toDegrees(orientation[0].toDouble()) + 360) % 360
-                val trueHeading = (magneticHeading + declination + 360) % 360
-                val relative = (qibla - trueHeading + 360) % 360
-                reading.text = "Arah kiblat: %.1f° dari utara benar\n\nPusing telefon sehingga arah penunjuk sejajar dengan %.1f°.".format(qibla, relative) + "\n\nArah mengambil kira deklinasi magnet setempat. Kompas mungkin perlu dikalibrasi."
+
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(18, 12, 18, 12)
+        }
+        val compassDial = QiblaCompassDial(this)
+        panel.addView(compassDial, LinearLayout.LayoutParams(-1, 0, 1f))
+        val details = TextView(this).apply {
+            textSize = 15f
+            gravity = Gravity.CENTER
+            setTextColor(Color.DKGRAY)
+            setPadding(8, 12, 8, 8)
+        }
+        panel.addView(details, LinearLayout.LayoutParams(-1, -2))
+        val dialog = android.app.AlertDialog.Builder(this)
+            .setTitle("KOMPAS ARAH KIBLAT")
+            .setView(panel)
+            .setPositiveButton("Tutup", null)
+            .create()
+
+        var sensorReliable = true
+        val listener = object : SensorEventListener {
+            override fun onAccuracyChanged(s: Sensor?, accuracy: Int) {
+                sensorReliable = accuracy != SensorManager.SENSOR_STATUS_UNRELIABLE
+                if (!sensorReliable) {
+                    details.text = "AMARAN: Bacaan kompas tidak stabil. Jauhkan telefon daripada magnet, casing bermagnet dan peralatan elektronik. Kalibrasi kompas sebelum digunakan."
+                }
+            }
+
+            override fun onSensorChanged(event: SensorEvent) {
+                val raw = FloatArray(9)
+                val rotation = FloatArray(9)
+                val orientation = FloatArray(3)
+                SensorManager.getRotationMatrixFromVector(raw, event.values)
+                when (windowManager.defaultDisplay.rotation) {
+                    Surface.ROTATION_90 -> SensorManager.remapCoordinateSystem(raw, SensorManager.AXIS_Y, SensorManager.AXIS_MINUS_X, rotation)
+                    Surface.ROTATION_180 -> SensorManager.remapCoordinateSystem(raw, SensorManager.AXIS_MINUS_X, SensorManager.AXIS_MINUS_Y, rotation)
+                    Surface.ROTATION_270 -> SensorManager.remapCoordinateSystem(raw, SensorManager.AXIS_MINUS_Y, SensorManager.AXIS_X, rotation)
+                    else -> System.arraycopy(raw, 0, rotation, 0, raw.size)
+                }
+                SensorManager.getOrientation(rotation, orientation)
+                val magneticHeading = (Math.toDegrees(orientation[0].toDouble()) + 360.0) % 360.0
+                val trueHeading = (magneticHeading + declination + 360.0) % 360.0
+                val relativeQibla = (qiblaBearing - trueHeading + 360.0) % 360.0
+                compassDial.update(relativeQibla, trueHeading, sensorReliable)
+                details.text = if (sensorReliable) {
+                    "ARAH KIBLAT: %.1f° dari utara benar\nLokasi: %.5f, %.5f\nKetepatan GPS: ±%.0f m\nDeklinasi magnet: %.1f°\n\nPusing telefon sehingga jarum merah menunjuk tepat ke atas.".format(
+                        qiblaBearing, here.latitude, here.longitude, here.accuracy, declination
+                    )
+                } else {
+                    "AMARAN: Sensor kompas tidak stabil. Jangan gunakan bacaan ini sehingga kompas dikalibrasi.\nBearing geografi: %.1f°".format(qiblaBearing)
+                }
             }
         }
         dialog.setOnDismissListener { manager.unregisterListener(listener) }
         dialog.show()
-        manager.registerListener(listener,sensor,SensorManager.SENSOR_DELAY_UI)
+        manager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI)
     }
 
-    private fun label(text:String) { body.addView(TextView(this).apply { this.text=text; textSize=13f; setTypeface(null,1); setTextColor(Color.rgb(20,65,55)); setPadding(2,18,2,9) }) }
-    private fun button(text:String, action:()->Unit) { val b=TextView(this).apply { this.text=text; gravity=Gravity.CENTER; textSize=15f; setTypeface(null,1); setTextColor(Color.WHITE); setPadding(14,16,14,16); setBackgroundColor(Color.rgb(18,105,83)); setOnClickListener { action() } }; val p=LinearLayout.LayoutParams(-1,-2); p.bottomMargin=8; body.addView(b,p) }
-    private fun dua(title:String,arabic:String,rumi:String,meaning:String) {
-        val box=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(14,13,14,13); setBackgroundColor(Color.WHITE) }
-        box.addView(TextView(this).apply { text=title; textSize=16f; setTypeface(null,1); setTextColor(Color.rgb(20,65,55)) })
-        box.addView(TextView(this).apply { text=arabic; textSize=22f; gravity=Gravity.RIGHT; setTextColor(Color.BLACK); setPadding(0,10,0,8) })
-        box.addView(TextView(this).apply { text=rumi; textSize=14f; setTextColor(Color.DKGRAY) })
-        box.addView(TextView(this).apply { text=meaning; textSize=14f; setTextColor(Color.DKGRAY); setPadding(0,5,0,0) })
-        val p=LinearLayout.LayoutParams(-1,-2); p.bottomMargin=8; body.addView(box,p)
+    private inner class QiblaCompassDial(context: android.content.Context) : View(context) {
+        private val dialPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private var relativeQibla = 0.0
+        private var trueHeading = 0.0
+        private var reliable = true
+
+        fun update(relative: Double, heading: Double, isReliable: Boolean) {
+            relativeQibla = relative
+            trueHeading = heading
+            reliable = isReliable
+            invalidate()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val cx = width / 2f
+            val cy = height / 2f
+            val radius = (minOf(width, height) / 2f) - 24f
+            if (radius <= 0f) return
+
+            dialPaint.style = Paint.Style.FILL
+            dialPaint.color = Color.rgb(246, 249, 247)
+            canvas.drawCircle(cx, cy, radius, dialPaint)
+
+            dialPaint.style = Paint.Style.STROKE
+            dialPaint.strokeWidth = 4f
+            dialPaint.color = Color.rgb(20, 75, 60)
+            canvas.drawCircle(cx, cy, radius, dialPaint)
+
+            canvas.save()
+            canvas.rotate((-trueHeading).toFloat(), cx, cy)
+            for (degree in 0 until 360 step 5) {
+                val major = degree % 30 == 0
+                val medium = degree % 10 == 0
+                val inner = radius - if (major) 22f else if (medium) 15f else 9f
+                dialPaint.strokeWidth = if (major) 3f else 1.3f
+                dialPaint.color = if (major) Color.rgb(30, 65, 55) else Color.LTGRAY
+                canvas.drawLine(cx, cy - radius + 7f, cx, cy - inner, dialPaint)
+                canvas.rotate(5f, cx, cy)
+            }
+            val labels = listOf("N", "E", "S", "W")
+            for (i in labels.indices) {
+                val angle = Math.toRadians(i * 90.0)
+                val tx = cx + kotlin.math.sin(angle).toFloat() * (radius - 48f)
+                val ty = cy - kotlin.math.cos(angle).toFloat() * (radius - 48f)
+                dialPaint.style = Paint.Style.FILL
+                dialPaint.textAlign = Paint.Align.CENTER
+                dialPaint.textSize = 22f
+                dialPaint.typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+                dialPaint.color = if (i == 0) Color.rgb(190, 35, 35) else Color.rgb(25, 65, 55)
+                canvas.drawText(labels[i], tx, ty + 8f, dialPaint)
+            }
+            canvas.restore()
+
+            canvas.save()
+            canvas.rotate(relativeQibla.toFloat(), cx, cy)
+            val needle = Path().apply {
+                moveTo(cx, cy - radius + 42f)
+                lineTo(cx - 13f, cy + 10f)
+                lineTo(cx, cy + 2f)
+                lineTo(cx + 13f, cy + 10f)
+                close()
+            }
+            dialPaint.style = Paint.Style.FILL
+            dialPaint.color = if (reliable) Color.rgb(205, 35, 35) else Color.GRAY
+            canvas.drawPath(needle, dialPaint)
+            canvas.restore()
+
+            dialPaint.color = Color.rgb(20, 75, 60)
+            canvas.drawCircle(cx, cy, 9f, dialPaint)
+            dialPaint.color = Color.WHITE
+            canvas.drawCircle(cx, cy, 3f, dialPaint)
+
+            dialPaint.color = Color.rgb(20, 75, 60)
+            dialPaint.textAlign = Paint.Align.CENTER
+            dialPaint.textSize = 15f
+            dialPaint.typeface = android.graphics.Typeface.DEFAULT_BOLD
+            canvas.drawText("KIBLAT", cx, cy + radius + 18f, dialPaint)
+        }
     }
+
+    private fun label(text:String) { body.addView(TextView(this).apply { this.text=text; textSize=13f; setTypeface(null,1); setTextColor(darkColor); setPadding(2,18,2,9) }) }
+    private fun button(text:String, action:()->Unit) { val b=TextView(this).apply { this.text=text; gravity=Gravity.CENTER; textSize=15f; setTypeface(null,1); setTextColor(Color.WHITE); setPadding(14,16,14,16); setBackgroundColor(primaryColor); setOnClickListener { action() } }; val p=LinearLayout.LayoutParams(-1,-2); p.bottomMargin=8; body.addView(b,p) }
 }
