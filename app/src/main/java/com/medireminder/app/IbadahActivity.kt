@@ -284,7 +284,7 @@ class IbadahActivity : Activity() {
                 val magneticHeading = (Math.toDegrees(orientation[0].toDouble()) + 360) % 360
                 val trueHeading = (magneticHeading + declination + 360) % 360
                 val relative = (qibla - trueHeading + 360) % 360
-                reading.text = "Arah kiblat: %.1f° dari utara benar\\n\\nPusing telefon sehingga arah penunjuk sejajar dengan %.1f°.".format(qibla, relative) + "\\n\\nArah mengambil kira deklinasi magnet setempat. Kompas mungkin perlu dikalibrasi."
+                reading.text = "Arah kiblat: %.1f° dari utara benar\n\nPusing telefon sehingga arah penunjuk sejajar dengan %.1f°.".format(qibla, relative) + "\n\nArah mengambil kira deklinasi magnet setempat. Kompas mungkin perlu dikalibrasi."
             }
         }
         dialog.setOnDismissListener { manager.unregisterListener(listener) }
