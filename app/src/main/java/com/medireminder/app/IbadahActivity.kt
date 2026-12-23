@@ -2,6 +2,11 @@ package com.medireminder.app
 
 import android.app.Activity
 import android.os.Bundle
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.view.View
 import android.content.Intent
 import android.graphics.Color
 import android.view.Gravity
@@ -19,6 +24,7 @@ class IbadahActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var times: LinearLayout
     private val zones = listOf("PRK02" to "Perak: Ipoh / Kampar / Batu Gajah", "PRK03" to "Perak: Taiping / Kuala Kangsar", "PRK05" to "Perak: Manjung / Pangkor", "PRK01" to "Perak: Tapah / Slim River", "PNG01" to "Pulau Pinang", "SGR01" to "Selangor: Gombak / Petaling", "WLY01" to "Kuala Lumpur / Putrajaya")
+    private var latestPrayerData: JSONObject? = null
     private val prefs by lazy { getSharedPreferences("mymedivia_ibadah", MODE_PRIVATE) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -36,14 +42,14 @@ class IbadahActivity : Activity() {
         button("KEMAS KINI WAKTU SOLAT") { loadTimes() }
         times = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }; body.addView(times)
         label("KEMUDAHAN IBADAH")
-        button("ARAH KIBLAT") { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://qiblafinder.withgoogle.com/"))) }
+        button("ARAH KIBLAT · KOMPAS") { showCompass() }
         button("MASJID & SURAU BERDEKATAN") { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/search/masjid+surau+near+me"))) }
         button("JADUAL RASMI JAKIM") { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.e-solat.gov.my/"))) }
         label("PERINGATAN IBADAH · ON / OFF")
         listOf("Waktu solat","Imsak","Berbuka puasa","Doa pagi","Doa petang","Doa sebelum tidur","Hari Jumaat").forEachIndexed { i, name ->
             val row = LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL; setPadding(4,8,4,8) }
             row.addView(TextView(this).apply { text=name; textSize=15f; setTextColor(Color.DKGRAY) }, LinearLayout.LayoutParams(0,-2,1f))
-            row.addView(Switch(this).apply { isChecked=prefs.getBoolean("reminder_"+i,i<4); setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean("reminder_"+i,checked).apply() } })
+            row.addView(Switch(this).apply { isChecked=prefs.getBoolean("reminder_"+i,i<4); setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean("reminder_"+i,checked).apply(); updatePrayerAlarms() } })
             body.addView(row)
         }
         label("DOA HARIAN")
@@ -65,6 +71,7 @@ class IbadahActivity : Activity() {
                 for (i in 0 until arr.length()) { val candidate=arr.getJSONObject(i); if (candidate.optString("date")==today) { item=candidate; break } }
                 if (item==null) item=arr.optJSONObject(0)
                 val data=item ?: throw Exception("Data kosong")
+                latestPrayerData=data
                 val labels=listOf("imsak" to "Imsak","fajr" to "Subuh","syuruk" to "Syuruk","dhuhr" to "Zohor","asr" to "Asar","maghrib" to "Maghrib / Berbuka","isha" to "Isyak")
                 runOnUiThread {
                     times.removeAllViews()
@@ -77,11 +84,69 @@ class IbadahActivity : Activity() {
                         }
                     }
                     status.text="Data waktu solat dikemas kini: "+today+" · "+selected.first
+                    updatePrayerAlarms()
                 }
             } catch (e: Exception) { runOnUiThread { status.text="Gagal mendapatkan data. Semak internet dan cuba lagi." } }
         }
     }
-    private fun label(text:String) { body.addView(TextView(this).apply { this.text=text; textSize=13f; setTypeface(null,1); setTextColor(Color.rgb(20,65,55)); setPadding(2,18,2,9) }) }
+
+    private fun updatePrayerAlarms() {
+        val data=latestPrayerData ?: return
+        val enabled=prefs.getBoolean("reminder_0",true)
+        val keys=listOf("fajr" to "Subuh","dhuhr" to "Zohor","asr" to "Asar","maghrib" to "Maghrib","isha" to "Isyak")
+        keys.forEachIndexed { index, pair ->
+            val id=1200+index
+            IbadahReminderReceiver.cancel(this,id)
+            if(enabled) {
+                val raw=data.optString(pair.first)
+                val millis=raw.toLongOrNull()
+                if(millis!=null) {
+                    val c=Calendar.getInstance().apply { timeInMillis=millis*1000L }
+                    IbadahReminderReceiver.schedule(this,id,"Waktu solat "+pair.second,"Telah masuk waktu "+pair.second+".",c.get(Calendar.HOUR_OF_DAY),c.get(Calendar.MINUTE))
+                } else {
+                    val parts=raw.split(":")
+                    if(parts.size>=2) IbadahReminderReceiver.schedule(this,id,"Waktu solat "+pair.second,"Telah masuk waktu "+pair.second+".",parts[0].toIntOrNull()?:0,parts[1].take(2).toIntOrNull()?:0)
+                }
+            }
+        }
+        listOf("imsak" to 5,"maghrib" to 2).forEach { pair ->
+            val id=1300+pair.second
+            IbadahReminderReceiver.cancel(this,id)
+            if(prefs.getBoolean("reminder_"+pair.second,true)) {
+                val raw=data.optString(pair.first)
+                val parts=raw.split(":")
+                if(parts.size>=2) IbadahReminderReceiver.schedule(this,id,if(pair.first=="imsak") "Waktu Imsak" else "Waktu Berbuka",if(pair.first=="imsak") "Waktu imsak telah tiba." else "Selamat berbuka puasa.",parts[0].toIntOrNull()?:0,parts[1].take(2).toIntOrNull()?:0)
+            }
+        }
+    }
+
+    private fun showCompass() {
+        val manager=getSystemService(SENSOR_SERVICE) as SensorManager
+        val sensor=manager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+        if(sensor==null) { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://qiblafinder.withgoogle.com/"))); return }
+        val kaabaLat=Math.toRadians(21.4225); val kaabaLon=Math.toRadians(39.8262)
+        val loc=(getSystemService(LOCATION_SERVICE) as android.location.LocationManager)
+        val here=try { loc.getLastKnownLocation(android.location.LocationManager.GPS_PROVIDER) ?: loc.getLastKnownLocation(android.location.LocationManager.NETWORK_PROVIDER) } catch(_:Exception){null}
+        if(here==null) { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://qiblafinder.withgoogle.com/"))); return }
+        val lat=Math.toRadians(here.latitude); val dlon=kaabaLon-Math.toRadians(here.longitude)
+        val qibla=(Math.toDegrees(kotlin.math.atan2(kotlin.math.sin(dlon),kotlin.math.cos(lat)*kotlin.math.tan(kaabaLat)-kotlin.math.sin(lat)*kotlin.math.cos(dlon)))+360)%360
+        val reading=TextView(this).apply { text="Halakan bahagian atas telefon ke arah kiblat.\n\nArah kiblat: %.1f°".format(qibla); textSize=19f; gravity=Gravity.CENTER; setPadding(28,36,28,36) }
+        val dialog=android.app.AlertDialog.Builder(this).setTitle("Kompas Kiblat").setView(reading).setPositiveButton("Tutup",null).create()
+        val listener=object:SensorEventListener {
+            override fun onAccuracyChanged(s:Sensor?,accuracy:Int) {}
+            override fun onSensorChanged(event:SensorEvent) {
+                val rotation=FloatArray(9); val orientation=FloatArray(3)
+                manager.getRotationMatrixFromVector(rotation,event.values); manager.getOrientation(rotation,orientation)
+                val heading=(Math.toDegrees(orientation[0].toDouble())+360)%360
+                val relative=(qibla-heading+360)%360
+                reading.text="Arah kiblat: %.1f° dari utara benar\n\nPusing telefon sehingga arah penunjuk sejajar dengan %.1f°.".format(qibla,relative)+"\n\nKompas dipengaruhi magnet dan perlu dikalibrasi."
+            }
+        }
+        dialog.setOnDismissListener { manager.unregisterListener(listener) }
+        dialog.show()
+        manager.registerListener(listener,sensor,SensorManager.SENSOR_DELAY_UI)
+    }
+\n    private fun label(text:String) { body.addView(TextView(this).apply { this.text=text; textSize=13f; setTypeface(null,1); setTextColor(Color.rgb(20,65,55)); setPadding(2,18,2,9) }) }
     private fun button(text:String, action:()->Unit) { val b=TextView(this).apply { this.text=text; gravity=Gravity.CENTER; textSize=15f; setTypeface(null,1); setTextColor(Color.WHITE); setPadding(14,16,14,16); setBackgroundColor(Color.rgb(18,105,83)); setOnClickListener { action() } }; val p=LinearLayout.LayoutParams(-1,-2); p.bottomMargin=8; body.addView(b,p) }
     private fun dua(title:String,arabic:String,rumi:String,meaning:String) {
         val box=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(14,13,14,13); setBackgroundColor(Color.WHITE) }
