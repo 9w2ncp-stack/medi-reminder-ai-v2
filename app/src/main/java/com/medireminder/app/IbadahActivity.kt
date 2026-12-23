@@ -8,6 +8,7 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.hardware.GeomagneticField
 import android.view.View
 import android.content.Intent
 import android.graphics.Color
@@ -251,11 +252,28 @@ class IbadahActivity : Activity() {
         val sensor=manager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
         if(sensor==null) { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://qiblafinder.withgoogle.com/"))); return }
         val kaabaLat=Math.toRadians(21.4225); val kaabaLon=Math.toRadians(39.8262)
-        val loc=(getSystemService(LOCATION_SERVICE) as android.location.LocationManager)
-        val here=try { loc.getLastKnownLocation(android.location.LocationManager.GPS_PROVIDER) ?: loc.getLastKnownLocation(android.location.LocationManager.NETWORK_PROVIDER) } catch(_:Exception){null}
-        if(here==null) { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://qiblafinder.withgoogle.com/"))); return }
-        val lat=Math.toRadians(here.latitude); val dlon=kaabaLon-Math.toRadians(here.longitude)
-        val qibla=(Math.toDegrees(kotlin.math.atan2(kotlin.math.sin(dlon),kotlin.math.cos(lat)*kotlin.math.tan(kaabaLat)-kotlin.math.sin(lat)*kotlin.math.cos(dlon)))+360)%360
+        val loc = getSystemService(LOCATION_SERVICE) as android.location.LocationManager
+        val hasFine = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val hasCoarse = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val here = try {
+            (if (hasFine) loc.getLastKnownLocation(android.location.LocationManager.GPS_PROVIDER) else null)
+                ?: if (hasFine || hasCoarse) loc.getLastKnownLocation(android.location.LocationManager.NETWORK_PROVIDER) else null
+        } catch (_: SecurityException) {
+            null
+        } catch (_: Exception) {
+            null
+        }
+        if (here == null) { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://qiblafinder.withgoogle.com/"))); return }
+        val lat = Math.toRadians(here.latitude)
+        val dlon = kaabaLon - Math.toRadians(here.longitude)
+        val qibla = (Math.toDegrees(kotlin.math.atan2(
+            kotlin.math.sin(dlon),
+            kotlin.math.cos(lat) * kotlin.math.tan(kaabaLat) - kotlin.math.sin(lat) * kotlin.math.cos(dlon)
+        )) + 360) % 360
+        val declination = GeomagneticField(
+            here.latitude.toFloat(), here.longitude.toFloat(),
+            here.altitude.toFloat(), System.currentTimeMillis()
+        ).declination.toDouble()
         val reading=TextView(this).apply { text="Halakan bahagian atas telefon ke arah kiblat.\n\nArah kiblat: %.1f°".format(qibla); textSize=19f; gravity=Gravity.CENTER; setPadding(28,36,28,36) }
         val dialog=android.app.AlertDialog.Builder(this).setTitle("Kompas Kiblat").setView(reading).setPositiveButton("Tutup",null).create()
         val listener=object:SensorEventListener {
@@ -263,9 +281,10 @@ class IbadahActivity : Activity() {
             override fun onSensorChanged(event:SensorEvent) {
                 val rotation=FloatArray(9); val orientation=FloatArray(3)
                 SensorManager.getRotationMatrixFromVector(rotation,event.values); SensorManager.getOrientation(rotation,orientation)
-                val heading=(Math.toDegrees(orientation[0].toDouble())+360)%360
-                val relative=(qibla-heading+360)%360
-                reading.text="Arah kiblat: %.1f° dari utara benar\n\nPusing telefon sehingga arah penunjuk sejajar dengan %.1f°.".format(qibla,relative)+"\n\nKompas dipengaruhi magnet dan perlu dikalibrasi."
+                val magneticHeading = (Math.toDegrees(orientation[0].toDouble()) + 360) % 360
+                val trueHeading = (magneticHeading + declination + 360) % 360
+                val relative = (qibla - trueHeading + 360) % 360
+                reading.text = "Arah kiblat: %.1f° dari utara benar\\n\\nPusing telefon sehingga arah penunjuk sejajar dengan %.1f°.".format(qibla, relative) + "\\n\\nArah mengambil kira deklinasi magnet setempat. Kompas mungkin perlu dikalibrasi."
             }
         }
         dialog.setOnDismissListener { manager.unregisterListener(listener) }
