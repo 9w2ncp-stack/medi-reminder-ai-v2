@@ -56,7 +56,7 @@ class IbadahActivity : Activity() {
         button("MASJID & SURAU BERDEKATAN") { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/search/masjid+surau+near+me"))) }
         button("JADUAL RASMI JAKIM") { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.e-solat.gov.my/"))) }
         label("PERINGATAN IBADAH · ON / OFF")
-        listOf("Waktu solat","Imsak","Berbuka puasa","Doa pagi","Doa petang","Doa sebelum tidur","Hari Jumaat").forEachIndexed { i, name ->
+        listOf("Waktu solat","Imsak","Berbuka puasa","Doa pagi · 07:00","Doa petang · 18:00","Doa sebelum tidur · 21:00","Peringatan Jumaat · 08:00").forEachIndexed { i, name ->
             val row = LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL; setPadding(4,8,4,8) }
             row.addView(TextView(this).apply { text=name; textSize=15f; setTextColor(Color.DKGRAY) }, LinearLayout.LayoutParams(0,-2,1f))
             row.addView(Switch(this).apply { isChecked=prefs.getBoolean("reminder_"+i,i<4); setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean("reminder_"+i,checked).apply(); updatePrayerAlarms() } })
@@ -186,22 +186,24 @@ class IbadahActivity : Activity() {
     }
 
     private fun updatePrayerAlarms() {
-        val data = latestPrayerData ?: return
-        val enabled = prefs.getBoolean("reminder_0", true)
-        val prayers = listOf("fajr" to "Subuh", "dhuhr" to "Zohor", "asr" to "Asar", "maghrib" to "Maghrib", "isha" to "Isyak")
-        prayers.forEachIndexed { index, prayer ->
+        val data = latestPrayerData
+        val prayerReminders = listOf("fajr" to "Subuh", "dhuhr" to "Zohor", "asr" to "Asar", "maghrib" to "Maghrib", "isha" to "Isyak")
+        prayerReminders.forEachIndexed { index, prayer ->
             val id = 1200 + index
             IbadahReminderReceiver.cancel(this, id)
-            if (enabled) prayerHourMinute(data, prayer.first)?.let { time ->
-                IbadahReminderReceiver.schedule(this, id, "Waktu solat " + prayer.second,
-                    "Telah masuk waktu " + prayer.second + ".", time.first, time.second)
+            if (prefs.getBoolean("reminder_0", true)) {
+                data?.let { prayerHourMinute(it, prayer.first) }?.let { time ->
+                    IbadahReminderReceiver.schedule(this, id, "Waktu solat " + prayer.second,
+                        "Telah masuk waktu " + prayer.second + ".", time.first, time.second)
+                }
             }
         }
+
         listOf("imsak" to 1, "maghrib" to 2).forEach { item ->
             val id = 1300 + item.second
             IbadahReminderReceiver.cancel(this, id)
             if (prefs.getBoolean("reminder_" + item.second, true)) {
-                prayerHourMinute(data, item.first)?.let { time ->
+                data?.let { prayerHourMinute(it, item.first) }?.let { time ->
                     val isImsak = item.first == "imsak"
                     IbadahReminderReceiver.schedule(this, id,
                         if (isImsak) "Waktu Imsak" else "Waktu Berbuka",
@@ -209,6 +211,33 @@ class IbadahActivity : Activity() {
                         time.first, time.second)
                 }
             }
+        }
+
+        val dailyReminders = listOf(
+            Triple(3, 1403, "Peringatan Doa Pagi") to (7 to 0),
+            Triple(4, 1404, "Peringatan Doa Petang") to (18 to 0),
+            Triple(5, 1405, "Peringatan Doa Sebelum Tidur") to (21 to 0)
+        )
+        dailyReminders.forEach { (reminder, time) ->
+            val (preferenceIndex, id, title) = reminder
+            IbadahReminderReceiver.cancel(this, id)
+            if (prefs.getBoolean("reminder_" + preferenceIndex, false)) {
+                IbadahReminderReceiver.schedule(this, id, title,
+                    when (preferenceIndex) {
+                        3 -> "Luangkan masa untuk membaca doa pagi."
+                        4 -> "Luangkan masa untuk membaca doa petang."
+                        else -> "Baca doa sebelum tidur."
+                    }, time.first, time.second)
+            }
+        }
+
+        val fridayId = 1406
+        IbadahReminderReceiver.cancel(this, fridayId)
+        if (prefs.getBoolean("reminder_6", false)) {
+            IbadahReminderReceiver.scheduleWeekly(this, fridayId,
+                "Peringatan Hari Jumaat",
+                "Jangan lupa membaca Surah Al-Kahfi dan memperbanyak selawat.",
+                Calendar.FRIDAY, 8, 0)
         }
     }
 
