@@ -13,8 +13,8 @@ android {
         applicationId = "com.medireminder.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 218
-        versionName = "2.1.8"
+        versionCode = 219
+        versionName = "2.1.9"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     val stableKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
