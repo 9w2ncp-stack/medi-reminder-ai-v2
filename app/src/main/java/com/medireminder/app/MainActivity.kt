@@ -33,6 +33,7 @@ import android.content.pm.PackageManager
 import androidx.core.app.ActivityCompat
 import androidx.core.view.WindowCompat
 import com.medireminder.app.reminders.ReminderScheduler
+import com.medireminder.app.notifications.NotificationHistory
 import android.graphics.Color
 import android.graphics.pdf.PdfDocument
 import android.graphics.Paint
@@ -328,6 +329,22 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
             setTextColor(Color.WHITE)
         }, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        titleRow.addView(TextView(this).apply {
+            val unread = NotificationHistory.all(this@MainActivity, selectedPatientId).count { !it.read }
+            text = if (unread > 0) "🔔 $unread" else "🔔"
+            textSize = 17f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            contentDescription = tr("Pusat Notifikasi", "Notification Centre")
+            setPadding(dp(7), dp(5), dp(7), dp(5))
+            background = GradientDrawable().apply {
+                setColor(Color.argb(45, 255, 255, 255))
+                cornerRadius = dp(12).toFloat()
+            }
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { showNotificationCentre() }
+        }, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, dp(42)).apply { rightMargin = dp(6) })
         titleRow.addView(TextView(this).apply {
             text = "⚙"
             textSize = 23f
@@ -763,7 +780,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     private fun currentLanguage(): String =
         getSharedPreferences("medi_reminder", MODE_PRIVATE).getString("app_language", "ms") ?: "ms"
 
-    private fun displayLocale(): Locale = if (currentLanguage() == "en") Locale.UK else Locale("ms", "MY")
+    private fun displayLocale(): Locale = if (currentLanguage() == "en") Locale.UK else Locale("ms", "MY") // Perak dialect uses Malaysian Malay locale for dates and numbers.
 
     private val perakUi = mapOf(
         "Selamat datang ke MYMEDIVIA" to "Haa, selamat datang ke MYMEDIVIA!",
@@ -1158,6 +1175,93 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         else -> text
     }
 
+    private fun showNotificationCentre(categoryFilter: String? = null) {
+        base(tr("Pusat Notifikasi", "Notification Centre"))
+        val notifications = NotificationHistory.all(this, selectedPatientId)
+        val unreadCount = notifications.count { !it.read }
+        card(tr("Jumlah notifikasi: ${notifications.size} · Belum dibaca: $unreadCount", "Notifications: ${notifications.size} · Unread: $unreadCount"))
+        button(tr("Tandakan semua sebagai dibaca", "Mark all as read")) {
+            NotificationHistory.markAllRead(this, selectedPatientId)
+            showNotificationCentre(categoryFilter)
+        }
+        button(tr("Kosongkan sejarah profil ini", "Clear this profile's history")) {
+            AlertDialog.Builder(this)
+                .setTitle(tr("Kosongkan sejarah notifikasi?", "Clear notification history?"))
+                .setMessage(tr("Rekod notifikasi profil aktif akan dipadam.", "Notification history for the active profile will be deleted."))
+                .setNegativeButton(tr("Batal", "Cancel"), null)
+                .setPositiveButton(tr("Padam", "Delete")) { _, _ ->
+                    NotificationHistory.clear(this, selectedPatientId)
+                    showNotificationCentre()
+                }.show()
+        }
+        label(tr("TAPIS KATEGORI", "FILTER CATEGORY"))
+        listOf("SEMUA", "UBAT", "TEMUJANJI", "KESIHATAN", "SISTEM").forEach { category ->
+            button(if (category == "SEMUA") tr("Semua", "All") else category) {
+                showNotificationCentre(if (category == "SEMUA") null else category)
+            }
+        }
+        val visible = if (categoryFilter == null) notifications else notifications.filter { it.category == categoryFilter }
+        if (visible.isEmpty()) {
+            card(tr("Belum ada notifikasi untuk profil ini.", "No notifications for this profile yet."))
+            return
+        }
+        visible.forEach { item ->
+            val panel = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(15), dp(13), dp(15), dp(13))
+                background = GradientDrawable().apply {
+                    setColor(Color.WHITE)
+                    cornerRadius = dp(15).toFloat()
+                    setStroke(dp(1), themeBorder)
+                }
+            }
+            panel.addView(TextView(this).apply {
+                text = item.title
+                textSize = 16f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(ink)
+            })
+            panel.addView(TextView(this).apply {
+                text = item.message
+                textSize = 14f
+                setTextColor(ink)
+                setPadding(0, dp(6), 0, dp(5))
+            })
+            panel.addView(TextView(this).apply {
+                text = "${NotificationHistory.dateLabel(item.timestamp)} · " +
+                    if (item.read) tr("Dibaca", "Read") else tr("Belum dibaca", "Unread")
+                textSize = 12f
+                setTextColor(muted)
+            })
+            panel.addView(TextView(this).apply {
+                text = tr("Lihat butiran", "View details")
+                textSize = 14f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(green)
+                setPadding(0, dp(10), 0, dp(4))
+                setOnClickListener {
+                    NotificationHistory.markRead(this@MainActivity, selectedPatientId, item.id)
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle(item.title)
+                        .setMessage("${item.message}\n\n${NotificationHistory.dateLabel(item.timestamp)}")
+                        .setPositiveButton(tr("Tutup", "Close"), null)
+                        .show()
+                }
+            })
+            panel.addView(TextView(this).apply {
+                text = tr("Padam notifikasi", "Delete notification")
+                textSize = 12f
+                setTextColor(Color.rgb(170, 65, 65))
+                setPadding(0, dp(6), 0, 0)
+                setOnClickListener {
+                    NotificationHistory.delete(this@MainActivity, selectedPatientId, item.id)
+                    showNotificationCentre(categoryFilter)
+                }
+            })
+            body.addView(panel, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
+        }
+    }
+
     private fun showSettings() {
         base(tr("Tetapan", "Settings"))
         label(tr("MAKLUMAT APLIKASI", "APP INFORMATION"))
@@ -1230,12 +1334,12 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         }
         label(tr("SUARA PERINGATAN", "VOICE REMINDERS"))
         val voiceEnabled = securityPrefs.getBoolean("voice_reminders_enabled", false)
-        card(if (voiceEnabled) tr("Suara peringatan diaktifkan. Peringatan akan dibacakan dalam Bahasa Melayu.", "Voice reminders are enabled. Reminders will be spoken in English.") else tr("Suara peringatan dimatikan. Anda masih menerima notifikasi biasa.", "Voice reminders are disabled. You will still receive regular notifications."))
-        button(if (voiceEnabled) "Matikan Suara Peringatan" else "Aktifkan Suara Peringatan") {
+        card(if (voiceEnabled) tr("Suara peringatan diaktifkan. Peringatan akan dibacakan mengikut bahasa pilihan.", "Voice reminders are enabled. Reminders will be spoken in the selected language.") else tr("Suara peringatan dimatikan. Anda masih menerima notifikasi biasa.", "Voice reminders are disabled. You will still receive regular notifications."))
+        button(if (voiceEnabled) tr("Matikan Suara Peringatan", "Turn Off Voice Reminders") else tr("Aktifkan Suara Peringatan", "Enable Voice Reminders")) {
             securityPrefs.edit().putBoolean("voice_reminders_enabled", !voiceEnabled).apply()
             showSettings()
         }
-        button("Dengar Contoh Suara") { playVoicePreview() }
+        button(tr("Dengar Contoh Suara", "Play Voice Sample")) { playVoicePreview() }
         label(tr("TEMA APLIKASI", "APP THEME"))
         card(tr("Pilih warna paparan MYMEDIVIA. Tema boleh ditukar pada bila-bila masa dan tidak mengubah rekod pesakit.", "Choose the MYMEDIVIA colour style. You can change themes at any time; patient records are not affected."))
         val themes = listOf(
@@ -1354,7 +1458,10 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         previewTts?.shutdown()
         previewTts = TextToSpeech(this) { status ->
             if (status != TextToSpeech.SUCCESS) {
-                Toast.makeText(this, "Enjin suara tidak dapat dimulakan. Semak tetapan Text-to-Speech telefon.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, tr(
+                    "Enjin suara tidak dapat dimulakan. Semak tetapan Text-to-Speech telefon.",
+                    "The speech engine could not start. Check the phone's Text-to-Speech settings."
+                ), Toast.LENGTH_LONG).show()
                 return@TextToSpeech
             }
             val engine = previewTts ?: return@TextToSpeech
@@ -1367,7 +1474,13 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             if (offlineVoice != null) engine.voice = offlineVoice
             if (languageStatus == TextToSpeech.LANG_MISSING_DATA ||
                 languageStatus == TextToSpeech.LANG_NOT_SUPPORTED) {
-                Toast.makeText(this, if (languageCode == "en") "English voice data is not available offline on this phone. Install English (UK) voice data in Text-to-Speech settings." else "Suara Bahasa Melayu belum tersedia secara luar talian pada telefon ini. Pasang data suara Bahasa Melayu dalam tetapan Text-to-Speech.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, if (languageCode == "en")
+                    "English voice data is not available on this phone. Install English (UK) voice data in Text-to-Speech settings."
+                else if (currentLanguage() == "ms_perak")
+                    "Suara asas Bahasa Melayu digunakan untuk Loghat Perak. Pasang data suara Bahasa Melayu dalam tetapan Text-to-Speech."
+                else
+                    "Suara Bahasa Melayu belum tersedia pada telefon ini. Pasang data suara Bahasa Melayu dalam tetapan Text-to-Speech.",
+                    Toast.LENGTH_LONG).show()
                 return@TextToSpeech
             }
             engine.setSpeechRate(0.92f)
@@ -2642,6 +2755,26 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 refreshTimes()
             }, now.get(java.util.Calendar.HOUR_OF_DAY), now.get(java.util.Calendar.MINUTE), true).show()
         }
+        label("KEKERAPAN PENGAMBILAN")
+        val recurrenceOptions = listOf("Setiap hari", "Selang sehari (setiap 2 hari)", "Setiap 3 hari", "Seminggu sekali", "Jadual tersuai (bilangan hari)")
+        val recurrenceSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, recurrenceOptions)
+            setSelection(0)
+        }
+        body.addView(recurrenceSpinner, LayoutParams(-1, dp(52)))
+        val customInterval = EditText(this).apply {
+            hint = "Jarak hari (2 hingga 30) untuk jadual tersuai"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            visibility = View.GONE
+        }
+        body.addView(customInterval, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
+        recurrenceSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                customInterval.visibility = if (position == 4) View.VISIBLE else View.GONE
+            }
+        }
+
         label("ARAHAN WAKTU MAKAN (PILIHAN)")
         val mealOptions = listOf(
             "Tidak dinyatakan",
@@ -2672,6 +2805,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                     name = name.text.toString().trim(),
                     dose = dose.text.toString().trim(),
                     time = selectedTimes.sorted().joinToString(","),
+                    startDate = startDate,
                     instructions = buildString {
                         val selectedMealInstruction = mealInstruction.selectedItem?.toString().orEmpty()
                         if (selectedMealInstruction != "Tidak dinyatakan") append("Arahan makan: ").append(selectedMealInstruction)
@@ -2680,9 +2814,23 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                             if (isNotEmpty()) append(" | ")
                             append("Catatan: ").append(notes)
                         }
-                    },
-                    startDate = startDate
+                        val intervalDays = when (recurrenceSpinner.selectedItemPosition) {
+                            1 -> 2
+                            2 -> 3
+                            3 -> 7
+                            4 -> customInterval.text.toString().toIntOrNull()?.coerceIn(2, 30) ?: 0
+                            else -> 1
+                        }
+                        if (intervalDays > 0) {
+                            if (isNotEmpty()) append(" | ")
+                            append("Jadual pengambilan: setiap ").append(intervalDays).append(" hari")
+                        }
+                    }
                 )
+                if (recurrenceSpinner.selectedItemPosition == 4 && customInterval.text.toString().toIntOrNull()?.let { it in 2..30 } != true) {
+                    customInterval.error = "Masukkan jarak antara 2 hingga 30 hari"
+                    return@launch
+                }
                 val newId = db.dao().addMedicine(newMedicine)
                 ReminderScheduler.scheduleMedicine(this@MainActivity, newMedicine.copy(id = newId))
                 runOnUiThread {
@@ -4017,8 +4165,8 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         )
         val instruction = item.instructions.trim()
         val mealMatch = Regex("""(?:^|\s*\|\s*)Arahan makan:\s*(Tidak dinyatakan|Sebelum makan|Selepas makan|Bersama makanan|Tidak berkaitan)""", RegexOption.IGNORE_CASE).find(instruction)
-        val legacyNotes = if (mealMatch == null) instruction else instruction
-            .replace(mealMatch.value, "")
+        val legacyNotes = (if (mealMatch == null) instruction else instruction.replace(mealMatch.value, ""))
+            .replace(Regex("""(?:^|\s*\|\s*)Jadual pengambilan: setiap \d+ hari""", RegexOption.IGNORE_CASE), "")
             .replace(Regex("""(?:^|\s*\|\s*)Catatan:\s*"""), "")
             .trim()
         val layout = LinearLayout(this).apply {
@@ -4035,6 +4183,28 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         val doseInput = editField("Dos pada label/preskripsi", item.dose)
         val timeInput = editField("Waktu peringatan (HH:MM; berbilang waktu dipisahkan koma)", item.time)
         val dateInput = editField("Tarikh mula (YYYY-MM-DD)", item.startDate)
+        val currentInterval = Regex("""Jadual pengambilan: setiap (\d+) hari""", RegexOption.IGNORE_CASE)
+            .find(item.instructions)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 1
+        val editRecurrenceOptions = listOf("Setiap hari", "Selang sehari (setiap 2 hari)", "Setiap 3 hari", "Seminggu sekali", "Jadual tersuai (bilangan hari)")
+        layout.addView(TextView(this).apply { text = ui("Kekerapan pengambilan"); textSize = 14f })
+        val editRecurrence = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, editRecurrenceOptions)
+            setSelection(when (currentInterval) { 2 -> 1; 3 -> 2; 7 -> 3; 1 -> 0; else -> 4 })
+        }
+        layout.addView(editRecurrence, LinearLayout.LayoutParams(-1, dp(52)))
+        val editCustomInterval = EditText(this).apply {
+            hint = ui("Jarak hari (2 hingga 30)")
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setText(if (currentInterval !in listOf(1, 2, 3, 7)) currentInterval.toString() else "")
+            visibility = if (editRecurrence.selectedItemPosition == 4) View.VISIBLE else View.GONE
+        }
+        layout.addView(editCustomInterval, LinearLayout.LayoutParams(-1, -2))
+        editRecurrence.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                editCustomInterval.visibility = if (position == 4) View.VISIBLE else View.GONE
+            }
+        }
         layout.addView(TextView(this).apply {
             text = ui("Arahan waktu makan")
             textSize = 14f
@@ -4065,11 +4235,26 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 }
                 val selectedMeal = mealSpinner.selectedItem?.toString().orEmpty()
                 val notes = notesInput.text.toString().trim()
+                val intervalDays = when (editRecurrence.selectedItemPosition) {
+                    1 -> 2
+                    2 -> 3
+                    3 -> 7
+                    4 -> editCustomInterval.text.toString().toIntOrNull()?.coerceIn(2, 30) ?: 0
+                    else -> 1
+                }
+                if (intervalDays !in 1..30) {
+                    editCustomInterval.error = ui("Masukkan jarak antara 2 hingga 30 hari")
+                    return@setPositiveButton
+                }
                 val instructions = buildString {
                     if (selectedMeal != "Tidak dinyatakan") append("Arahan makan: ").append(selectedMeal)
                     if (notes.isNotBlank()) {
                         if (isNotEmpty()) append(" | ")
                         append("Catatan: ").append(notes)
+                    }
+                    if (intervalDays > 1) {
+                        if (isNotEmpty()) append(" | ")
+                        append("Jadual pengambilan: setiap ").append(intervalDays).append(" hari")
                     }
                 }
                 lifecycleScope.launch {

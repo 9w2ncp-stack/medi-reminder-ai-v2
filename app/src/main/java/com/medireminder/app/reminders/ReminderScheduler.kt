@@ -83,6 +83,9 @@ object ReminderScheduler {
                 putExtra("title", "Peringatan ubat: ${medicine.name}")
                 putExtra("message", "${medicine.dose}. ${medicine.instructions}".trim())
                 putExtra("daily", true)
+                putExtra("patientId", medicine.patientId)
+                putExtra("medicineStartDate", medicine.startDate)
+                putExtra("medicineIntervalDays", MedicineRecurrence.intervalDays(medicine.instructions))
             }
             val pi = PendingIntent.getBroadcast(
                 context, medicineRequestCode(medicine.id, index), intent,
@@ -191,6 +194,7 @@ object ReminderScheduler {
         if (parsed <= System.currentTimeMillis()) return
         val intent = Intent(context, ReminderReceiver::class.java).apply {
             putExtra("title", "Temu janji: ${appointment.title}")
+            putExtra("patientId", appointment.patientId)
             putExtra("message", "${appointment.date} ${appointment.time} · ${appointment.location}")
         }
         val pi = PendingIntent.getBroadcast(context, APPOINTMENT_BASE + appointment.id.toInt(), intent,
