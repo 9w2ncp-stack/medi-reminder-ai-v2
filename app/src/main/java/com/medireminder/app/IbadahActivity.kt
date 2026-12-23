@@ -13,7 +13,7 @@ import android.view.Surface
 import com.google.android.gms.location.CurrentLocationRequest
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
-import com.google.android.gms.location.CancellationTokenSource
+import com.google.android.gms.tasks.CancellationTokenSource
 import android.view.View
 import android.content.Intent
 import android.graphics.Color
