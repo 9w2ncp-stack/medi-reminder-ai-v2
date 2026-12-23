@@ -80,7 +80,13 @@ class ReminderReceiver : BroadcastReceiver() {
                 pending.finish()
             }
         }
-        val timeout = Runnable { finishOnce() }
+        val timeout = Runnable {
+            // A receiver must release both its async token and the TTS engine even if
+            // the engine never reports onDone/onError.
+            activeTts?.let { runCatching { it.stop(); it.shutdown() } }
+            activeTts = null
+            finishOnce()
+        }
         handler.postDelayed(timeout, 12000L)
 
         try {
@@ -121,19 +127,21 @@ class ReminderReceiver : BroadcastReceiver() {
                         if (language == "ms_perak") "Hoi kome! Jangan lupa temu janji." else "Peringatan temu janji."
                     else -> title
                 }
+                // Keep medicine names, doses and clinician-entered instructions verbatim.
+                // Only the reminder heading is localized; message content is user/clinician data.
                 val spokenText = "$spokenTitle $message"
                 tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) = Unit
                     override fun onDone(utteranceId: String?) {
-                        tts.shutdown()
-                        activeTts = null
+                        if (activeTts === tts) activeTts = null
+                        runCatching { tts.shutdown() }
                         handler.removeCallbacks(timeout)
                         finishOnce()
                     }
                     @Deprecated("Deprecated in Java")
                     override fun onError(utteranceId: String?) {
-                        tts.shutdown()
-                        activeTts = null
+                        if (activeTts === tts) activeTts = null
+                        runCatching { tts.shutdown() }
                         handler.removeCallbacks(timeout)
                         finishOnce()
                     }
