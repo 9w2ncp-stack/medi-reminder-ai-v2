@@ -1254,7 +1254,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                                 }
                             } else {
                                 confirmMedicineIntake(medicine, scheduledTime) {
-                                    NotificationHistory.markRead(this@MainActivity, selectedPatientId, item.id)
+                                    NotificationHistory.delete(this@MainActivity, selectedPatientId, item.id)
                                     showNotificationCentre(categoryFilter)
                                 }
                             }
