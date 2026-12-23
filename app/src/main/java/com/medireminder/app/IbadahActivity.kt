@@ -158,7 +158,7 @@ class IbadahActivity : Activity() {
             override fun onAccuracyChanged(s:Sensor?,accuracy:Int) {}
             override fun onSensorChanged(event:SensorEvent) {
                 val rotation=FloatArray(9); val orientation=FloatArray(3)
-                manager.getRotationMatrixFromVector(rotation,event.values); manager.getOrientation(rotation,orientation)
+                SensorManager.getRotationMatrixFromVector(rotation,event.values); SensorManager.getOrientation(rotation,orientation)
                 val heading=(Math.toDegrees(orientation[0].toDouble())+360)%360
                 val relative=(qibla-heading+360)%360
                 reading.text="Arah kiblat: %.1f° dari utara benar\n\nPusing telefon sehingga arah penunjuk sejajar dengan %.1f°.".format(qibla,relative)+"\n\nKompas dipengaruhi magnet dan perlu dikalibrasi."
