@@ -93,8 +93,8 @@ class IbadahActivity : Activity() {
                     val o = items.optJSONObject(i) ?: continue
                     val codeValue = o.optString("jakimCode", o.optString("zone", o.optString("code", ""))).trim()
                     if (codeValue.isBlank() || codeValue == "null") continue
-                    val state = o.optString("state", o.optString("negeri", "")).trim()
-                    val district = o.optString("district", o.optString("daerah", o.optString("location", o.optString("name", "")))).trim()
+                    val state = o.optString("negeri", o.optString("state", "")).trim()
+                    val district = o.optString("daerah", o.optString("district", o.optString("location", o.optString("name", "")))).trim()
                     val label = listOf(state, district).filter { it.isNotBlank() && it != "null" }.distinct().joinToString(": ")
                     found.add(codeValue.uppercase(Locale.ROOT) to (if (label.isBlank()) codeValue else label))
                 }
@@ -131,12 +131,17 @@ class IbadahActivity : Activity() {
                 val responseText = connection.inputStream.bufferedReader().use { it.readText() }
                 connection.disconnect()
                 val json = JSONObject(responseText)
-                val arr = json.optJSONArray("prayerTime") ?: throw Exception("Jadual tidak ditemui")
-                val today = SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
+                val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+                val arr = json.optJSONArray("prayers") ?: json.optJSONArray("prayerTime")
+                    ?: throw IOException("Respons API tiada senarai prayers/prayerTime")
                 var item: JSONObject? = null
-                for (i in 0 until arr.length()) { val candidate=arr.getJSONObject(i); if (candidate.optString("date")==today) { item=candidate; break } }
-                if (item==null) item=arr.optJSONObject(0)
-                val data=item ?: throw Exception("Data kosong")
+                for (i in 0 until arr.length()) {
+                    val candidate = arr.optJSONObject(i) ?: continue
+                    val dateValue = candidate.optString("date", candidate.optString("gregorian", ""))
+                    if (dateValue.startsWith(today)) { item = candidate; break }
+                }
+                if (item == null) item = arr.optJSONObject(0)
+                val data = item ?: throw IOException("Jadual kosong untuk zon " + selected.first)
                 latestPrayerData=data
                 val labels=listOf("imsak" to "Imsak","fajr" to "Subuh","syuruk" to "Syuruk","dhuhr" to "Zohor","asr" to "Asar","maghrib" to "Maghrib / Berbuka","isha" to "Isyak")
                 runOnUiThread {
