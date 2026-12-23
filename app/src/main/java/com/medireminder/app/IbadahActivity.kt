@@ -45,9 +45,9 @@ class IbadahActivity : Activity() {
         label("ZON WAKTU SOLAT")
         zoneAdapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, zones.map { it.first + " — " + it.second })
         zone = Spinner(this).apply { adapter = zoneAdapter; setSelection(zones.indexOfFirst { it.first == prefs.getString("zone","PRK02") }.coerceAtLeast(0)) }
-        loadAllZones()
         body.addView(zone)
         status = TextView(this).apply { text = "Pilih zon dan kemas kini data."; setTextColor(Color.DKGRAY); setPadding(0,10,0,10) }; body.addView(status)
+        loadAllZones()
         button("KEMAS KINI WAKTU SOLAT") { loadTimes() }
         times = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }; body.addView(times)
         label("KEMUDAHAN IBADAH")
