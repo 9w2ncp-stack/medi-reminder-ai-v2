@@ -4,6 +4,8 @@ import android.app.Activity
 import android.os.Bundle
 import android.Manifest
 import android.content.pm.PackageManager
+import android.location.Geocoder
+import android.location.LocationManager
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -46,6 +48,7 @@ class IbadahActivity : Activity() {
         zoneAdapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, zones.map { it.first + " — " + it.second })
         zone = Spinner(this).apply { adapter = zoneAdapter; setSelection(zones.indexOfFirst { it.first == prefs.getString("zone","PRK02") }.coerceAtLeast(0)) }
         body.addView(zone)
+        button("AUTO DETECT LOKASI & ZON") { detectPrayerZone() }
         status = TextView(this).apply { text = "Pilih zon dan kemas kini data."; setTextColor(Color.DKGRAY); setPadding(0,10,0,10) }; body.addView(status)
         loadAllZones()
         button("KEMAS KINI WAKTU SOLAT") { loadTimes() }
@@ -68,6 +71,64 @@ class IbadahActivity : Activity() {
         dua("Doa sebelum tidur","بِاسْمِكَ اللَّهُمَّ أَمُوتُ وَأَحْيَا","Bismika Allahumma amutu wa ahya.","Dengan nama-Mu ya Allah, aku hidup dan aku mati.")
         dua("Doa berbuka puasa","ذَهَبَ الظَّمَأُ وَابْتَلَّتِ الْعُرُوقُ وَثَبَتَ الْأَجْرُ إِنْ شَاءَ اللَّهُ","Zahabaz-zama'u wabtallatil-'uruqu wa thabatal-ajru insya-Allah.","Telah hilang dahaga, telah basah urat-urat dan telah ditetapkan pahala, insya-Allah.")
         button("KEMBALI") { finish() }
+    }
+
+    private fun detectPrayerZone() {
+        val permissions = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+        if (permissions.none { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) {
+            requestPermissions(permissions, 743)
+            status.text = "Benarkan akses lokasi untuk mengesan zon waktu solat."
+            return
+        }
+        status.text = "Mengesan lokasi telefon…"
+        thread {
+            try {
+                val manager = getSystemService(LOCATION_SERVICE) as LocationManager
+                @Suppress("MissingPermission")
+                val location = listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)
+                    .mapNotNull { provider ->
+                        try { if (manager.isProviderEnabled(provider)) manager.getLastKnownLocation(provider) else null }
+                        catch (_: SecurityException) { null }
+                    }
+                    .maxByOrNull { it.time }
+                    ?: throw IOException("Lokasi belum tersedia. Hidupkan GPS dan cuba lagi.")
+                if (!Geocoder.isPresent()) throw IOException("Perkhidmatan alamat tidak tersedia pada telefon.")
+                val geocoder = Geocoder(this, Locale("ms", "MY"))
+                @Suppress("DEPRECATION")
+                val address = geocoder.getFromLocation(location.latitude, location.longitude, 1)?.firstOrNull()
+                    ?: throw IOException("Kawasan lokasi tidak dapat dikenal pasti.")
+                val locality = listOfNotNull(address.subAdminArea, address.locality, address.subLocality, address.adminArea)
+                    .joinToString(" ").lowercase(Locale.ROOT)
+                val state = (address.adminArea ?: "").lowercase(Locale.ROOT)
+                val matched = zones.firstOrNull { (_, label) ->
+                    val normalized = label.lowercase(Locale.ROOT)
+                    val districtTokens = normalized.substringAfter(": ", normalized).split("/", ",").map { it.trim() }
+                    districtTokens.any { token -> token.length > 3 && locality.contains(token) }
+                } ?: if (state.contains("perak")) {
+                    val perakCode = when {
+                        locality.contains("tapah") || locality.contains("bidur") || locality.contains("bidor") || locality.contains("slim") -> "PRK01"
+                        locality.contains("ipoh") || locality.contains("kampar") || locality.contains("batu gajah") -> "PRK02"
+                        locality.contains("taiping") || locality.contains("kuala kangsar") -> "PRK03"
+                        locality.contains("manjung") || locality.contains("pangkor") -> "PRK05"
+                        else -> null
+                    }
+                    zones.firstOrNull { it.first == perakCode }
+                } else null
+                runOnUiThread {
+                    if (matched != null) {
+                        zone.setSelection(zones.indexOfFirst { it.first == matched.first }.coerceAtLeast(0))
+                        prefs.edit().putString("zone", matched.first).apply()
+                        status.text = "Lokasi dikesan: " + (address.locality ?: address.subAdminArea ?: address.adminArea) +
+                            ". Zon dicadangkan: " + matched.first + " — " + matched.second +
+                            ". Sahkan pilihan sebelum kemas kini waktu solat."
+                    } else {
+                        status.text = "Lokasi dikesan tetapi zon JAKIM tidak dapat dipastikan secara tepat. Sila pilih zon secara manual."
+                    }
+                }
+            } catch (e: Exception) {
+                runOnUiThread { status.text = "Auto detect gagal: " + (e.message ?: "Lokasi tidak tersedia") + ". Sila pilih zon secara manual." }
+            }
+        }
     }
 
     private fun loadAllZones() {
@@ -244,7 +305,7 @@ class IbadahActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == 742 && grantResults.any { it == PackageManager.PERMISSION_GRANTED }) showCompass()
+        if (requestCode == 742 && grantResults.any { it == PackageManager.PERMISSION_GRANTED }) showCompass()\n        if (requestCode == 743 && grantResults.any { it == PackageManager.PERMISSION_GRANTED }) detectPrayerZone()
     }
 
     private fun showCompass() {
