@@ -93,32 +93,44 @@ class IbadahActivity : Activity() {
         }
     }
 
+    private fun prayerHourMinute(data: JSONObject, key: String): Pair<Int, Int>? {
+        val raw = data.optString(key)
+        val epoch = raw.toLongOrNull()
+        if (epoch != null) {
+            val calendar = Calendar.getInstance().apply { timeInMillis = epoch * 1000L }
+            return calendar.get(Calendar.HOUR_OF_DAY) to calendar.get(Calendar.MINUTE)
+        }
+        val parts = raw.split(":")
+        if (parts.size < 2) return null
+        val hour = parts[0].toIntOrNull() ?: return null
+        val minute = parts[1].take(2).toIntOrNull() ?: return null
+        if (hour !in 0..23 || minute !in 0..59) return null
+        return hour to minute
+    }
+
     private fun updatePrayerAlarms() {
-        val data=latestPrayerData ?: return
-        val enabled=prefs.getBoolean("reminder_0",true)
-        val keys=listOf("fajr" to "Subuh","dhuhr" to "Zohor","asr" to "Asar","maghrib" to "Maghrib","isha" to "Isyak")
-        keys.forEachIndexed { index, pair ->
-            val id=1200+index
-            IbadahReminderReceiver.cancel(this,id)
-            if(enabled) {
-                val raw=data.optString(pair.first)
-                val millis=raw.toLongOrNull()
-                if(millis!=null) {
-                    val c=Calendar.getInstance().apply { timeInMillis=millis*1000L }
-                    IbadahReminderReceiver.schedule(this,id,"Waktu solat "+pair.second,"Telah masuk waktu "+pair.second+".",c.get(Calendar.HOUR_OF_DAY),c.get(Calendar.MINUTE))
-                } else {
-                    val parts=raw.split(":")
-                    if(parts.size>=2) IbadahReminderReceiver.schedule(this,id,"Waktu solat "+pair.second,"Telah masuk waktu "+pair.second+".",parts[0].toIntOrNull()?:0,parts[1].take(2).toIntOrNull()?:0)
-                }
+        val data = latestPrayerData ?: return
+        val enabled = prefs.getBoolean("reminder_0", true)
+        val prayers = listOf("fajr" to "Subuh", "dhuhr" to "Zohor", "asr" to "Asar", "maghrib" to "Maghrib", "isha" to "Isyak")
+        prayers.forEachIndexed { index, prayer ->
+            val id = 1200 + index
+            IbadahReminderReceiver.cancel(this, id)
+            if (enabled) prayerHourMinute(data, prayer.first)?.let { time ->
+                IbadahReminderReceiver.schedule(this, id, "Waktu solat " + prayer.second,
+                    "Telah masuk waktu " + prayer.second + ".", time.first, time.second)
             }
         }
-        listOf("imsak" to 1,"maghrib" to 2).forEach { pair ->
-            val id=1300+pair.second
-            IbadahReminderReceiver.cancel(this,id)
-            if(prefs.getBoolean("reminder_"+pair.second,true)) {
-                val raw=data.optString(pair.first)
-                val parts=raw.split(":")
-                if(parts.size>=2) IbadahReminderReceiver.schedule(this,id,if(pair.first=="imsak") "Waktu Imsak" else "Waktu Berbuka",if(pair.first=="imsak") "Waktu imsak telah tiba." else "Selamat berbuka puasa.",parts[0].toIntOrNull()?:0,parts[1].take(2).toIntOrNull()?:0)
+        listOf("imsak" to 1, "maghrib" to 2).forEach { item ->
+            val id = 1300 + item.second
+            IbadahReminderReceiver.cancel(this, id)
+            if (prefs.getBoolean("reminder_" + item.second, true)) {
+                prayerHourMinute(data, item.first)?.let { time ->
+                    val isImsak = item.first == "imsak"
+                    IbadahReminderReceiver.schedule(this, id,
+                        if (isImsak) "Waktu Imsak" else "Waktu Berbuka",
+                        if (isImsak) "Waktu imsak telah tiba." else "Selamat berbuka puasa.",
+                        time.first, time.second)
+                }
             }
         }
     }
