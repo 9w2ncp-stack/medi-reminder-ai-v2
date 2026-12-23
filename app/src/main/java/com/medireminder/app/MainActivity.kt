@@ -1458,7 +1458,10 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         previewTts?.shutdown()
         previewTts = TextToSpeech(this) { status ->
             if (status != TextToSpeech.SUCCESS) {
-                Toast.makeText(this, "Enjin suara tidak dapat dimulakan. Semak tetapan Text-to-Speech telefon.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, tr(
+                    "Enjin suara tidak dapat dimulakan. Semak tetapan Text-to-Speech telefon.",
+                    "The speech engine could not start. Check the phone's Text-to-Speech settings."
+                ), Toast.LENGTH_LONG).show()
                 return@TextToSpeech
             }
             val engine = previewTts ?: return@TextToSpeech
@@ -1471,7 +1474,13 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             if (offlineVoice != null) engine.voice = offlineVoice
             if (languageStatus == TextToSpeech.LANG_MISSING_DATA ||
                 languageStatus == TextToSpeech.LANG_NOT_SUPPORTED) {
-                Toast.makeText(this, if (languageCode == "en") "English voice data is not available offline on this phone. Install English (UK) voice data in Text-to-Speech settings." else "Suara Bahasa Melayu belum tersedia secara luar talian pada telefon ini. Pasang data suara Bahasa Melayu dalam tetapan Text-to-Speech.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, if (languageCode == "en")
+                    "English voice data is not available on this phone. Install English (UK) voice data in Text-to-Speech settings."
+                else if (currentLanguage() == "ms_perak")
+                    "Suara asas Bahasa Melayu digunakan untuk Loghat Perak. Pasang data suara Bahasa Melayu dalam tetapan Text-to-Speech."
+                else
+                    "Suara Bahasa Melayu belum tersedia pada telefon ini. Pasang data suara Bahasa Melayu dalam tetapan Text-to-Speech.",
+                    Toast.LENGTH_LONG).show()
                 return@TextToSpeech
             }
             engine.setSpeechRate(0.92f)
