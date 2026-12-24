@@ -195,7 +195,7 @@ class IbadahActivity : Activity() {
         }
     }
 
-    private fun stopPreviewAzan() {
+    private fun stopPreviewAzan(showMessage: Boolean = true) {
         val player = previewPlayer
         previewPlayer = null
         if (player != null) {
@@ -203,7 +203,7 @@ class IbadahActivity : Activity() {
             runCatching { player.reset() }
             runCatching { player.release() }
         }
-        Toast.makeText(this, "Ujian audio dihentikan.", Toast.LENGTH_SHORT).show()
+        if (showMessage) Toast.makeText(this, "Ujian audio dihentikan.", Toast.LENGTH_SHORT).show()
     }
 
     private fun showRamadanGuide() {
@@ -656,7 +656,7 @@ class IbadahActivity : Activity() {
     }
 
     override fun onDestroy() {
-        stopPreviewAzan()
+        stopPreviewAzan(showMessage = false)
         super.onDestroy()
     }
 
