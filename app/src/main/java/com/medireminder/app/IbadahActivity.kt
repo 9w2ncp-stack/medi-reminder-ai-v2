@@ -40,6 +40,8 @@ class IbadahActivity : Activity() {
     private var latestPrayerData: JSONObject? = null
     private lateinit var zoneAdapter: ArrayAdapter<String>
     private val prefs by lazy { getSharedPreferences("mymedivia_ibadah", MODE_PRIVATE) }
+    private val PICK_AZAN_NORMAL = 8211
+    private val PICK_AZAN_FAJR = 8212
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -99,10 +101,109 @@ class IbadahActivity : Activity() {
             row.addView(Switch(this).apply { isChecked=prefs.getBoolean("reminder_"+i,i<4); setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean("reminder_"+i,checked).apply(); updatePrayerAlarms() } })
             body.addView(row)
         }
+        label("AZAN AUTOMATIK")
+        cardText("Pilih audio azan biasa dan audio azan Subuh secara berasingan. Fail disimpan dalam telefon untuk kegunaan luar talian.")
+        button("Pilih audio azan biasa") { chooseAzanAudio(PICK_AZAN_NORMAL) }
+        button("Pilih audio azan Subuh") { chooseAzanAudio(PICK_AZAN_FAJR) }
+        button("Uji audio azan biasa") { previewAzan("azan_normal_path") }
+        button("Uji audio azan Subuh") { previewAzan("azan_fajr_path") }
+        label("RAMADAN & KALENDAR ISLAM")
+        cardText("Mod Ramadan boleh diaktifkan secara manual. Tarikh Hijrah dan tarikh perayaan di Malaysia perlu disahkan dengan pengumuman rasmi pihak berkuasa agama.")
+        val ramadanRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        ramadanRow.addView(TextView(this).apply { text = "Mod Ramadan"; textSize = 15f; setTextColor(Color.DKGRAY) }, LinearLayout.LayoutParams(0, -2, 1f))
+        ramadanRow.addView(Switch(this).apply {
+            isChecked = prefs.getBoolean("ramadan_mode", false)
+            setOnCheckedChangeListener { _, checked ->
+                prefs.edit().putBoolean("ramadan_mode", checked).apply()
+                Toast.makeText(this@IbadahActivity, if (checked) "Mod Ramadan diaktifkan" else "Mod Ramadan dimatikan", Toast.LENGTH_SHORT).show()
+            }
+        })
+        body.addView(ramadanRow)
+        button("Panduan Ramadan & doa berbuka") { showRamadanGuide() }
+        button("Peristiwa dan perayaan Islam") { showIslamicEvents() }
         label("DOA HARIAN")
         dua("Doa pagi","اللَّهُمَّ بِكَ أَصْبَحْنَا وَبِكَ أَمْسَيْنَا","Allahumma bika asbahna wa bika amsayna.","Ya Allah, dengan izin-Mu kami memasuki waktu pagi dan petang.")
         dua("Doa sebelum tidur","بِاسْمِكَ اللَّهُمَّ أَمُوتُ وَأَحْيَا","Bismika Allahumma amutu wa ahya.","Dengan nama-Mu ya Allah, aku hidup dan aku mati.")
         dua("Doa berbuka puasa","ذَهَبَ الظَّمَأُ وَابْتَلَّتِ الْعُرُوقُ وَثَبَتَ الْأَجْرُ إِنْ شَاءَ اللَّهُ","Zahabaz-zama'u wabtallatil-'uruqu wa thabatal-ajru insya-Allah.","Telah hilang dahaga, telah basah urat-urat dan telah ditetapkan pahala, insya-Allah.")
+    }
+
+    private fun cardText(value: String) {
+        val view = TextView(this).apply {
+            text = value; textSize = 14f; setTextColor(Color.DKGRAY)
+            setPadding(14, 12, 14, 12); setBackgroundColor(Color.WHITE)
+        }
+        val params = LinearLayout.LayoutParams(-1, -2)
+        params.bottomMargin = 8
+        body.addView(view, params)
+    }
+
+    private fun chooseAzanAudio(requestCode: Int) {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "audio/*"
+        }
+        startActivityForResult(intent, requestCode)
+    }
+
+    private fun previewAzan(key: String) {
+        val path = prefs.getString(key, null)
+        if (path.isNullOrBlank() || !java.io.File(path).isFile) {
+            Toast.makeText(this, "Pilih fail audio dahulu.", Toast.LENGTH_LONG).show()
+            return
+        }
+        runCatching {
+            android.media.MediaPlayer().apply {
+                setDataSource(path)
+                setOnCompletionListener { it.release() }
+                setOnErrorListener { mp, _, _ -> mp.release(); true }
+                prepare()
+                start()
+            }
+        }.onFailure {
+            Toast.makeText(this, "Audio tidak dapat dimainkan.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun showRamadanGuide() {
+        val message = "DOA BERBUKA PUASA\\nذَهَبَ الظَّمَأُ وَابْتَلَّتِ الْعُرُوقُ وَثَبَتَ الْأَجْرُ إِنْ شَاءَ اللَّهُ\\nZahabaz-zama'u wabtallatil-'uruqu wa thabatal-ajru insya-Allah.\\n\\nPanduan: semak waktu imsak dan berbuka mengikut zon rasmi, serta rujuk pengumuman pihak berkuasa agama bagi tarikh Ramadan dan Syawal."
+        AlertDialog.Builder(this).setTitle("Panduan Ramadan").setMessage(message).setPositiveButton("Tutup", null).show()
+    }
+
+    private fun showIslamicEvents() {
+        val items = arrayOf(
+            "1 Muharam — Awal Tahun Hijrah",
+            "10 Muharam — Hari Asyura",
+            "12 Rabiulawal — Maulidur Rasul",
+            "27 Rejab — Israk dan Mikraj",
+            "15 Syaaban — Nisfu Syaaban",
+            "17 Ramadan — Nuzul al-Quran (tertakluk takwim negeri)",
+            "1 Syawal — Hari Raya Aidilfitri",
+            "10 Zulhijjah — Hari Raya Aidiladha",
+            "9 Zulhijjah — Hari Arafah"
+        )
+        AlertDialog.Builder(this).setTitle("Peristiwa & perayaan Islam")
+            .setItems(items, null).setPositiveButton("Tutup", null).show()
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != RESULT_OK || data?.data == null) return
+        if (requestCode != PICK_AZAN_NORMAL && requestCode != PICK_AZAN_FAJR) return
+        val key = if (requestCode == PICK_AZAN_FAJR) "azan_fajr_path" else "azan_normal_path"
+        val savedPath = runCatching {
+            val folder = java.io.File(filesDir, "ibadah_audio").apply { mkdirs() }
+            val target = java.io.File(folder, "$key-${System.currentTimeMillis()}.audio")
+            contentResolver.openInputStream(data.data!!)?.use { input ->
+                java.io.FileOutputStream(target).use { output -> input.copyTo(output) }
+            } ?: error("Fail tidak dapat dibaca")
+            target.absolutePath
+        }.getOrNull()
+        if (savedPath == null) {
+            Toast.makeText(this, "Gagal menyimpan audio azan.", Toast.LENGTH_LONG).show()
+        } else {
+            prefs.edit().putString(key, savedPath).apply()
+            Toast.makeText(this, "Audio azan disimpan untuk kegunaan luar talian.", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun hasLocationPermission(): Boolean =
