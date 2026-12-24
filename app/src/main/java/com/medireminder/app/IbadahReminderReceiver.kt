@@ -8,6 +8,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import java.io.File
 import androidx.core.app.NotificationCompat
 import java.util.Calendar
 
@@ -26,6 +27,15 @@ class IbadahReminderReceiver : BroadcastReceiver() {
             .setPriority(NotificationCompat.PRIORITY_HIGH).setAutoCancel(true)
             .setVibrate(longArrayOf(0, 350, 250, 350)).build()
         manager.notify(id, notification)
+
+        if (id in 1200..1204) {
+            val prefs = context.getSharedPreferences("mymedivia_ibadah", Context.MODE_PRIVATE)
+            val audioKey = if (id == 1200) "azan_fajr_path" else "azan_normal_path"
+            val audioPath = prefs.getString(audioKey, null)
+            if (!audioPath.isNullOrBlank() && File(audioPath).isFile) {
+                IbadahAudioService.play(context, audioPath, title)
+            }
+        }
 
         val hour = intent.getIntExtra("hour", -1)
         val minute = intent.getIntExtra("minute", -1)
