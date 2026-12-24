@@ -7,6 +7,7 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_HEALTH" />
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
@@ -52,6 +53,7 @@
         <service android:name=".FitnessTrackingService" android:exported="false" android:foregroundServiceType="location" />
         <service android:name=".StepTrackingService" android:exported="false" android:foregroundServiceType="health" />
         <receiver android:name=".IbadahReminderReceiver" android:exported="false" />
+        <service android:name=".IbadahAudioService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <activity android:name=".IbadahActivity" android:exported="false" />
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
