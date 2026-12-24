@@ -272,26 +272,71 @@ class IbadahActivity : Activity() {
                     val rawDate = candidate.optString("date",
                         candidate.optString("gregorian", candidate.optString("gregorianDate", ""))).trim()
                     if (rawDate.isBlank() || rawDate == "null") return null
-                    val patterns = listOf("yyyy-MM-dd", "dd-MM-yyyy", "d-M-yyyy", "dd/MM/yyyy", "d/M/yyyy",
-                        "dd MMM yyyy", "d MMM yyyy", "dd-MMM-yyyy")
-                    for (pattern in patterns) {
-                        try {
-                            val parser = SimpleDateFormat(pattern, Locale("ms", "MY")).apply {
-                                isLenient = false
-                                timeZone = TimeZone.getTimeZone("Asia/Kuala_Lumpur")
-                            }
-                            val parsed = parser.parse(rawDate) ?: continue
-                            return SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
-                                timeZone = TimeZone.getTimeZone("Asia/Kuala_Lumpur")
-                            }.format(parsed)
-                        } catch (_: Exception) { }
-                    }
+                    val kl = TimeZone.getTimeZone("Asia/Kuala_Lumpur")
+                    val output = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = kl }
                     val numeric = rawDate.toLongOrNull()
                     if (numeric != null) {
                         val millis = if (numeric > 100000000000L) numeric else numeric * 1000L
-                        return SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
-                            timeZone = TimeZone.getTimeZone("Asia/Kuala_Lumpur")
-                        }.format(Date(millis))
+                        return output.format(Date(millis))
+                    }
+                    // Normalize Malay month names explicitly; Android's localized MMM parser
+                    // does not recognize every JAKIM/API spelling consistently (e.g. "Dis").
+                    val monthMap = mapOf(
+                        "jan" to "01", "januari" to "01",
+                        "feb" to "02", "februari" to "02",
+                        "mac" to "03", "march" to "03", "mar" to "03",
+                        "apr" to "04", "april" to "04",
+                        "mei" to "05", "may" to "05",
+                        "jun" to "06", "june" to "06",
+                        "jul" to "07", "julai" to "07", "july" to "07",
+                        "ogos" to "08", "aug" to "08", "august" to "08",
+                        "sep" to "09", "september" to "09",
+                        "okt" to "10", "oktober" to "10", "oct" to "10", "october" to "10",
+                        "nov" to "11", "november" to "11",
+                        "dis" to "12", "disember" to "12", "dec" to "12", "december" to "12"
+                    )
+                    val cleaned = rawDate.lowercase(Locale.ROOT)
+                        .replace(",", " ").replace(Regex("\\s+"), " ").trim()
+                    val parts = cleaned.split(Regex("[\\s/-]+")).filter { it.isNotBlank() }
+                    if (parts.size == 3) {
+                        val day: String
+                        val month: String
+                        val year: String
+                        val monthIndex = parts.indexOfFirst { monthMap.containsKey(it) }
+                        if (monthIndex >= 0) {
+                            day = parts[(monthIndex + 2) % 3]
+                            month = monthMap[parts[monthIndex]]!!
+                            year = parts[(monthIndex + 1) % 3]
+                        } else {
+                            day = parts[0]
+                            month = parts[1].padStart(2, '0')
+                            year = parts[2]
+                        }
+                        val d = day.toIntOrNull()
+                        val m = month.toIntOrNull()
+                        val y = year.toIntOrNull()
+                        if (d != null && m != null && y != null && y in 2000..2100 &&
+                            m in 1..12 && d in 1..31) {
+                            val calendar = Calendar.getInstance(kl, Locale.US).apply {
+                                clear()
+                                set(y, m - 1, d, 12, 0, 0)
+                            }
+                            if (calendar.get(Calendar.YEAR) == y &&
+                                calendar.get(Calendar.MONTH) == m - 1 &&
+                                calendar.get(Calendar.DAY_OF_MONTH) == d) return output.format(calendar.time)
+                        }
+                    }
+                    val iso = listOf("yyyy-MM-dd'T'HH:mm:ss.SSSX", "yyyy-MM-dd'T'HH:mm:ssX",
+                        "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", "yyyy-MM-dd'T'HH:mm:ss'Z'")
+                    for (pattern in iso) {
+                        try {
+                            val parser = SimpleDateFormat(pattern, Locale.US).apply {
+                                isLenient = false
+                                timeZone = TimeZone.getTimeZone("UTC")
+                            }
+                            val parsed = parser.parse(rawDate) ?: continue
+                            return output.format(parsed)
+                        } catch (_: Exception) { }
                     }
                     return null
                 }
