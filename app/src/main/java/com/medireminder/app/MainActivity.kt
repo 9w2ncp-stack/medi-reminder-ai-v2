@@ -2782,12 +2782,12 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 if (list.isEmpty()) card("Belum ada ubat.")
                 list.forEach { medicine ->
                     val shownDate = medicine.startDate.ifBlank { "Tarikh mula: tidak ditetapkan (rekod lama)" }
-                    val medicineCard = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(12), dp(10), dp(12), dp(10)); background = rounded(Color.WHITE, dp(16).toFloat()) }
+                    val medicineCard = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(12), dp(10), dp(12), dp(10)); background = rounded(Color.WHITE, dp(16).toFloat()) }
                     if (medicine.imagePath.isNotBlank()) {
-                        val preview = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setImageBitmap(BitmapFactory.decodeFile(medicine.imagePath)); contentDescription = "Gambar ${medicine.name}"; isClickable = true; setOnClickListener { showMedicineImage(medicine) } }
+                        val preview = ImageView(this@MainActivity).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setImageBitmap(BitmapFactory.decodeFile(medicine.imagePath)); contentDescription = "Gambar ${medicine.name}"; isClickable = true; setOnClickListener { showMedicineImage(medicine) } }
                         medicineCard.addView(preview, LinearLayout.LayoutParams(dp(92), dp(112)).apply { rightMargin = dp(12) })
                     }
-                    val details = TextView(this).apply { text = "${medicine.name}\n${medicine.dose}\nTarikh mula: ${shownDate}\nWaktu: ${medicine.time}\n${medicine.instructions}"; textSize = 15f; setTextColor(ink); setPadding(dp(4), dp(4), dp(4), dp(4)) }
+                    val details = TextView(this@MainActivity).apply { text = "${medicine.name}\n${medicine.dose}\nTarikh mula: ${shownDate}\nWaktu: ${medicine.time}\n${medicine.instructions}"; textSize = 15f; setTextColor(ink); setPadding(dp(4), dp(4), dp(4), dp(4)) }
                     medicineCard.addView(details, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
                     body.addView(medicineCard, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
                     button("Rekod pengambilan: ${medicine.name}") { showMedicineIntake(medicine) }
