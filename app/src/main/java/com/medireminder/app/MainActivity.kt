@@ -80,6 +80,8 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     private val CREATE_BACKUP = 8101
     private val RESTORE_BACKUP = 8102
     private val CREATE_REPORT_PDF = 8103
+    private val PICK_MEDICINE_IMAGE = 8113
+    private var pendingMedicineImageId: Long = 0L
     private var pendingReportText: String = ""
     private var pendingCameraFile: File? = null
     private var pendingBackupPassword: CharArray? = null
@@ -159,7 +161,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             applicationContext,
             AppDatabase::class.java,
             "medi-reminder-v2.db"
-        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10).build()
+        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11).build()
 
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -2621,6 +2623,14 @@ class MainActivity : FragmentActivity(), SensorEventListener {
 
         val name = field("Nama ubat")
         val dose = field("Dos seperti pada label/preskripsi")
+        var selectedMedicineImagePath = ""
+        val medicineImageStatus = TextView(this).apply { text = "Gambar rujukan: belum dipilih"; setTextColor(darkGreen); setPadding(dp(4), dp(8), dp(4), dp(8)) }
+        body.addView(medicineImageStatus, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
+        button("Muat naik gambar ubat / kotak") {
+            pendingMedicineImageId = 0L
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type = "image/*" }
+            startActivityForResult(intent, PICK_MEDICINE_IMAGE)
+        }
         var startDate = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
         val dateLabel = TextView(this).apply {
             text = "Tarikh mula: " + java.text.SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(java.util.Date())
@@ -2729,6 +2739,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                     dose = dose.text.toString().trim(),
                     time = selectedTimes.sorted().joinToString(","),
                     startDate = startDate,
+                    imagePath = selectedMedicineImagePath,
                     instructions = buildString {
                         val selectedMealInstruction = mealInstruction.selectedItem?.toString().orEmpty()
                         if (selectedMealInstruction != "Tidak dinyatakan") append("Arahan makan: ").append(selectedMealInstruction)
@@ -2770,7 +2781,14 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 if (list.isEmpty()) card("Belum ada ubat.")
                 list.forEach { medicine ->
                     val shownDate = medicine.startDate.ifBlank { "Tarikh mula: tidak ditetapkan (rekod lama)" }
-                    card("${medicine.name}\n${medicine.dose}\nTarikh mula: ${shownDate}\nWaktu: ${medicine.time}\n${medicine.instructions}")
+                    val medicineCard = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(12), dp(10), dp(12), dp(10)); background = rounded(Color.WHITE, dp(16).toFloat()) }
+                    if (medicine.imagePath.isNotBlank()) {
+                        val preview = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setImageBitmap(BitmapFactory.decodeFile(medicine.imagePath)); contentDescription = "Gambar ${medicine.name}"; isClickable = true; setOnClickListener { showMedicineImage(medicine) } }
+                        medicineCard.addView(preview, LinearLayout.LayoutParams(dp(92), dp(112)).apply { rightMargin = dp(12) })
+                    }
+                    val details = TextView(this).apply { text = "${medicine.name}\n${medicine.dose}\nTarikh mula: ${shownDate}\nWaktu: ${medicine.time}\n${medicine.instructions}"; textSize = 15f; setTextColor(ink); setPadding(dp(4), dp(4), dp(4), dp(4)) }
+                    medicineCard.addView(details, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+                    body.addView(medicineCard, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
                     button("Rekod pengambilan: ${medicine.name}") { showMedicineIntake(medicine) }
                     button("Edit ubat: ${medicine.name}") { editMedicineDialog(medicine) }
                     button("Nyahaktif ubat: ${medicine.name}") {
@@ -3825,6 +3843,30 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     @Deprecated("Use of Activity Result API can be added in a later UI refactor")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == PICK_MEDICINE_IMAGE) {
+            if (resultCode == RESULT_OK) {
+                val picked = data?.data
+                if (picked != null) lifecycleScope.launch {
+                    val savedPath = withContext(Dispatchers.IO) { runCatching {
+                        val folder = File(filesDir, "medicine_images").apply { mkdirs() }
+                        val target = File(folder, "medicine_${pendingMedicineImageId.takeIf { it > 0 } ?: System.currentTimeMillis()}_${System.currentTimeMillis()}.img")
+                        contentResolver.openInputStream(picked)?.use { input -> target.outputStream().use { output -> input.copyTo(output) } } ?: error("Gagal membaca gambar")
+                        target.absolutePath
+                    }.getOrNull() }
+                    if (savedPath == null) { Toast.makeText(this@MainActivity, "Gambar ubat gagal disimpan.", Toast.LENGTH_LONG).show(); return@launch }
+                    if (pendingMedicineImageId > 0L) {
+                        val existing = db.dao().allMedicines().firstOrNull { it.id == pendingMedicineImageId }
+                        if (existing != null) db.dao().updateMedicine(existing.copy(imagePath = savedPath))
+                        pendingMedicineImageId = 0L
+                        runOnUiThread { Toast.makeText(this@MainActivity, "Gambar ubat dikemas kini.", Toast.LENGTH_SHORT).show(); showMedicines() }
+                    } else {
+                        selectedMedicineImagePath = savedPath
+                        runOnUiThread { Toast.makeText(this@MainActivity, "Gambar rujukan dipilih. Tekan Simpan ubat untuk merekodkannya.", Toast.LENGTH_SHORT).show() }
+                    }
+                }
+            }
+            return
+        }
         if (requestCode == 8112) {
             val captured = pendingCameraFile
             pendingCameraFile = null
@@ -4073,6 +4115,12 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             .setPositiveButton("Simpan") { _, _ -> save(inputs.map { it.text.toString().trim() }) }.show()
     }
 
+    private fun showMedicineImage(item: Medicine) {
+        val bitmap = runCatching { BitmapFactory.decodeFile(item.imagePath) }.getOrNull() ?: return
+        val image = ImageView(this).apply { setImageBitmap(bitmap); adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_CENTER; setPadding(dp(8), dp(8), dp(8), dp(8)) }
+        AlertDialog.Builder(this).setTitle(item.name).setView(image).setPositiveButton("Tutup", null).show()
+    }
+
     private fun editMedicineDialog(item: Medicine) {
         val mealOptions = listOf(
             "Tidak dinyatakan", "Sebelum makan", "Selepas makan",
@@ -4097,6 +4145,10 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         val nameInput = editField("Nama ubat", item.name)
         val doseInput = editField("Dos pada label/preskripsi", item.dose)
         val timeInput = editField("Waktu peringatan (HH:MM; berbilang waktu dipisahkan koma)", item.time)
+        val imageStatus = TextView(this).apply { text = if (item.imagePath.isBlank()) "Gambar rujukan: belum dipilih" else "Gambar rujukan tersedia"; setTextColor(darkGreen); setPadding(0, dp(8), 0, dp(4)) }
+        layout.addView(imageStatus)
+        val changeImageButton = Button(this).apply { text = ui("Tukar / muat naik gambar ubat"); setOnClickListener { pendingMedicineImageId = item.id; val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type = "image/*" }; startActivityForResult(pick, PICK_MEDICINE_IMAGE) } }
+        layout.addView(changeImageButton, LinearLayout.LayoutParams(-1, -2))
         val dateInput = editField("Tarikh mula (YYYY-MM-DD)", item.startDate)
         val currentInterval = Regex("""Jadual pengambilan: setiap (\d+) hari""", RegexOption.IGNORE_CASE)
             .find(item.instructions)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 1
