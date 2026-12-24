@@ -1,6 +1,7 @@
 package com.medireminder.app
 
 import android.app.Activity
+import androidx.appcompat.app.AlertDialog
 import android.os.Bundle
 import android.Manifest
 import android.content.pm.PackageManager
