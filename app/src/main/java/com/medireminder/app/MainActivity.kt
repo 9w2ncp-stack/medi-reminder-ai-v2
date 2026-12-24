@@ -82,6 +82,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     private val CREATE_REPORT_PDF = 8103
     private val PICK_MEDICINE_IMAGE = 8113
     private var pendingMedicineImageId: Long = 0L
+    private var selectedMedicineImagePath: String = ""
     private var pendingReportText: String = ""
     private var pendingCameraFile: File? = null
     private var pendingBackupPassword: CharArray? = null
@@ -2623,7 +2624,6 @@ class MainActivity : FragmentActivity(), SensorEventListener {
 
         val name = field("Nama ubat")
         val dose = field("Dos seperti pada label/preskripsi")
-        var selectedMedicineImagePath = ""
         val medicineImageStatus = TextView(this).apply { text = "Gambar rujukan: belum dipilih"; setTextColor(darkGreen); setPadding(dp(4), dp(8), dp(4), dp(8)) }
         body.addView(medicineImageStatus, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
         button("Muat naik gambar ubat / kotak") {
