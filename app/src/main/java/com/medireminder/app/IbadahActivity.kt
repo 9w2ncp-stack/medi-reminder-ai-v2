@@ -372,15 +372,13 @@ class IbadahActivity : Activity() {
                     if (dailyCode in 200..299) {
                         val dailyText = dailyConnection.inputStream.bufferedReader().use { it.readText() }
                         val dailyJson = JSONObject(dailyText)
+                        val dailyList = dailyJson.optJSONArray("prayerTime")
+                            ?: dailyJson.optJSONArray("prayers")
+                            ?: dailyJson.optJSONArray("data")
                         data = findExactDay(dailyJson)
-                        if (data == null) {
-                            val dailyList = dailyJson.optJSONArray("prayerTime")
-                                ?: dailyJson.optJSONArray("prayers")
-                                ?: dailyJson.optJSONArray("data")
-                            if (dailyList != null && dailyList.length() == 1) {
-                                val only = dailyList.optJSONObject(0)
-                                if (only != null && normalizedDate(only) == today) data = only
-                            }
+                        if (data == null && dailyList != null && dailyList.length() == 1) {
+                            val only = dailyList.optJSONObject(0)
+                            if (only != null && normalizedDate(only) == today) data = only
                         }
                         // The V1 day-specific endpoint is already scoped to the requested
                         // zone/day/month/year. Some deployments return the prayer fields directly
