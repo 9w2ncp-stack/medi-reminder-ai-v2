@@ -115,38 +115,38 @@ class IbadahActivity : Activity() {
             insets
         }
         setContentView(root)
-        label("ZON WAKTU SOLAT")
+        label(itxt("ZON WAKTU SOLAT","PRAYER TIME ZONE"))
         zoneAdapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, zones.map { it.first + " — " + it.second })
         zone = Spinner(this).apply { adapter = zoneAdapter; setSelection(zones.indexOfFirst { it.first == prefs.getString("zone","PRK02") }.coerceAtLeast(0)) }
         body.addView(zone)
         status = TextView(this).apply { text = "Pilih zon dan kemas kini data."; setTextColor(Color.DKGRAY); setPadding(0,10,0,10) }; body.addView(status)
         button("KESAN LOKASI & CADANG ZON SOLAT") { detectPrayerZone() }
         loadAllZones { requestAutomaticLocationDetection() }
-        button("KEMAS KINI WAKTU SOLAT") { loadTimes() }
+        button(itxt("KEMAS KINI WAKTU SOLAT","REFRESH PRAYER TIMES")) { loadTimes() }
         times = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }; body.addView(times)
-        label("KEMUDAHAN IBADAH")
+        label(itxt("KEMUDAHAN IBADAH","WORSHIP FACILITIES"))
         button("ARAH KIBLAT · KOMPAS") {
             if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 742) else showCompass()
         }
         button("MASJID & SURAU BERDEKATAN") { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/search/masjid+surau+near+me"))) }
         button("JADUAL RASMI JAKIM") { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.e-solat.gov.my/"))) }
-        label("PERINGATAN IBADAH · ON / OFF")
+        label(itxt("PERINGATAN IBADAH · ON / OFF","WORSHIP REMINDERS · ON / OFF"))
         listOf("Waktu solat","Imsak","Berbuka puasa","Doa pagi · 07:00","Doa petang · 18:00","Doa sebelum tidur · 21:00","Peringatan Jumaat · 08:00").forEachIndexed { i, name ->
             val row = LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL; setPadding(4,8,4,8) }
             row.addView(TextView(this).apply { text=name; textSize=15f; setTextColor(Color.DKGRAY) }, LinearLayout.LayoutParams(0,-2,1f))
             row.addView(Switch(this).apply { isChecked=prefs.getBoolean("reminder_"+i,i<4); setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean("reminder_"+i,checked).apply(); updatePrayerAlarms() } })
             body.addView(row)
         }
-        label("AZAN AUTOMATIK")
+        label(itxt("AZAN AUTOMATIK","AUTOMATIC AZAN"))
         cardText("Pilih audio azan biasa dan audio azan Subuh secara berasingan. Fail disimpan dalam telefon untuk kegunaan luar talian.")
-        button("Pilih audio azan biasa") { chooseAzanAudio(PICK_AZAN_NORMAL) }
-        button("Pilih audio azan Subuh") { chooseAzanAudio(PICK_AZAN_FAJR) }
-        button("Uji audio azan biasa") { previewAzan("azan_normal_path") }
-        button("Uji audio azan Subuh") { previewAzan("azan_fajr_path") }
-        button("Hentikan ujian audio azan") { stopPreviewAzan() }
-        label("PUSAT ISLAM & KALENDAR HIJRAH")
+        button(itxt("Pilih audio azan biasa","Choose regular azan audio")) { chooseAzanAudio(PICK_AZAN_NORMAL) }
+        button(itxt("Pilih audio azan Subuh","Choose Fajr azan audio")) { chooseAzanAudio(PICK_AZAN_FAJR) }
+        button(itxt("Uji audio azan biasa","Test regular azan")) { previewAzan("azan_normal_path") }
+        button(itxt("Uji audio azan Subuh","Test Fajr azan")) { previewAzan("azan_fajr_path") }
+        button(itxt("Hentikan ujian audio azan","Stop azan test")) { stopPreviewAzan() }
+        label(itxt("PUSAT ISLAM & KALENDAR HIJRAH","ISLAMIC CENTRE & HIJRI CALENDAR"))
         cardText("Himpunan panduan Ramadan, doa, amalan, kalendar Hijrah dan peristiwa penting Islam dalam satu ruangan.")
-        button("☾  BUKA PUSAT ISLAM") { showIslamicCenter() }
+        button(itxt("☾  BUKA PUSAT ISLAM","☾  OPEN ISLAMIC CENTRE")) { showIslamicCenter() }
         label(itxt("DOA HARIAN","DAILY DUAS"))
         cardText(itxt("Himpunan doa dipilih secara rawak dan bertukar setiap 20 saat. Tekan butang untuk melihat doa seterusnya.","A collection of duas is shown randomly and changes every 20 seconds. Tap the button to see another dua."))
         doaCards = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
