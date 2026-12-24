@@ -1,4 +1,4 @@
-name: Build MEDI-REMINDER AI V2.0 APK
+name: Build MEDI-REMINDER AI V2.0 APK # Includes Ibadah UI updates
 
 on:
   workflow_dispatch:
