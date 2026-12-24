@@ -109,33 +109,9 @@ class IbadahActivity : Activity() {
         button("Uji audio azan biasa") { previewAzan("azan_normal_path") }
         button("Uji audio azan Subuh") { previewAzan("azan_fajr_path") }
         button("Hentikan ujian audio azan") { stopPreviewAzan() }
-        label("RAMADAN & KALENDAR ISLAM")
-        cardText("Mod Ramadan boleh diaktifkan secara manual. Tarikh Hijrah dan tarikh perayaan di Malaysia perlu disahkan dengan pengumuman rasmi pihak berkuasa agama.")
-        val ramadanRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        ramadanRow.addView(TextView(this).apply { text = "Mod Ramadan"; textSize = 15f; setTextColor(Color.DKGRAY) }, LinearLayout.LayoutParams(0, -2, 1f))
-        ramadanRow.addView(Switch(this).apply {
-            isChecked = runCatching { prefs.getBoolean("ramadan_mode", false) }.getOrDefault(false)
-            setOnCheckedChangeListener { control, checked ->
-                val saved = runCatching {
-                    prefs.edit().putBoolean("ramadan_mode", checked).commit()
-                }.getOrDefault(false)
-                if (!saved) {
-                    control.setOnCheckedChangeListener(null)
-                    control.isChecked = !checked
-                    control.setOnCheckedChangeListener { buttonView, next ->
-                        runCatching { prefs.edit().putBoolean("ramadan_mode", next).commit() }
-                            .onFailure { android.util.Log.e("IbadahActivity", "Gagal menyimpan mod Ramadan", it) }
-                        Toast.makeText(this@IbadahActivity, if (next) "Mod Ramadan diaktifkan" else "Mod Ramadan dimatikan", Toast.LENGTH_SHORT).show()
-                    }
-                    Toast.makeText(this@IbadahActivity, "Tetapan Mod Ramadan tidak dapat disimpan. Cuba lagi.", Toast.LENGTH_LONG).show()
-                    return@setOnCheckedChangeListener
-                }
-                Toast.makeText(this@IbadahActivity, if (checked) "Mod Ramadan diaktifkan" else "Mod Ramadan dimatikan", Toast.LENGTH_SHORT).show()
-            }
-        })
-        body.addView(ramadanRow)
-        button("Panduan Ramadan & doa berbuka") { showRamadanGuide() }
-        button("Peristiwa dan perayaan Islam") { showIslamicEvents() }
+        label("PUSAT ISLAM & KALENDAR HIJRAH")
+        cardText("Himpunan panduan Ramadan, doa, amalan, kalendar Hijrah dan peristiwa penting Islam dalam satu ruangan.")
+        button("☾  BUKA PUSAT ISLAM") { showIslamicCenter() }
         label("DOA HARIAN")
         dua("Doa pagi","اللَّهُمَّ بِكَ أَصْبَحْنَا وَبِكَ أَمْسَيْنَا","Allahumma bika asbahna wa bika amsayna.","Ya Allah, dengan izin-Mu kami memasuki waktu pagi dan petang.")
         dua("Doa sebelum tidur","بِاسْمِكَ اللَّهُمَّ أَمُوتُ وَأَحْيَا","Bismika Allahumma amutu wa ahya.","Dengan nama-Mu ya Allah, aku hidup dan aku mati.")
@@ -203,6 +179,91 @@ class IbadahActivity : Activity() {
             runCatching { player.release() }
         }
         if (showMessage) Toast.makeText(this, "Ujian audio dihentikan.", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun showIslamicCenter() {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(18, 12, 18, 8)
+            setBackgroundColor(Color.rgb(241, 247, 244))
+        }
+        val intro = TextView(this).apply {
+            text = "PUSAT ISLAM & KALENDAR HIJRAH\\nPanduan dan rujukan ibadah harian"
+            textSize = 16f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(Color.rgb(16, 60, 54))
+            setPadding(4, 8, 4, 14)
+        }
+        panel.addView(intro)
+        val ramadanRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(10, 8, 10, 8)
+            setBackgroundColor(Color.WHITE)
+        }
+        ramadanRow.addView(TextView(this).apply {
+            text = "Mod Ramadan"
+            textSize = 15f
+            setTextColor(Color.rgb(45, 55, 52))
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        ramadanRow.addView(Switch(this).apply {
+            isChecked = runCatching { prefs.getBoolean("ramadan_mode", false) }.getOrDefault(false)
+            setOnCheckedChangeListener { _, checked ->
+                val saved = runCatching { prefs.edit().putBoolean("ramadan_mode", checked).commit() }.getOrDefault(false)
+                if (!saved) {
+                    Toast.makeText(this@IbadahActivity, "Tetapan Mod Ramadan tidak dapat disimpan.", Toast.LENGTH_LONG).show()
+                } else {
+                    Toast.makeText(this@IbadahActivity, if (checked) "Mod Ramadan diaktifkan" else "Mod Ramadan dimatikan", Toast.LENGTH_SHORT).show()
+                }
+            }
+        })
+        panel.addView(ramadanRow)
+        fun menuButton(title: String, subtitle: String, action: () -> Unit) {
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(14, 12, 14, 12)
+                setBackgroundColor(Color.WHITE)
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { action() }
+            }
+            item.addView(TextView(this).apply {
+                text = title
+                textSize = 15f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                setTextColor(Color.rgb(16, 90, 72))
+            })
+            item.addView(TextView(this).apply {
+                text = subtitle
+                textSize = 12f
+                setTextColor(Color.DKGRAY)
+                setPadding(0, 3, 0, 0)
+            })
+            val params = LinearLayout.LayoutParams(-1, -2)
+            params.topMargin = 7
+            panel.addView(item, params)
+        }
+        menuButton("Panduan Ramadan & doa berbuka", "Panduan puasa, doa berbuka dan persediaan Ramadan") { showRamadanGuide() }
+        menuButton("Peristiwa dan perayaan Islam", "Senarai tarikh penting dalam kalendar Hijrah") { showIslamicEvents() }
+        menuButton("Panduan berpuasa", "Niat, perkara yang membatalkan puasa dan adab berpuasa") { showIbadahInfo("Panduan berpuasa", "Niat puasa hendaklah dibuat dengan ikhlas.\n\nJaga adab, pertuturan dan amalan sepanjang berpuasa.\n\nUntuk hukum terperinci dan keadaan khusus, rujuk pejabat mufti atau pihak berkuasa agama negeri.") }
+        menuButton("Amalan sunat Ramadan", "Cadangan amalan harian sepanjang Ramadan") { showIbadahInfo("Amalan sunat Ramadan", "• Membaca dan memahami al-Quran\n• Memperbanyak doa dan zikir\n• Bersedekah dan membantu orang lain\n• Menjaga solat fardu dan menghidupkan solat sunat\n• Bersahur dan menyegerakan berbuka apabila masuk waktunya") }
+        menuButton("Doa harian Ramadan", "Doa berbuka dan doa memohon keampunan") { showRamadanGuide() }
+        menuButton("Kalendar Hijrah & semakan tarikh", "Semak tarikh rasmi berdasarkan pengumuman pihak berkuasa") { showIbadahInfo("Kalendar Hijrah", "Tarikh Hijrah dan tarikh perayaan di Malaysia boleh berbeza mengikut pengisytiharan rasmi. Sila semak pengumuman Penyimpan Mohor Besar Raja-Raja dan pihak berkuasa agama negeri.") }
+        menuButton("Zakat fitrah", "Maklumat dan kadar rasmi mengikut negeri") { showIbadahInfo("Zakat fitrah", "Kadar zakat fitrah berbeza mengikut negeri dan tahun. Semak kadar terkini dengan Majlis Agama Islam atau pusat zakat negeri sebelum membuat bayaran.") }
+        val scroll = ScrollView(this).apply { addView(panel) }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("PUSAT ISLAM")
+            .setView(scroll)
+            .setNegativeButton("Tutup", null)
+            .show()
+    }
+
+    private fun showIbadahInfo(title: String, message: String) {
+        android.app.AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage(message)
+            .setPositiveButton("Tutup", null)
+            .show()
     }
 
     private fun showRamadanGuide() {
