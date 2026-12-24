@@ -268,8 +268,6 @@ class IbadahActivity : Activity() {
                 val responseText = connection.inputStream.bufferedReader().use { it.readText() }
                 connection.disconnect()
                 val json = JSONObject(responseText)
-                val arr = json.optJSONArray("prayers") ?: json.optJSONArray("prayerTime")
-                    ?: throw IOException("Respons API tiada senarai prayers/prayerTime")
                 fun normalizedDate(candidate: JSONObject): String? {
                     val rawDate = candidate.optString("date",
                         candidate.optString("gregorian", candidate.optString("gregorianDate", ""))).trim()
@@ -297,21 +295,63 @@ class IbadahActivity : Activity() {
                     }
                     return null
                 }
-                var item: JSONObject? = null
-                for (i in 0 until arr.length()) {
-                    val candidate = arr.optJSONObject(i) ?: continue
-                    if (normalizedDate(candidate) == today) { item = candidate; break }
+                fun findExactDay(payload: JSONObject): JSONObject? {
+                    val list = payload.optJSONArray("prayerTime")
+                        ?: payload.optJSONArray("prayers")
+                        ?: payload.optJSONArray("data")
+                    if (list != null) {
+                        for (i in 0 until list.length()) {
+                            val candidate = list.optJSONObject(i) ?: continue
+                            if (normalizedDate(candidate) == today) return candidate
+                        }
+                    }
+                    val direct = payload.optJSONObject("data")
+                    if (direct != null && normalizedDate(direct) == today) return direct
+                    if (normalizedDate(payload) == today) return payload
+                    return null
                 }
-                val data = item ?: throw IOException(
-                    "Data waktu solat untuk " + today + " tiada dalam respons zon " + selected.first +
-                    ". Tiada data hari lain akan digunakan. Sila cuba kemas kini semula."
+                var data = findExactDay(json)
+                if (data == null) {
+                    // Fallback to the documented V1 single-day endpoint; never substitute another date.
+                    val day = malaysiaCalendar.get(Calendar.DAY_OF_MONTH)
+                    val dailyUrl = "https://api.waktusolat.app/solat/" + selected.first + "/" + day +
+                        "?month=" + (malaysiaCalendar.get(Calendar.MONTH) + 1) +
+                        "&year=" + malaysiaCalendar.get(Calendar.YEAR)
+                    val dailyConnection = (URL(dailyUrl).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"; connectTimeout = 12000; readTimeout = 15000
+                        setRequestProperty("Accept", "application/json")
+                        setRequestProperty("Cache-Control", "no-cache")
+                        setRequestProperty("User-Agent", "MYMEDIVIA/2.2.4")
+                    }
+                    val dailyCode = dailyConnection.responseCode
+                    if (dailyCode in 200..299) {
+                        val dailyText = dailyConnection.inputStream.bufferedReader().use { it.readText() }
+                        val dailyJson = JSONObject(dailyText)
+                        data = findExactDay(dailyJson)
+                        if (data == null) {
+                            val dailyList = dailyJson.optJSONArray("prayerTime")
+                                ?: dailyJson.optJSONArray("prayers")
+                                ?: dailyJson.optJSONArray("data")
+                            if (dailyList != null && dailyList.length() == 1) {
+                                val only = dailyList.optJSONObject(0)
+                                if (only != null && normalizedDate(only) == today) data = only
+                            }
+                        }
+                        if (data == null && normalizedDate(dailyJson) == today &&
+                            dailyJson.has("fajr") && dailyJson.has("dhuhr")) data = dailyJson
+                    }
+                    dailyConnection.disconnect()
+                }
+                val exactData = data ?: throw IOException(
+                    "Pelayan tidak memulangkan data tepat untuk " + today + " bagi zon " + selected.first +
+                    ". Tiada waktu daripada tarikh lain digunakan. Sila cuba lagi kemudian."
                 )
-                latestPrayerData=data
+                latestPrayerData=exactData
                 val labels=listOf("imsak" to "Imsak","fajr" to "Subuh","syuruk" to "Syuruk","dhuhr" to "Zohor","asr" to "Asar","maghrib" to "Maghrib / Berbuka","isha" to "Isyak")
                 runOnUiThread {
                     times.removeAllViews()
                     labels.forEach { pair ->
-                        val raw=data.optString(pair.first)
+                        val raw=exactData.optString(pair.first)
                         if (raw.isNotBlank() && raw!="null") {
                             val value=if(raw.matches(Regex("[0-9]{10,}"))) SimpleDateFormat("HH:mm",Locale.getDefault()).format(Date(raw.toLong()*1000)) else raw
                             val line=TextView(this).apply { text=pair.second+"     "+value; textSize=16f; setTextColor(Color.rgb(20,75,58)); setPadding(15,13,15,13); setBackgroundColor(Color.WHITE) }
