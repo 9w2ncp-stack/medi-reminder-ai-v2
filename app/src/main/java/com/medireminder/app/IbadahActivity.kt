@@ -42,13 +42,48 @@ class IbadahActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("mymedivia_ibadah", MODE_PRIVATE) }
     private val PICK_AZAN_NORMAL = 8211
     private val PICK_AZAN_FAJR = 8212
+
     private var previewPlayer: android.media.MediaPlayer? = null
+    private val ibadahPrefs by lazy { getSharedPreferences("medi_reminder", MODE_PRIVATE) }
+    private val doaHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var doaRotation: Runnable? = null
+    private var doaCards: LinearLayout? = null
+    private var doaIndex = -1
+    private val ibadahTheme get() = ibadahPrefs.getString("app_theme", "malaysia_elegant") ?: "malaysia_elegant"
+    private val ibadahLanguage get() = ibadahPrefs.getString("app_language", "ms") ?: "ms"
+    private val ibadahDark: Int get() = when (ibadahTheme) {
+        "lavender" -> Color.rgb(54,39,86)
+        "midnight" -> Color.rgb(20,31,53)
+        else -> Color.rgb(6,70,53)
+    }
+    private val ibadahSoft: Int get() = when (ibadahTheme) {
+        "lavender" -> Color.rgb(239,233,249)
+        "midnight" -> Color.rgb(229,236,247)
+        else -> Color.rgb(234,244,238)
+    }
+    private fun itxt(ms: String, en: String) = if (ibadahLanguage == "en") en else ms
+    private data class DuaItem(val ms: String, val en: String, val ar: String, val rumi: String, val meaningMs: String, val meaningEn: String)
+    private val dailyDuas = listOf(
+        DuaItem("Doa memohon kebaikan dunia dan akhirat","Prayer for good in this life and the next","رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ","Rabbana atina fid-dunya hasanatan wa fil-akhirati hasanatan waqina 'adhaban-nar.","Wahai Tuhan kami, kurniakan kebaikan di dunia dan akhirat serta lindungi kami daripada azab neraka.","Our Lord, grant us good in this world and the Hereafter, and protect us from the punishment of the Fire."),
+        DuaItem("Doa memohon ilmu","Prayer for knowledge","رَبِّ زِدْنِي عِلْمًا","Rabbi zidni 'ilma.","Wahai Tuhanku, tambahkanlah ilmuku.","My Lord, increase me in knowledge."),
+        DuaItem("Doa memohon keampunan","Prayer for forgiveness","رَبَّنَا ظَلَمْنَا أَنْفُسَنَا وَإِنْ لَمْ تَغْفِرْ لَنَا وَتَرْحَمْنَا لَنَكُونَنَّ مِنَ الْخَاسِرِينَ","Rabbana zalamna anfusana wa illam taghfir lana wa tarhamna lanakunanna minal-khasirin.","Wahai Tuhan kami, kami telah menzalimi diri sendiri. Ampunilah dan rahmatilah kami.","Our Lord, we have wronged ourselves. Forgive us and have mercy upon us."),
+        DuaItem("Doa keteguhan hati","Prayer for steadfast hearts","رَبَّنَا لَا تُزِغْ قُلُوبَنَا بَعْدَ إِذْ هَدَيْتَنَا وَهَبْ لَنَا مِنْ لَدُنْكَ رَحْمَةً","Rabbana la tuzigh qulubana ba'da idh hadaytana wa hab lana min ladunka rahmah.","Wahai Tuhan kami, jangan palingkan hati kami setelah diberi petunjuk dan kurniakan rahmat-Mu.","Our Lord, do not let our hearts deviate after You have guided us, and grant us mercy."),
+        DuaItem("Doa ibu bapa","Prayer for parents","رَبِّ ارْحَمْهُمَا كَمَا رَبَّيَانِي صَغِيرًا","Rabbir hamhuma kama rabbayani saghira.","Wahai Tuhanku, rahmatilah kedua-duanya sebagaimana mereka mendidikku ketika kecil.","My Lord, have mercy upon them as they raised me when I was small."),
+        DuaItem("Doa sebelum tidur","Prayer before sleeping","بِاسْمِكَ اللَّهُمَّ أَمُوتُ وَأَحْيَا","Bismika Allahumma amutu wa ahya.","Dengan nama-Mu ya Allah, aku hidup dan aku mati.","In Your name, O Allah, I die and I live."),
+        DuaItem("Doa bangun tidur","Prayer upon waking","الْحَمْدُ لِلَّهِ الَّذِي أَحْيَانَا بَعْدَ مَا أَمَاتَنَا وَإِلَيْهِ النُّشُورُ","Alhamdu lillahil-ladhi ahyana ba'da ma amatana wa ilayhin-nushur.","Segala puji bagi Allah yang menghidupkan kami selepas mematikan kami.","Praise be to Allah who gave us life after causing us to die."),
+        DuaItem("Doa keluar rumah","Prayer when leaving home","بِسْمِ اللَّهِ تَوَكَّلْتُ عَلَى اللَّهِ وَلَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ","Bismillahi tawakkaltu 'alallah, wa la hawla wa la quwwata illa billah.","Dengan nama Allah, aku bertawakal kepada Allah. Tiada daya dan kekuatan melainkan dengan-Nya.","In the name of Allah, I place my trust in Allah. There is no power except through Him."),
+        DuaItem("Doa memohon perlindungan","Prayer for protection","أَعُوذُ بِكَلِمَاتِ اللَّهِ التَّامَّاتِ مِنْ شَرِّ مَا خَلَقَ","A'udhu bi kalimatillahit-tammati min sharri ma khalaq.","Aku berlindung dengan kalimah Allah yang sempurna daripada kejahatan makhluk-Nya.","I seek refuge in the perfect words of Allah from the evil of what He created."),
+        DuaItem("Doa memohon kemudahan","Prayer for ease","رَبِّ اشْرَحْ لِي صَدْرِي وَيَسِّرْ لِي أَمْرِي","Rabbish rahli sadri wa yassir li amri.","Wahai Tuhanku, lapangkan dadaku dan mudahkan urusanku.","My Lord, expand my chest and make my task easy."),
+        DuaItem("Doa ketika kesusahan","Prayer in difficulty","حَسْبُنَا اللَّهُ وَنِعْمَ الْوَكِيلُ","Hasbunallahu wa ni'mal-wakil.","Cukuplah Allah bagi kami dan Dia sebaik-baik tempat berserah.","Allah is sufficient for us, and He is the best disposer of affairs."),
+        DuaItem("Doa berbuka puasa","Prayer for breaking the fast","ذَهَبَ الظَّمَأُ وَابْتَلَّتِ الْعُرُوقُ وَثَبَتَ الْأَجْرُ إِنْ شَاءَ اللَّهُ","Zahabaz-zama'u wabtallatil-'uruqu wa thabatal-ajru insya-Allah.","Telah hilang dahaga, telah basah urat-urat dan telah ditetapkan pahala, insya-Allah.","Thirst has gone, the veins are moistened, and the reward is confirmed, if Allah wills.")
+    )
+
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) { requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 741) }
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(241,247,244)) }
-        val head = TextView(this).apply { text = "☾  MYMEDIVIA IBADAH\nPanduan ibadah harian"; textSize = 22f; setTextColor(Color.WHITE); setPadding(22,24,22,24); setBackgroundColor(Color.rgb(16,60,54)) }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(ibadahSoft) }
+        val head = TextView(this).apply { text = "☾  MYMEDIVIA IBADAH\n"+itxt("Panduan ibadah harian","Daily worship guide"); textSize = 22f; setTextColor(Color.WHITE); setPadding(22,24,22,24); setBackgroundColor(ibadahDark) }
         root.addView(head)
         val scroll = ScrollView(this)
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(16,14,16,28) }
@@ -61,7 +96,7 @@ class IbadahActivity : Activity() {
             setTypeface(null, android.graphics.Typeface.BOLD)
             setTextColor(Color.WHITE)
             setPadding(14, 14, 14, 14)
-            setBackgroundColor(Color.rgb(18,105,83))
+            setBackgroundColor(ibadahPrefs.getString("app_theme","malaysia_elegant").let { if (it=="lavender") Color.rgb(91,65,145) else if (it=="midnight") Color.rgb(31,55,91) else Color.rgb(11,107,79) })
             isClickable = true
             isFocusable = true
             setOnClickListener { finish() }
@@ -112,10 +147,21 @@ class IbadahActivity : Activity() {
         label("PUSAT ISLAM & KALENDAR HIJRAH")
         cardText("Himpunan panduan Ramadan, doa, amalan, kalendar Hijrah dan peristiwa penting Islam dalam satu ruangan.")
         button("☾  BUKA PUSAT ISLAM") { showIslamicCenter() }
-        label("DOA HARIAN")
-        dua("Doa pagi","اللَّهُمَّ بِكَ أَصْبَحْنَا وَبِكَ أَمْسَيْنَا","Allahumma bika asbahna wa bika amsayna.","Ya Allah, dengan izin-Mu kami memasuki waktu pagi dan petang.")
-        dua("Doa sebelum tidur","بِاسْمِكَ اللَّهُمَّ أَمُوتُ وَأَحْيَا","Bismika Allahumma amutu wa ahya.","Dengan nama-Mu ya Allah, aku hidup dan aku mati.")
-        dua("Doa berbuka puasa","ذَهَبَ الظَّمَأُ وَابْتَلَّتِ الْعُرُوقُ وَثَبَتَ الْأَجْرُ إِنْ شَاءَ اللَّهُ","Zahabaz-zama'u wabtallatil-'uruqu wa thabatal-ajru insya-Allah.","Telah hilang dahaga, telah basah urat-urat dan telah ditetapkan pahala, insya-Allah.")
+        label(itxt("DOA HARIAN","DAILY DUAS"))
+        cardText(itxt("Himpunan doa dipilih secara rawak dan bertukar setiap 20 saat. Tekan butang untuk melihat doa seterusnya.","A collection of duas is shown randomly and changes every 20 seconds. Tap the button to see another dua."))
+        doaCards = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        body.addView(doaCards)
+        button(itxt("TUKAR DOA SEKARANG","SHOW ANOTHER DUA")) { showRandomDua() }
+        showRandomDua()
+        doaRotation = object : Runnable {
+            override fun run() {
+                if (!isFinishing && !isDestroyed) {
+                    showRandomDua()
+                    doaHandler.postDelayed(this, 20000L)
+                }
+            }
+        }
+        doaHandler.postDelayed(doaRotation!!, 20000L)
     }
 
     private fun cardText(value: String) {
@@ -264,6 +310,53 @@ class IbadahActivity : Activity() {
             .setMessage(message)
             .setPositiveButton("Tutup", null)
             .show()
+    }
+
+    private fun showRandomDua() {
+        val container = doaCards ?: return
+        var next = (0 until dailyDuas.size).random()
+        if (dailyDuas.size > 1 && next == doaIndex) next = (next + 1) % dailyDuas.size
+        doaIndex = next
+        val item = dailyDuas[next]
+        container.removeAllViews()
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(16, 14, 16, 14)
+            setBackgroundColor(Color.WHITE)
+        }
+        card.addView(TextView(this).apply {
+            text = if (ibadahLanguage == "en") item.en else item.ms
+            textSize = 17f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(ibadahDark)
+        })
+        card.addView(TextView(this).apply {
+            text = item.ar
+            textSize = 25f
+            gravity = Gravity.CENTER
+            textDirection = View.TEXT_DIRECTION_RTL
+            setTextColor(Color.BLACK)
+            setPadding(0, 16, 0, 14)
+        })
+        card.addView(TextView(this).apply {
+            text = item.rumi
+            textSize = 14f
+            setTextColor(Color.DKGRAY)
+            setPadding(0, 0, 0, 8)
+        })
+        card.addView(TextView(this).apply {
+            text = if (ibadahLanguage == "en") item.meaningEn else item.meaningMs
+            textSize = 14f
+            setTextColor(Color.DKGRAY)
+        })
+        container.addView(card, LinearLayout.LayoutParams(-1, -2))
+        container.addView(TextView(this).apply {
+            text = "${next + 1} / ${dailyDuas.size}"
+            textSize = 11f
+            gravity = Gravity.END
+            setTextColor(ibadahDark)
+            setPadding(0, 4, 4, 0)
+        })
     }
 
     private fun showRamadanGuide() {
@@ -783,6 +876,15 @@ class IbadahActivity : Activity() {
             gravity = Gravity.CENTER
             setPadding(18, 12, 18, 12)
         }
+        val kaabaHeader = TextView(this).apply {
+            text = "🕋\\nKAABAH"
+            textSize = 24f
+            gravity = Gravity.CENTER
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(ibadahDark)
+            setPadding(8, 8, 8, 14)
+        }
+        panel.addView(kaabaHeader, LinearLayout.LayoutParams(-1, -2))
         val compassDial = QiblaCompassDial(this)
         panel.addView(compassDial, LinearLayout.LayoutParams(-1, 0, 1f))
         val details = TextView(this).apply {
@@ -793,7 +895,7 @@ class IbadahActivity : Activity() {
         }
         panel.addView(details, LinearLayout.LayoutParams(-1, -2))
         val dialog = android.app.AlertDialog.Builder(this)
-            .setTitle("KOMPAS ARAH KIBLAT")
+            .setTitle(itxt("KOMPAS ARAH KIBLAT","QIBLA COMPASS"))
             .setView(panel)
             .setPositiveButton("Tutup", null)
             .create()
