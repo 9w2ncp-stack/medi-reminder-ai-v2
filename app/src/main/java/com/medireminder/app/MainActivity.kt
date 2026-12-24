@@ -4226,9 +4226,11 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                     }
                 }
                 lifecycleScope.launch {
+                    val latestMedicine = db.dao().allMedicines().firstOrNull { it.id == item.id }
                     val updated = item.copy(
                         name = name, dose = dose, time = reminderTimes.joinToString(","),
-                        startDate = startDate, instructions = instructions
+                        startDate = startDate, instructions = instructions,
+                        imagePath = latestMedicine?.imagePath ?: item.imagePath
                     )
                     db.dao().updateMedicine(updated)
                     ReminderScheduler.cancelMedicine(this@MainActivity, item.id)
