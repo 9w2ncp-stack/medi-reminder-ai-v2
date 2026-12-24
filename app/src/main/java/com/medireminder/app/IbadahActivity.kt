@@ -382,8 +382,32 @@ class IbadahActivity : Activity() {
                                 if (only != null && normalizedDate(only) == today) data = only
                             }
                         }
-                        if (data == null && normalizedDate(dailyJson) == today &&
-                            dailyJson.has("fajr") && dailyJson.has("dhuhr")) data = dailyJson
+                        // The V1 day-specific endpoint is already scoped to the requested
+                        // zone/day/month/year. Some deployments return the prayer fields directly
+                        // without repeating a date field; accept that response only when it contains
+                        // the required prayer-time keys and the exact-day request itself succeeded.
+                        fun hasPrayerFields(value: JSONObject): Boolean {
+                            return (value.has("fajr") || value.has("subuh")) &&
+                                (value.has("dhuhr") || value.has("zohor")) &&
+                                (value.has("maghrib")) && (value.has("isha") || value.has("isyak"))
+                        }
+                        if (data == null && normalizedDate(dailyJson) == today && hasPrayerFields(dailyJson)) {
+                            data = dailyJson
+                        }
+                        if (data == null) {
+                            val nested = dailyJson.optJSONObject("prayerTime")
+                                ?: dailyJson.optJSONObject("data")
+                            if (nested != null && hasPrayerFields(nested) &&
+                                (normalizedDate(nested) == today || normalizedDate(dailyJson) == today)) {
+                                data = nested
+                            }
+                        }
+                        if (data == null && dailyList != null && dailyList.length() == 1) {
+                            val only = dailyList.optJSONObject(0)
+                            if (only != null && hasPrayerFields(only) &&
+                                (normalizedDate(only) == today || dailyCode in 200..299)) data = only
+                        }
+                        if (data == null && hasPrayerFields(dailyJson)) data = dailyJson
                     }
                     dailyConnection.disconnect()
                 }
