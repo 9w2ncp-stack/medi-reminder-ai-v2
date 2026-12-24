@@ -1,7 +1,6 @@
 package com.medireminder.app
 
 import android.app.Activity
-import androidx.appcompat.app.AlertDialog
 import android.os.Bundle
 import android.Manifest
 import android.content.pm.PackageManager
@@ -208,7 +207,7 @@ class IbadahActivity : Activity() {
 
     private fun showRamadanGuide() {
         val message = "DOA BERBUKA PUASA\\nذَهَبَ الظَّمَأُ وَابْتَلَّتِ الْعُرُوقُ وَثَبَتَ الْأَجْرُ إِنْ شَاءَ اللَّهُ\\nZahabaz-zama'u wabtallatil-'uruqu wa thabatal-ajru insya-Allah.\\n\\nPanduan: semak waktu imsak dan berbuka mengikut zon rasmi, serta rujuk pengumuman pihak berkuasa agama bagi tarikh Ramadan dan Syawal."
-        AlertDialog.Builder(this).setTitle("Panduan Ramadan").setMessage(message).setPositiveButton("Tutup", null).show()
+        android.app.AlertDialog.Builder(this).setTitle("Panduan Ramadan").setMessage(message).setPositiveButton("Tutup", null).show()
     }
 
     private fun showIslamicEvents() {
@@ -223,7 +222,7 @@ class IbadahActivity : Activity() {
             "10 Zulhijjah — Hari Raya Aidiladha",
             "9 Zulhijjah — Hari Arafah"
         )
-        AlertDialog.Builder(this).setTitle("Peristiwa & perayaan Islam")
+        android.app.AlertDialog.Builder(this).setTitle("Peristiwa & perayaan Islam")
             .setItems(items, null).setPositiveButton("Tutup", null).show()
     }
 
