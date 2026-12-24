@@ -2767,6 +2767,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 }
                 val newId = db.dao().addMedicine(newMedicine)
                 ReminderScheduler.scheduleMedicine(this@MainActivity, newMedicine.copy(id = newId))
+                selectedMedicineImagePath = ""
                 runOnUiThread {
                     Toast.makeText(this@MainActivity, "Ubat disimpan", Toast.LENGTH_SHORT).show()
                     showMedicines()
