@@ -43,6 +43,7 @@ class IbadahActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("mymedivia_ibadah", MODE_PRIVATE) }
     private val PICK_AZAN_NORMAL = 8211
     private val PICK_AZAN_FAJR = 8212
+    private var previewPlayer: android.media.MediaPlayer? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -108,14 +109,28 @@ class IbadahActivity : Activity() {
         button("Pilih audio azan Subuh") { chooseAzanAudio(PICK_AZAN_FAJR) }
         button("Uji audio azan biasa") { previewAzan("azan_normal_path") }
         button("Uji audio azan Subuh") { previewAzan("azan_fajr_path") }
+        button("Hentikan ujian audio azan") { stopPreviewAzan() }
         label("RAMADAN & KALENDAR ISLAM")
         cardText("Mod Ramadan boleh diaktifkan secara manual. Tarikh Hijrah dan tarikh perayaan di Malaysia perlu disahkan dengan pengumuman rasmi pihak berkuasa agama.")
         val ramadanRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         ramadanRow.addView(TextView(this).apply { text = "Mod Ramadan"; textSize = 15f; setTextColor(Color.DKGRAY) }, LinearLayout.LayoutParams(0, -2, 1f))
         ramadanRow.addView(Switch(this).apply {
-            isChecked = prefs.getBoolean("ramadan_mode", false)
-            setOnCheckedChangeListener { _, checked ->
-                prefs.edit().putBoolean("ramadan_mode", checked).apply()
+            isChecked = runCatching { prefs.getBoolean("ramadan_mode", false) }.getOrDefault(false)
+            setOnCheckedChangeListener { control, checked ->
+                val saved = runCatching {
+                    prefs.edit().putBoolean("ramadan_mode", checked).commit()
+                }.getOrDefault(false)
+                if (!saved) {
+                    control.setOnCheckedChangeListener(null)
+                    control.isChecked = !checked
+                    control.setOnCheckedChangeListener { buttonView, next ->
+                        runCatching { prefs.edit().putBoolean("ramadan_mode", next).commit() }
+                            .onFailure { android.util.Log.e("IbadahActivity", "Gagal menyimpan mod Ramadan", it) }
+                        Toast.makeText(this@IbadahActivity, if (next) "Mod Ramadan diaktifkan" else "Mod Ramadan dimatikan", Toast.LENGTH_SHORT).show()
+                    }
+                    Toast.makeText(this@IbadahActivity, "Tetapan Mod Ramadan tidak dapat disimpan. Cuba lagi.", Toast.LENGTH_LONG).show()
+                    return@setOnCheckedChangeListener
+                }
                 Toast.makeText(this@IbadahActivity, if (checked) "Mod Ramadan diaktifkan" else "Mod Ramadan dimatikan", Toast.LENGTH_SHORT).show()
             }
         })
@@ -152,17 +167,43 @@ class IbadahActivity : Activity() {
             Toast.makeText(this, "Pilih fail audio dahulu.", Toast.LENGTH_LONG).show()
             return
         }
+        stopPreviewAzan()
         runCatching {
-            android.media.MediaPlayer().apply {
-                setDataSource(path)
-                setOnCompletionListener { it.release() }
-                setOnErrorListener { mp, _, _ -> mp.release(); true }
-                prepare()
-                start()
+            val player = android.media.MediaPlayer()
+            previewPlayer = player
+            player.setOnPreparedListener { prepared ->
+                if (previewPlayer === prepared) prepared.start()
             }
+            player.setOnCompletionListener { completed ->
+                if (previewPlayer === completed) {
+                    previewPlayer = null
+                    completed.release()
+                }
+            }
+            player.setOnErrorListener { failed, _, _ ->
+                if (previewPlayer === failed) previewPlayer = null
+                runCatching { failed.release() }
+                Toast.makeText(this, "Ralat semasa memainkan audio azan.", Toast.LENGTH_LONG).show()
+                true
+            }
+            player.setDataSource(path)
+            player.prepareAsync()
+            Toast.makeText(this, "Ujian audio azan bermula.", Toast.LENGTH_SHORT).show()
         }.onFailure {
+            stopPreviewAzan()
             Toast.makeText(this, "Audio tidak dapat dimainkan.", Toast.LENGTH_LONG).show()
         }
+    }
+
+    private fun stopPreviewAzan() {
+        val player = previewPlayer
+        previewPlayer = null
+        if (player != null) {
+            runCatching { if (player.isPlaying) player.stop() }
+            runCatching { player.reset() }
+            runCatching { player.release() }
+        }
+        Toast.makeText(this, "Ujian audio dihentikan.", Toast.LENGTH_SHORT).show()
     }
 
     private fun showRamadanGuide() {
@@ -612,6 +653,11 @@ class IbadahActivity : Activity() {
                 "Jangan lupa membaca Surah Al-Kahfi dan memperbanyak selawat.",
                 Calendar.FRIDAY, 8, 0)
         }
+    }
+
+    override fun onDestroy() {
+        stopPreviewAzan()
+        super.onDestroy()
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
