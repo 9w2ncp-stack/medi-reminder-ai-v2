@@ -250,27 +250,62 @@ class IbadahActivity : Activity() {
         thread {
             try {
                 
-                val connection = (URL("https://api.waktusolat.app/v2/solat/" + selected.first).openConnection() as HttpURLConnection).apply {
+                val malaysiaCalendar = Calendar.getInstance(TimeZone.getTimeZone("Asia/Kuala_Lumpur"), Locale.US)
+                val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+                    timeZone = TimeZone.getTimeZone("Asia/Kuala_Lumpur")
+                }.format(malaysiaCalendar.time)
+                val requestUrl = "https://api.waktusolat.app/v2/solat/" + selected.first +
+                    "?year=" + malaysiaCalendar.get(Calendar.YEAR) +
+                    "&month=" + (malaysiaCalendar.get(Calendar.MONTH) + 1)
+                val connection = (URL(requestUrl).openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"; connectTimeout = 12000; readTimeout = 15000
                     setRequestProperty("Accept", "application/json")
-                    setRequestProperty("User-Agent", "MYMEDIVIA/2.2.2")
+                    setRequestProperty("Cache-Control", "no-cache")
+                    setRequestProperty("User-Agent", "MYMEDIVIA/2.2.3")
                 }
                 val responseCode = connection.responseCode
                 if (responseCode !in 200..299) throw IOException("Pelayan waktu solat membalas HTTP " + responseCode)
                 val responseText = connection.inputStream.bufferedReader().use { it.readText() }
                 connection.disconnect()
                 val json = JSONObject(responseText)
-                val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
                 val arr = json.optJSONArray("prayers") ?: json.optJSONArray("prayerTime")
                     ?: throw IOException("Respons API tiada senarai prayers/prayerTime")
+                fun normalizedDate(candidate: JSONObject): String? {
+                    val rawDate = candidate.optString("date",
+                        candidate.optString("gregorian", candidate.optString("gregorianDate", ""))).trim()
+                    if (rawDate.isBlank() || rawDate == "null") return null
+                    val patterns = listOf("yyyy-MM-dd", "dd-MM-yyyy", "d-M-yyyy", "dd/MM/yyyy", "d/M/yyyy",
+                        "dd MMM yyyy", "d MMM yyyy", "dd-MMM-yyyy")
+                    for (pattern in patterns) {
+                        try {
+                            val parser = SimpleDateFormat(pattern, Locale("ms", "MY")).apply {
+                                isLenient = false
+                                timeZone = TimeZone.getTimeZone("Asia/Kuala_Lumpur")
+                            }
+                            val parsed = parser.parse(rawDate) ?: continue
+                            return SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+                                timeZone = TimeZone.getTimeZone("Asia/Kuala_Lumpur")
+                            }.format(parsed)
+                        } catch (_: Exception) { }
+                    }
+                    val numeric = rawDate.toLongOrNull()
+                    if (numeric != null) {
+                        val millis = if (numeric > 100000000000L) numeric else numeric * 1000L
+                        return SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+                            timeZone = TimeZone.getTimeZone("Asia/Kuala_Lumpur")
+                        }.format(Date(millis))
+                    }
+                    return null
+                }
                 var item: JSONObject? = null
                 for (i in 0 until arr.length()) {
                     val candidate = arr.optJSONObject(i) ?: continue
-                    val dateValue = candidate.optString("date", candidate.optString("gregorian", ""))
-                    if (dateValue.startsWith(today)) { item = candidate; break }
+                    if (normalizedDate(candidate) == today) { item = candidate; break }
                 }
-                if (item == null) item = arr.optJSONObject(0)
-                val data = item ?: throw IOException("Jadual kosong untuk zon " + selected.first)
+                val data = item ?: throw IOException(
+                    "Data waktu solat untuk " + today + " tiada dalam respons zon " + selected.first +
+                    ". Tiada data hari lain akan digunakan. Sila cuba kemas kini semula."
+                )
                 latestPrayerData=data
                 val labels=listOf("imsak" to "Imsak","fajr" to "Subuh","syuruk" to "Syuruk","dhuhr" to "Zohor","asr" to "Asar","maghrib" to "Maghrib / Berbuka","isha" to "Isyak")
                 runOnUiThread {
