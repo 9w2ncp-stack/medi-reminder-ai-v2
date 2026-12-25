@@ -62,7 +62,7 @@ object AdvancedAiFeatures {
             .forEach { (name, rows) ->
                 reviews += MedicationReview(
                     "Nama ubat berulang: $name",
-                    "Terdapat \${rows.size} rekod dengan nama yang sama. Semak sama ada rekod ini memang ubat berasingan atau pendua bersama doktor/ahli farmasi."
+                    "Terdapat ${rows.size} rekod dengan nama yang sama. Semak sama ada rekod ini memang ubat berasingan atau pendua bersama doktor/ahli farmasi."
                 )
             }
         medicines.filter { it.active }.forEach { medicine ->
@@ -73,8 +73,8 @@ object AdvancedAiFeatures {
             }
             if (missing.isNotEmpty()) {
                 reviews += MedicationReview(
-                    "Maklumat belum lengkap: \${medicine.name}",
-                    "Maklumat \${missing.joinToString(", ")} belum diisi. Rujuk label preskripsi atau ahli farmasi; jangan meneka dos."
+                    "Maklumat belum lengkap: ${medicine.name}",
+                    "Maklumat ${missing.joinToString(", ")} belum diisi. Rujuk label preskripsi atau ahli farmasi; jangan meneka dos."
                 )
             }
         }
@@ -94,10 +94,10 @@ object AdvancedAiFeatures {
         val totalSeconds = sessions.sumOf { it.durationSeconds.coerceAtLeast(0L) }
         val activityCount = sessions.map { it.activityType }.distinct().size
         return buildString {
-            appendLine("Jumlah sesi direkodkan: \${sessions.size}")
+            appendLine("Jumlah sesi direkodkan: ${sessions.size}")
             appendLine("Jumlah langkah dalam sesi: $totalSteps")
             appendLine(String.format(Locale.getDefault(), "Jumlah jarak: %.2f km", totalDistance / 1000.0))
-            appendLine("Jumlah tempoh: \${totalSeconds / 60} minit")
+            appendLine("Jumlah tempoh: ${totalSeconds / 60} minit")
             appendLine("Jenis aktiviti berbeza: $activityCount")
             append("Ringkasan berdasarkan sesi yang disimpan sahaja; bukan sasaran senaman atau penilaian kesihatan.")
         }
@@ -113,10 +113,10 @@ object AdvancedAiFeatures {
         val dateLike = Regex("\\b(?:\\d{4}[-/]\\d{1,2}[-/]\\d{1,2}|\\d{1,2}[-/]\\d{1,2}[-/]\\d{2,4})\\b")
         val dates = lines.flatMap { dateLike.findAll(it).map { match -> match.value }.toList() }.distinct()
         return buildString {
-            appendLine("Baris teks dibaca: \${lines.size}")
-            appendLine("Tarikh yang mungkin ditemui: \${dates.joinToString().ifBlank { "Tiada tarikh jelas" }}")
+            appendLine("Baris teks dibaca: ${lines.size}")
+            appendLine("Tarikh yang mungkin ditemui: ${dates.joinToString().ifBlank { "Tiada tarikh jelas" }}")
             appendLine()
-            append(lines.take(12).joinToString("\\n"))
+            append(lines.take(12).joinToString("\n"))
             appendLine()
             appendLine()
             append("Semak setiap butiran dengan dokumen asal. OCR boleh tersalah membaca nombor, unit, nama dan tarikh.")
@@ -126,7 +126,7 @@ object AdvancedAiFeatures {
     fun offlineModelStatus(model: File?): String = when {
         model == null -> "Model generatif belum dipasang. Smart Parser dan analisis berasaskan peraturan masih boleh digunakan secara offline."
         !model.isFile || model.length() <= 0L -> "Fail model tidak sah atau kosong."
-        else -> "Fail model tersedia (\${model.length() / (1024L * 1024L)} MB). Keserasian hanya dapat dipastikan apabila enjin LiteRT-LM berjaya memuatkannya."
+        else -> "Fail model tersedia (${model.length() / (1024L * 1024L)} MB). Keserasian hanya dapat dipastikan apabila enjin LiteRT-LM berjaya memuatkannya."
     }
 
     private fun parseSimpleNumber(value: String): Double? {
