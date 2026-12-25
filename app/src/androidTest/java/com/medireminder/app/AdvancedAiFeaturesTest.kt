@@ -75,7 +75,7 @@ class AdvancedAiFeaturesTest {
 
     @Test
     fun documentPreviewWarnsThatOcrNeedsReview() {
-        val result = AdvancedAiFeatures.documentPreview("Tarikh: 2026-12-25\\nKeputusan: 5.6 mmol/L")
+        val result = AdvancedAiFeatures.documentPreview("Tarikh: 2026-12-25\nKeputusan: 5.6 mmol/L")
 
         assertTrue(result.contains("2026-12-25"))
         assertTrue(result.contains("OCR boleh tersalah membaca"))
