@@ -94,15 +94,23 @@ object ReminderScheduler {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             if (canScheduleExactAlarms(alarm)) {
-                alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, first.timeInMillis, pi)
+                try {
+                    alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, first.timeInMillis, pi)
+                } catch (_: SecurityException) {
+                    scheduleInexactFallback(alarm, first.timeInMillis, pi)
+                }
             } else {
                 // Android may defer this fallback while idle; the app still schedules
                 // reminders when exact-alarm access has not been granted by the user.
-                alarm.setInexactRepeating(
-                    AlarmManager.RTC_WAKEUP, first.timeInMillis, AlarmManager.INTERVAL_DAY, pi
-                )
+                scheduleInexactFallback(alarm, first.timeInMillis, pi)
             }
         }
+    }
+
+    private fun scheduleInexactFallback(alarm: AlarmManager, triggerAtMillis: Long, pending: PendingIntent) {
+        alarm.setInexactRepeating(
+            AlarmManager.RTC_WAKEUP, triggerAtMillis, AlarmManager.INTERVAL_DAY, pending
+        )
     }
 
     private fun canScheduleExactAlarms(alarm: AlarmManager): Boolean =
@@ -135,11 +143,13 @@ object ReminderScheduler {
         )
         val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         if (canScheduleExactAlarms(alarm)) {
-            alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.timeInMillis, pending)
+            try {
+                alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.timeInMillis, pending)
+            } catch (_: SecurityException) {
+                scheduleInexactFallback(alarm, next.timeInMillis, pending)
+            }
         } else {
-            alarm.setInexactRepeating(
-                AlarmManager.RTC_WAKEUP, next.timeInMillis, AlarmManager.INTERVAL_DAY, pending
-            )
+            scheduleInexactFallback(alarm, next.timeInMillis, pending)
         }
     }
 
