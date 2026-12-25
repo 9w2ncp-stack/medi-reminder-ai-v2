@@ -1,4 +1,4 @@
-name: Build MEDI-REMINDER AI V2.0 APK # Includes Ibadah UI updates
+name: Build MEDI-REMINDER AI V2.0 APK # Fix Kaabah compass heading
 
 on:
   workflow_dispatch:
