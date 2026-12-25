@@ -212,13 +212,17 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         refreshStepCountDisplay()
         if (::db.isInitialized && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
             val alarmManager = getSystemService(ALARM_SERVICE) as android.app.AlarmManager
-            if (alarmManager.canScheduleExactAlarms()) {
+            val exactAlarmAllowed = alarmManager.canScheduleExactAlarms()
+            val prefs = getSharedPreferences("medi_reminder", MODE_PRIVATE)
+            val wasAllowed = prefs.getBoolean("exact_alarm_permission_seen", false)
+            if (exactAlarmAllowed && !wasAllowed) {
                 lifecycleScope.launch {
                     db.dao().allMedicines().forEach {
                         ReminderScheduler.scheduleMedicine(this@MainActivity, it)
                     }
                 }
             }
+            prefs.edit().putBoolean("exact_alarm_permission_seen", exactAlarmAllowed).apply()
         }
     }
 
