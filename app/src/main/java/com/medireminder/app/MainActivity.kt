@@ -1538,7 +1538,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         card(if (model != null) "Model AI tersedia pada telefon." else "Model AI belum dipasang. Smart Parser asas masih boleh digunakan.")
         menuButton("💊", "Medical Draft AI", "Susun maklumat ubat sebagai draf untuk semakan") { aiMedicationDraft() }
         menuButton("💬", "Ask About Health AI", "Tanya soalan kesihatan atau fahami rekod") { showHealthChat() }
-        menuButton("⚙️", "Tetapan Penyedia AI", "Pilih penyedia yang tersedia pada telefon") { showAiSettings() }
+        menuButton("⚙️", "Tetapan Model AI", "Urus model bahasa offline pada telefon") { showAiSettings() }
         button("Kembali ke Utama") { showHome() }
     }
 
@@ -1546,7 +1546,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         base("MYMEDIVIA INTELLIGENCE")
         val installed = AiLocalEngine.installedModel(this)
         card("Enjin AI berjalan terus pada telefon menggunakan LiteRT-LM. Model bahasa ialah fail berasingan dan tidak dimasukkan ke dalam APK.")
-        card(if (installed != null) "MODEL AI: DIPASANG\\nSaiz: ${installed.length() / (1024L * 1024L)} MB\\nSelepas dipasang, AI boleh menjawab tanpa internet." else "MODEL AI: BELUM DIPASANG\\nPilih fail model .litertlm yang serasi untuk mengaktifkan sembang AI sebenar secara offline.")
+        card(if (installed != null) "MODEL AI: DIPASANG\nSaiz: ${installed.length() / (1024L * 1024L)} MB\nSelepas dipasang, AI boleh menjawab tanpa internet." else "MODEL AI: BELUM DIPASANG\nPilih fail model .litertlm yang serasi untuk mengaktifkan sembang AI sebenar secara offline.")
         button(if (installed != null) "Ganti Model AI Offline" else "Pasang Model AI Offline") {
             val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
@@ -1644,7 +1644,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                         }
                         AiLocalEngine.generate(
                             this@MainActivity,
-                            "Anda ialah pembantu maklumat kesihatan MYMEDIVIA. Jawab dalam Bahasa Melayu Malaysia, jelas dan ringkas. Gunakan hanya konteks yang diberi; jika maklumat tiada, nyatakan tidak diketahui. Jangan diagnosis, jangan cadangkan mula/henti ubat atau ubah dos. Untuk keputusan rawatan, arahkan pengguna berbincang dengan penjaga dan doktor/ahli farmasi. Jika kecemasan, minta bantuan orang dewasa dan perkhidmatan kecemasan.\\n\\nKONTEKS PROFIL AKTIF:\\n$contextText\\nSOALAN:\\n$q"
+                            "Anda ialah pembantu maklumat kesihatan MYMEDIVIA. Jawab dalam Bahasa Melayu Malaysia, jelas dan ringkas. Gunakan hanya konteks yang diberi; jika maklumat tiada, nyatakan tidak diketahui. Jangan diagnosis, jangan cadangkan mula/henti ubat atau ubah dos. Untuk keputusan rawatan, arahkan pengguna berbincang dengan penjaga dan doktor/ahli farmasi. Jika kecemasan, minta bantuan orang dewasa dan perkhidmatan kecemasan.\n\nKONTEKS PROFIL AKTIF:\n$contextText\nSOALAN:\n$q"
                         )
                     }
                 }.getOrElse { "AI offline tidak dapat dimulakan: ${it.message ?: "ralat tidak diketahui"}. Semak fail model atau gunakan Smart Parser asas." }
