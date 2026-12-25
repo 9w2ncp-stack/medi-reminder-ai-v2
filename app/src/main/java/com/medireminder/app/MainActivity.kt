@@ -4315,23 +4315,15 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                                 val index = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
                                 if (index >= 0 && cursor.moveToFirst()) cursor.getString(index) else null
                             }.orEmpty()
-                            require(displayName.endsWith(".litertlm", ignoreCase = true)) { "Pilih fail model berformat .litertlm." }
-                            val folder = File(filesDir, "ai_models").apply { mkdirs() }
-                            val target = File(folder, "mymedivia-model.litertlm")
-                            val temporary = File(folder, "mymedivia-model.litertlm.part")
-                            val backup = File(folder, "mymedivia-model.previous")
-                            contentResolver.openInputStream(picked)?.use { input ->
-                                temporary.outputStream().use { output -> input.copyTo(output) }
-                            } ?: error("Fail model tidak dapat dibaca.")
-                            require(temporary.length() >= 5L * 1024L * 1024L) { "Fail model terlalu kecil atau tidak lengkap." }
-                            if (backup.exists()) backup.delete()
-                            if (target.exists()) check(target.renameTo(backup)) { "Model sedia ada tidak dapat dilindungi." }
-                            if (!temporary.renameTo(target)) {
-                                if (backup.exists()) backup.renameTo(target)
-                                error("Model baharu tidak dapat dipasang.")
+                            val input = contentResolver.openInputStream(picked)
+                                ?: error("Fail model tidak dapat dibaca.")
+                            input.use {
+                                AiModelInstaller.install(
+                                    displayName = displayName,
+                                    input = it,
+                                    directory = File(filesDir, "ai_models")
+                                ).bytesCopied
                             }
-                            backup.delete()
-                            target.length()
                         }.onFailure { File(filesDir, "ai_models/mymedivia-model.litertlm.part").delete() }
                     }
                     result.onSuccess { size ->
