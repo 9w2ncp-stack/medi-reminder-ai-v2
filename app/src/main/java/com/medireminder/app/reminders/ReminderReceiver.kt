@@ -26,6 +26,10 @@ class ReminderReceiver : BroadcastReceiver() {
         val title = intent.getStringExtra("title") ?: "MEDI-REMINDER"
         val message = intent.getStringExtra("message") ?: "Peringatan anda"
         val patientId = intent.getLongExtra("patientId", 0L)
+        if (title.startsWith("Peringatan ubat:", ignoreCase = true) &&
+            intent.getBooleanExtra("daily", false)) {
+            ReminderScheduler.scheduleNextMedicineAlarm(context.applicationContext, intent)
+        }
         if (title.startsWith("Peringatan ubat:", ignoreCase = true)) {
             val startDate = intent.getStringExtra("medicineStartDate").orEmpty()
             val intervalDays = intent.getIntExtra("medicineIntervalDays", 1).coerceIn(1, 30)
