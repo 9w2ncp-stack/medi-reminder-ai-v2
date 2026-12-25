@@ -30,7 +30,7 @@ object HealthInsightsEngine {
                 val latest = ordered.last()
                 val latestUnit = latest.unit.trim()
                 val comparable = ordered.filter { it.unit.trim().equals(latestUnit, ignoreCase = true) }
-                val firstNumber = comparable.firstOrNull()?.let { parseNumber(it.value) }
+                val firstNumber = comparable.asSequence().mapNotNull { parseNumber(it.value) }.firstOrNull()
                 val latestNumber = parseNumber(latest.value)
                 val summary = buildString {
                     append("Rekod terkini: ${latest.value} ${latest.unit}".trim())
@@ -107,6 +107,6 @@ object HealthInsightsEngine {
         val normalized = value.trim().replace(",", ".")
         // Blood pressure and other paired values are not a single numeric measurement.
         if (normalized.contains("/") || normalized.contains(" ")) return null
-        return normalized.toDoubleOrNull()
+        return normalized.toDoubleOrNull()?.takeIf { it.isFinite() }
     }
 }
