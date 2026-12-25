@@ -86,6 +86,7 @@ object ReminderScheduler {
                 putExtra("patientId", medicine.patientId)
                 putExtra("medicineStartDate", medicine.startDate)
                 putExtra("medicineIntervalDays", MedicineRecurrence.intervalDays(medicine.instructions))
+                putExtra("scheduledTime", value)
             }
             val pi = PendingIntent.getBroadcast(
                 context, medicineRequestCode(medicine.id, index), intent,
