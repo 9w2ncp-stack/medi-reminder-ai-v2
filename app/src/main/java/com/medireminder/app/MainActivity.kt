@@ -1542,9 +1542,119 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         menuButton("📈", "AI Health Insights", "Analisis trend rekod kesihatan profil aktif") { showAiHealthInsights() }
         menuButton("📑", "AI Health Report", "Rumusan laporan kesihatan pintar") { showAiHealthReport() }
         menuButton("🧠", "Personal Health Assistant", "Pembantu peribadi berdasarkan rekod profil aktif") { showHealthChat() }
+        menuButton("🔎", "Predictive Health Analytics", "Arah perubahan rekod, bukan ramalan penyakit") { showAiPredictiveAnalytics() }
+        menuButton("💊", "Medication Intelligence", "Semak kelengkapan dan nama ubat berulang") { showAiMedicationIntelligence() }
+        menuButton("📄", "Smart Medical Document AI", "OCR dokumen dan semakan sebelum simpan") { showHealthDocuments() }
+        menuButton("🎙️", "Voice Health Assistant", "Tanya soalan menggunakan suara") { startVoiceHealthAssistant() }
+        menuButton("🏃", "Lifestyle & Fitness AI", "Ringkasan aktiviti profil aktif") { showAiFitnessInsights() }
+        menuButton("📱", "Advanced Offline AI", "Status dan pengurusan model setempat") { showAdvancedOfflineAi() }
         menuButton("💬", "Ask About Health AI", "Tanya soalan kesihatan atau fahami rekod") { showHealthChat() }
         menuButton("⚙️", "Tetapan Penyedia AI", "Pilih penyedia yang tersedia pada telefon") { showAiSettings() }
         button("Kembali ke Utama") { showHome() }
+    }
+
+
+    private var pendingVoiceQuestion: String = ""
+
+    private fun showAiPredictiveAnalytics() {
+        if (!requirePatient()) return
+        base("Predictive Health Analytics")
+        card("Fasa 5 · Analisis arah perubahan rekod berdasarkan tarikh dan unit yang sama. Fungsi ini tidak meramal penyakit, risiko atau hasil rawatan.")
+        lifecycleScope.launch {
+            val records = db.dao().records(selectedPatientId).first()
+            runOnUiThread {
+                val summaries = AdvancedAiFeatures.summarizeTrends(records)
+                if (summaries.isEmpty()) card("Belum ada rekod untuk dianalisis.")
+                summaries.forEach { item ->
+                    label(item.category)
+                    card("Rekod: ${item.count}\nTerkini: ${item.latestValue}\nArah rekod: ${item.direction}\n\n${item.note}")
+                }
+                card("Semak ketepatan tarikh, unit dan kaedah pengukuran. Bincang sebarang perubahan yang membimbangkan dengan doktor.")
+            }
+        }
+        button("Kembali ke MYMEDIVIA AI") { showAiHub() }
+    }
+
+    private fun showAiMedicationIntelligence() {
+        if (!requirePatient()) return
+        base("Medication Intelligence")
+        card("Fasa 6 · Semakan pentadbiran rekod sahaja. Sistem menyemak nama berulang dan maklumat asas yang kosong. Ia tidak menyemak interaksi bahan aktif atau menentukan dos yang betul.")
+        lifecycleScope.launch {
+            val medicines = db.dao().medicines(selectedPatientId).first()
+            runOnUiThread {
+                AdvancedAiFeatures.reviewMedicationList(medicines).forEach { item ->
+                    label(item.title)
+                    card(item.details + "\n\nSemakan profesional diperlukan.")
+                }
+                card("Jangan ubah dos atau hentikan ubat berdasarkan semakan automatik ini. Sahkan maklumat dengan label preskripsi, doktor atau ahli farmasi.")
+            }
+        }
+        button("Kembali ke MYMEDIVIA AI") { showAiHub() }
+    }
+
+    private fun startVoiceHealthAssistant() {
+        if (!requirePatient()) return
+        val intent = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, if (displayLocale().language == "en") "en-US" else "ms-MY")
+            putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Tanya soalan kesihatan dalam Bahasa Melayu atau English")
+        }
+        runCatching { startActivityForResult(intent, 8121) }.onFailure {
+            Toast.makeText(this, "Pengecaman suara tidak tersedia pada peranti ini. Anda masih boleh menaip soalan.", Toast.LENGTH_LONG).show()
+            showHealthChat()
+        }
+    }
+
+    private fun showAiFitnessInsights() {
+        if (!requirePatient()) return
+        base("Lifestyle & Fitness AI")
+        card("Fasa 9 · Ringkasan aktiviti daripada rekod tempatan profil aktif. Angka ini bukan sasaran senaman atau penilaian perubatan.")
+        lifecycleScope.launch {
+            val sessions = db.fitnessDao().sessionsForProfile(selectedPatientId).first()
+            val metrics = db.fitnessDao().metricsForProfile(selectedPatientId).first()
+            runOnUiThread {
+                card(AdvancedAiFeatures.summarizeFitness(sessions))
+                if (metrics.isNotEmpty()) {
+                    label("METRIK AKTIVITI TERKINI")
+                    metrics.take(8).forEach { metric ->
+                        card("${metric.metricType}: ${metric.value} ${metric.unit} · ${metric.recordedAt}")
+                    }
+                } else card("Tiada metrik aktiviti tambahan direkodkan.")
+                card("Pastikan data sensor dan rekod manual tepat. Dapatkan nasihat profesional sebelum mengubah rutin aktiviti atas sebab kesihatan.")
+            }
+        }
+        button("Kembali ke MYMEDIVIA AI") { showAiHub() }
+    }
+
+    private fun showAdvancedOfflineAi() {
+        base("Advanced Offline AI")
+        val model = AiLocalEngine.installedModel(this)
+        card("Fasa 10 · Enjin Smart Parser dan analisis berasaskan peraturan boleh digunakan tanpa model generatif. Model LiteRT-LM disimpan dalam storan peribadi aplikasi.")
+        card(AdvancedAiFeatures.offlineModelStatus(model))
+        if (model != null) {
+            button("Uji Model AI Offline") {
+                lifecycleScope.launch {
+                    val result = runCatching { AiLocalEngine.generate(this@MainActivity, "Balas ringkas dalam Bahasa Melayu Malaysia: model MYMEDIVIA sedia.") }
+                    result.onSuccess { AlertDialog.Builder(this@MainActivity).setTitle("Ujian Model").setMessage(it).setPositiveButton("Tutup", null).show() }
+                        .onFailure { Toast.makeText(this@MainActivity, "Model gagal dimuatkan: ${it.message}", Toast.LENGTH_LONG).show() }
+                }
+            }
+            button("Buang Model Offline") {
+                AlertDialog.Builder(this).setTitle("Buang model AI?")
+                    .setMessage("Fail model setempat akan dipadam. Rekod kesihatan tidak terjejas.")
+                    .setNegativeButton("Batal", null)
+                    .setPositiveButton("Buang") { _, _ ->
+                        AiLocalEngine.close()
+                        val removed = model.delete()
+                        Toast.makeText(this, if (removed) "Model AI dibuang." else "Model tidak dapat dibuang.", Toast.LENGTH_LONG).show()
+                        showAdvancedOfflineAi()
+                    }.show()
+            }
+        } else {
+            button("Pasang / Ganti Model AI") { showAiSettings() }
+        }
+        button("Tetapan AI") { showAiSettings() }
+        button("Kembali ke MYMEDIVIA AI") { showAiHub() }
     }
 
     private fun showAiHealthInsights() {
@@ -1699,6 +1809,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             minLines = 2
             maxLines = 4
         }
+        if (pendingVoiceQuestion.isNotBlank()) { question.setText(pendingVoiceQuestion); pendingVoiceQuestion = "" }
         button("Hantar soalan") {
             val q = question.text.toString().trim()
             if (q.isBlank()) {
@@ -4176,6 +4287,11 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     @Deprecated("Use of Activity Result API can be added in a later UI refactor")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 8121) {
+            val spoken = if (resultCode == RESULT_OK) data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty() else ""
+            if (spoken.isNotBlank()) { pendingVoiceQuestion = spoken; showHealthChat() } else { Toast.makeText(this, "Soalan suara tidak diterima. Cuba sekali lagi atau taip soalan.", Toast.LENGTH_LONG).show(); showHealthChat() }
+            return
+        }
         if (requestCode == PICK_AI_MODEL) {
             if (resultCode == RESULT_OK) {
                 val picked = data?.data
