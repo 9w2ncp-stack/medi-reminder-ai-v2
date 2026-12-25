@@ -2708,6 +2708,12 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                                             lifecycleScope.launch {
                                                 targetMedicines.forEach { ReminderScheduler.cancelMedicine(this@MainActivity, it.id) }
                                                 targetAppointments.forEach { ReminderScheduler.cancelAppointment(this@MainActivity, it.id) }
+                                                val stepPrefs = getSharedPreferences(StepTrackingService.PREFS, MODE_PRIVATE)
+                                                val trackedProfileId = stepPrefs.getLong(StepTrackingService.KEY_TRACKING_PATIENT_ID, 0L)
+                                                if (trackedProfileId in targetIds) {
+                                                    stepPrefs.edit().putBoolean(StepTrackingService.KEY_TRACKING_ENABLED, false).apply()
+                                                    stopService(Intent(this@MainActivity, StepTrackingService::class.java))
+                                                }
                                                 if (isMaster) db.dao().deleteFamilyAndRelatedData(uid)
                                                 else db.dao().deletePatientAndRelatedData(patient.id)
                                                 withContext(Dispatchers.IO) {
