@@ -11,9 +11,19 @@ import android.os.Build
 import java.io.File
 import androidx.core.app.NotificationCompat
 import java.util.Calendar
+import java.util.TimeZone
 
 class IbadahReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        when (intent.action) {
+            Intent.ACTION_BOOT_COMPLETED,
+            Intent.ACTION_TIME_CHANGED,
+            Intent.ACTION_TIMEZONE_CHANGED,
+            ACTION_RESTORE -> {
+                restore(context)
+                return
+            }
+        }
         val title = intent.getStringExtra("title") ?: "Peringatan Ibadah"
         val message = intent.getStringExtra("message") ?: "Masuk waktu ibadah."
         val id = intent.getIntExtra("id", 900)
@@ -47,6 +57,7 @@ class IbadahReminderReceiver : BroadcastReceiver() {
 
     companion object {
         private const val PREFS = "mymedivia_ibadah_alarms"
+        private const val ACTION_RESTORE = "com.medireminder.app.action.RESTORE_IBADAH_ALARMS"
 
         fun restore(context: Context) {
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -114,8 +125,9 @@ class IbadahReminderReceiver : BroadcastReceiver() {
                 .putString(id.toString(), "$title|$message|$hour|$minute|$dayOfWeek")
                 .apply()
 
-            val now = Calendar.getInstance()
-            val next = Calendar.getInstance().apply {
+            val malaysiaTimeZone = TimeZone.getTimeZone("Asia/Kuala_Lumpur")
+            val now = Calendar.getInstance(malaysiaTimeZone)
+            val next = Calendar.getInstance(malaysiaTimeZone).apply {
                 set(Calendar.HOUR_OF_DAY, hour)
                 set(Calendar.MINUTE, minute)
                 set(Calendar.SECOND, 0)
@@ -124,7 +136,10 @@ class IbadahReminderReceiver : BroadcastReceiver() {
                     add(Calendar.DAY_OF_YEAR, 1)
                 }
             }
-            if (Build.VERSION.SDK_INT >= 23) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && alarm.canScheduleExactAlarms()) {
+                alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.timeInMillis, pending)
+            } else if (Build.VERSION.SDK_INT >= 23) {
+                // Keep reminders functional when Android exact-alarm access is unavailable.
                 alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.timeInMillis, pending)
             } else {
                 alarm.set(AlarmManager.RTC_WAKEUP, next.timeInMillis, pending)

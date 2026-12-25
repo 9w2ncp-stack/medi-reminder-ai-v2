@@ -289,6 +289,7 @@ class IbadahActivity : Activity() {
             params.topMargin = 7
             panel.addView(item, params)
         }
+        menuButton("Papan Pemuka Ramadan", "Imsak, berbuka, doa dan amalan Ramadan") { showRamadanDashboard() }
         menuButton("Panduan Ramadan & doa berbuka", "Panduan puasa, doa berbuka dan persediaan Ramadan") { showRamadanGuide() }
         menuButton("Peristiwa dan perayaan Islam", "Senarai tarikh penting dalam kalendar Hijrah") { showIslamicEvents() }
         menuButton("Panduan berpuasa", "Niat, perkara yang membatalkan puasa dan adab berpuasa") { showIbadahInfo("Panduan berpuasa", "Niat puasa hendaklah dibuat dengan ikhlas.\n\nJaga adab, pertuturan dan amalan sepanjang berpuasa.\n\nUntuk hukum terperinci dan keadaan khusus, rujuk pejabat mufti atau pihak berkuasa agama negeri.") }
@@ -357,6 +358,28 @@ class IbadahActivity : Activity() {
             setTextColor(ibadahDark)
             setPadding(0, 4, 4, 0)
         })
+    }
+
+    private fun showRamadanDashboard() {
+        val data = latestPrayerData
+        val imsak = data?.optString("imsak").orEmpty().takeIf { it.isNotBlank() && it != "null" } ?: "Belum tersedia"
+        val berbuka = data?.optString("maghrib").orEmpty().takeIf { it.isNotBlank() && it != "null" } ?: "Belum tersedia"
+        val zoneName = zones.getOrNull(zone.selectedItemPosition)?.let { it.first + " — " + it.second } ?: "Zon belum dipilih"
+        val message = buildString {
+            append("Zon: ").append(zoneName).append("\\n")
+            append("Imsak: ").append(imsak).append("\\n")
+            append("Berbuka: ").append(berbuka).append("\\n\\n")
+            append("Semak jadual rasmi JAKIM sebelum membuat keputusan waktu ibadah. Data dipaparkan berdasarkan kemas kini terakhir aplikasi.")
+            append("\\n\\nDoa berbuka:\\n")
+            append("ذَهَبَ الظَّمَأُ وَابْتَلَّتِ الْعُرُوقُ وَثَبَتَ الْأَجْرُ إِنْ شَاءَ اللَّهُ")
+            append("\\nZahabaz-zama'u wabtallatil-'uruqu wa thabatal-ajru insya-Allah.")
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Papan Pemuka Ramadan")
+            .setMessage(message)
+            .setPositiveButton("Kemas kini waktu") { _, _ -> loadTimes() }
+            .setNegativeButton("Tutup", null)
+            .show()
     }
 
     private fun showRamadanGuide() {
@@ -710,6 +733,12 @@ class IbadahActivity : Activity() {
                     ". Tiada waktu daripada tarikh lain digunakan. Sila cuba lagi kemudian."
                 )
                 latestPrayerData=exactData
+                prefs.edit()
+                    .putString("prayer_cache_zone", selected.first)
+                    .putString("prayer_cache_date", today)
+                    .putLong("prayer_cache_saved_at", System.currentTimeMillis())
+                    .putString("prayer_cache_json", exactData.toString())
+                    .apply()
                 val labels=listOf("imsak" to "Imsak","fajr" to "Subuh","syuruk" to "Syuruk","dhuhr" to "Zohor","asr" to "Asar","maghrib" to "Maghrib / Berbuka","isha" to "Isyak")
                 runOnUiThread {
                     times.removeAllViews()
@@ -750,6 +779,42 @@ class IbadahActivity : Activity() {
         val minute = parts[1].take(2).toIntOrNull() ?: return null
         if (hour !in 0..23 || minute !in 0..59) return null
         return hour to minute
+    }
+
+    private fun showSameDayPrayerCache(zoneCode: String, reason: String) {
+        val kl = TimeZone.getTimeZone("Asia/Kuala_Lumpur")
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = kl }.format(Date())
+        val cachedZone = prefs.getString("prayer_cache_zone", null)
+        val cachedDate = prefs.getString("prayer_cache_date", null)
+        val raw = prefs.getString("prayer_cache_json", null)
+        val cached = if (cachedZone == zoneCode && cachedDate == today && !raw.isNullOrBlank()) {
+            runCatching { JSONObject(raw) }.getOrNull()
+        } else null
+        runOnUiThread {
+            if (cached == null) {
+                status.text = reason + " Tiada cache yang sepadan dengan tarikh dan zon hari ini. Sila semak jadual rasmi JAKIM."
+                return@runOnUiThread
+            }
+            latestPrayerData = cached
+            times.removeAllViews()
+            val labels = listOf("imsak" to "Imsak", "fajr" to "Subuh", "syuruk" to "Syuruk",
+                "dhuhr" to "Zohor", "asr" to "Asar", "maghrib" to "Maghrib / Berbuka", "isha" to "Isyak")
+            labels.forEach { item ->
+                val value = cached.optString(item.first)
+                if (value.isNotBlank() && value != "null") {
+                    times.addView(TextView(this).apply {
+                        text = item.second + "     " + value
+                        textSize = 16f
+                        setTextColor(Color.rgb(20, 75, 58))
+                        setPadding(15, 13, 15, 13)
+                        setBackgroundColor(Color.WHITE)
+                    }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 4 })
+                }
+            }
+            status.text = reason + " Cache bertarikh " + today + " untuk zon " + zoneCode +
+                ". Data cache mungkin belum mencerminkan pembetulan terkini; sahkan dengan JAKIM."
+            updatePrayerAlarms()
+        }
     }
 
     private fun updatePrayerAlarms() {
@@ -837,7 +902,7 @@ class IbadahActivity : Activity() {
         LocationServices.getFusedLocationProviderClient(this)
             .getCurrentLocation(request, token.token)
             .addOnSuccessListener { here ->
-                if (here == null || here.accuracy > 3000f ||
+                if (here == null || here.accuracy > 100f ||
                     System.currentTimeMillis() - here.time > 60000L) {
                     Toast.makeText(this, "Lokasi semasa belum cukup tepat untuk kompas kiblat. Hidupkan GPS dan cuba lagi.", Toast.LENGTH_LONG).show()
                 } else {
@@ -900,10 +965,10 @@ class IbadahActivity : Activity() {
             .setPositiveButton("Tutup", null)
             .create()
 
-        var sensorReliable = true
+        var sensorReliable = false
         val listener = object : SensorEventListener {
             override fun onAccuracyChanged(s: Sensor?, accuracy: Int) {
-                sensorReliable = accuracy != SensorManager.SENSOR_STATUS_UNRELIABLE
+                sensorReliable = accuracy == SensorManager.SENSOR_STATUS_ACCURACY_HIGH || accuracy == SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM
                 if (!sensorReliable) {
                     details.text = "AMARAN: Bacaan kompas tidak stabil. Jauhkan telefon daripada magnet, casing bermagnet dan peralatan elektronik. Kalibrasi kompas sebelum digunakan."
                 }

@@ -52,7 +52,13 @@
         </receiver>
         <service android:name=".FitnessTrackingService" android:exported="false" android:foregroundServiceType="location" />
         <service android:name=".StepTrackingService" android:exported="false" android:foregroundServiceType="health" />
-        <receiver android:name=".IbadahReminderReceiver" android:exported="false" />
+        <receiver android:name=".IbadahReminderReceiver" android:enabled="true" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
         <service android:name=".IbadahAudioService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <activity android:name=".IbadahActivity" android:exported="false" />
         <activity android:name=".MainActivity" android:exported="true">
