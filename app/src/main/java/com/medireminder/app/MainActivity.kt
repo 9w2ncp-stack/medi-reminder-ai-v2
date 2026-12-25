@@ -1267,9 +1267,9 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                                 ?.filter { it.matches(Regex("""(?:[01]\d|2[0-3]):[0-5]\d""")) }.orEmpty()
                             val scheduledTime = item.scheduledTime.takeIf { it in availableTimes }
                                 ?: availableTimes.minByOrNull { time ->
-                                    val parts = time.split(':').map(String::toInt)
+                                    val parts = time.split(':').map { it.toInt() }
                                     val eventTime = SimpleDateFormat("HH:mm", Locale.US).format(java.util.Date(item.timestamp))
-                                    val eventParts = eventTime.split(':').map(String::toInt)
+                                    val eventParts = eventTime.split(':').map { it.toInt() }
                                     val scheduledMinutes = parts[0] * 60 + parts[1]
                                     val eventMinutes = eventParts[0] * 60 + eventParts[1]
                                     minOf(kotlin.math.abs(scheduledMinutes - eventMinutes),
