@@ -1760,9 +1760,9 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                     val insights = HealthInsightsEngine.analyze(records.map {
                         HealthInsightsEngine.Reading(it.category, it.value, it.unit, it.recordedAt)
                     })
-                    "Ringkasan trend rekod profil aktif:\\n" + insights.joinToString("\\n\\n") {
+                    "Ringkasan trend rekod profil aktif:\n" + insights.joinToString("\n\n") {
                         "• ${it.category}: ${it.summary} ${it.caution}"
-                    } + "\\n\\nIni perbandingan rekod sahaja, bukan diagnosis atau penilaian normal/abnormal."
+                    } + "\n\nIni perbandingan rekod sahaja, bukan diagnosis atau penilaian normal/abnormal."
                 }
             }
             listOf("laporan kesihatan", "buat laporan", "ringkasan kesihatan").any { q.contains(it) } -> {
