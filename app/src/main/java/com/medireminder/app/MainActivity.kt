@@ -767,6 +767,10 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     }
 
     private fun selectPatientProfile(patient: Patient) {
+        // Never allow Back navigation to restore a view snapshot belonging to the
+        // previously selected family member.
+        pageHistory.clear()
+        currentRootView = null
         selectedPatientId = patient.id
         val editor = getSharedPreferences("medi_reminder", MODE_PRIVATE).edit()
             .putLong("selected_patient_id", patient.id)
@@ -1249,8 +1253,18 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                                 medicineName.contains(it.name, ignoreCase = true) ||
                                     it.name.contains(medicineName, ignoreCase = true)
                             }
-                            val scheduledTime = medicine?.time?.split(',', ';')?.map { it.trim() }
-                                ?.firstOrNull { it.matches(Regex("""(?:[01]\d|2[0-3]):[0-5]\d""")) }
+                            val availableTimes = medicine?.time?.split(',', ';', '\n')?.map { it.trim() }
+                                ?.filter { it.matches(Regex("""(?:[01]\d|2[0-3]):[0-5]\d""")) }.orEmpty()
+                            val scheduledTime = item.scheduledTime.takeIf { it in availableTimes }
+                                ?: availableTimes.minByOrNull { time ->
+                                    val parts = time.split(':').map(String::toInt)
+                                    val eventTime = SimpleDateFormat("HH:mm", Locale.US).format(java.util.Date(item.timestamp))
+                                    val eventParts = eventTime.split(':').map(String::toInt)
+                                    val scheduledMinutes = parts[0] * 60 + parts[1]
+                                    val eventMinutes = eventParts[0] * 60 + eventParts[1]
+                                    minOf(kotlin.math.abs(scheduledMinutes - eventMinutes),
+                                        1440 - kotlin.math.abs(scheduledMinutes - eventMinutes))
+                                }
                             if (medicine == null || scheduledTime == null) {
                                 runOnUiThread {
                                     Toast.makeText(this@MainActivity, tr("Ubat atau waktu tidak dapat dipadankan. Sila semak senarai ubat.", "Could not match medicine or scheduled time. Check the medicine list."), Toast.LENGTH_LONG).show()
@@ -3450,6 +3464,33 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         button("Kembali") { goBack() }
     }
 
+    private fun parsePrescribedQuantity(dose: String): Double {
+        val value = dose.trim().lowercase(Locale.ROOT)
+        val mixed = Regex("""^(\d+)\s+(\d+)\s*/\s*(\d+)""").find(value)
+        if (mixed != null) {
+            val whole = mixed.groupValues[1].toDouble()
+            val numerator = mixed.groupValues[2].toDouble()
+            val denominator = mixed.groupValues[3].toDouble()
+            if (denominator > 0.0) return whole + numerator / denominator
+        }
+        val fraction = Regex("""^(\d+)\s*/\s*(\d+)""").find(value)
+        if (fraction != null) {
+            val numerator = fraction.groupValues[1].toDouble()
+            val denominator = fraction.groupValues[2].toDouble()
+            if (denominator > 0.0) return numerator / denominator
+        }
+        val unicodeFraction = when {
+            value.startsWith("½") -> 0.5
+            value.startsWith("¼") -> 0.25
+            value.startsWith("¾") -> 0.75
+            else -> null
+        }
+        if (unicodeFraction != null) return unicodeFraction
+        return Regex("""^\s*(\d+(?:[.,]\d+)?)""")
+            .find(value)?.groupValues?.getOrNull(1)?.replace(',', '.')?.toDoubleOrNull()
+            ?: 1.0
+    }
+
     private fun confirmMedicineIntake(medicine: Medicine, scheduledTime: String, onSaved: () -> Unit) {
         val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
         val key = "${medicine.id}_${today}_${scheduledTime}"
@@ -3461,9 +3502,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 }
                 return@launch
             }
-            val prescribedQuantity = Regex("""^\s*(\d+(?:[.,]\d+)?)""")
-                .find(medicine.dose)?.groupValues?.getOrNull(1)?.replace(',', '.')?.toDoubleOrNull()
-                ?: 1.0
+            val prescribedQuantity = parsePrescribedQuantity(medicine.dose)
             val now = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(java.util.Date())
             runCatching {
                 db.dao().addIntakeLog(MedicationIntakeLog(
