@@ -16,6 +16,7 @@ import com.medireminder.app.data.MIGRATION_6_7
 import com.medireminder.app.data.MIGRATION_7_8
 import com.medireminder.app.data.MIGRATION_8_9
 import com.medireminder.app.data.MIGRATION_9_10
+import com.medireminder.app.data.MIGRATION_10_11
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -45,7 +46,8 @@ class ReminderBootReceiver : BroadcastReceiver() {
                     MIGRATION_6_7,
                     MIGRATION_7_8,
                     MIGRATION_8_9,
-                    MIGRATION_9_10
+                    MIGRATION_9_10,
+                    MIGRATION_10_11
                 ).build()
                 db.dao().allMedicines().forEach {
                     ReminderScheduler.scheduleMedicine(context.applicationContext, it)
