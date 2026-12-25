@@ -3603,6 +3603,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     }
 
     private fun showActivity() {
+        if (!requirePatient()) return
         base("Aktiviti & Langkah")
         card("Pemantauan langkah berjalan melalui servis latar hadapan Android selepas anda mengaktifkannya. Ia memerlukan sensor langkah dan kebenaran aktiviti fizikal. Android atau pengeluar telefon masih boleh mengehadkan operasi latar belakang.")
         stepCounterView = TextView(this).apply {
