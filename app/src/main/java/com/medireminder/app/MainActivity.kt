@@ -1521,8 +1521,6 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     private fun availableAiProviders(): List<AiProvider> {
         val providers = listOf(
             AiProvider("local", "MYMEDIVIA Smart Parser (luar talian)"),
-            AiProvider("chatgpt", "ChatGPT", "com.openai.chatgpt"),
-            AiProvider("gemini", "Google Gemini", "com.google.android.apps.bard"),
             AiProvider("copilot", "Microsoft Copilot", "com.microsoft.copilot"),
             AiProvider("claude", "Claude", "com.anthropic.claude"),
             AiProvider("perplexity", "Perplexity", "ai.perplexity.app.android")
