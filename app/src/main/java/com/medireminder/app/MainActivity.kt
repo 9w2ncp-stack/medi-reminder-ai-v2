@@ -1754,6 +1754,25 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         val medicines = if (selectedPatientId > 0L) db.dao().medicines(selectedPatientId).first() else emptyList()
         val records = if (selectedPatientId > 0L) db.dao().records(selectedPatientId).first() else emptyList()
         return when {
+            listOf("trend", "perubahan bacaan", "graf bacaan", "analisis bacaan").any { q.contains(it) } -> {
+                if (records.isEmpty()) "Belum ada rekod kesihatan untuk membina analisis trend profil aktif."
+                else {
+                    val insights = HealthInsightsEngine.analyze(records.map {
+                        HealthInsightsEngine.Reading(it.category, it.value, it.unit, it.recordedAt)
+                    })
+                    "Ringkasan trend rekod profil aktif:\\n" + insights.joinToString("\\n\\n") {
+                        "• ${it.category}: ${it.summary} ${it.caution}"
+                    } + "\\n\\nIni perbandingan rekod sahaja, bukan diagnosis atau penilaian normal/abnormal."
+                }
+            }
+            listOf("laporan kesihatan", "buat laporan", "ringkasan kesihatan").any { q.contains(it) } -> {
+                val patient = db.dao().allPatients().firstOrNull { it.id == selectedPatientId }
+                HealthInsightsEngine.buildReport(
+                    patientName = patient?.name ?: "Profil aktif",
+                    readings = records.map { HealthInsightsEngine.Reading(it.category, it.value, it.unit, it.recordedAt) },
+                    medicineLines = medicines.map { "${it.name} — ${it.dose}; ${it.instructions}" }
+                )
+            }
             listOf("senarai ubat", "ubat saya", "ubat apa", "ubat yang", "ubat direkod").any { q.contains(it) } -> {
                 if (medicines.isEmpty()) "Belum ada ubat direkodkan untuk profil aktif."
                 else "Ubat yang direkodkan:\n" + medicines.joinToString("\n\n") { "• ${it.name} — ${it.dose}\nWaktu peringatan: ${it.time.ifBlank { "Belum ditetapkan" }}\nArahan: ${it.instructions.ifBlank { "Tiada catatan" }}" } +
