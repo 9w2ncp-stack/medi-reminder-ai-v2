@@ -55,15 +55,42 @@ class FitnessTrackingService : Service() {
     private val locationCallback = object : LocationCallback() {
         override fun onLocationResult(result: LocationResult) {
             result.locations.forEach { location ->
+                // Reject inaccurate fixes and implausible jumps before they
+                // affect either the route history or the distance total.
+                if (!location.hasAccuracy() || location.accuracy > 35f) return@forEach
                 val previous = lastLocation
-                if (previous != null && location.accuracy <= 50f) {
-                    val segment = previous.distanceTo(location).toDouble()
-                    if (segment in 1.0..250.0) totalDistanceMeters += segment
-                }
-                if (location.accuracy <= 50f) {
+                if (previous == null) {
                     route.add(location)
                     lastLocation = location
+                    updateNotification()
+                    return@forEach
                 }
+
+                val elapsedSeconds = (
+                    location.elapsedRealtimeNanos - previous.elapsedRealtimeNanos
+                ) / 1_000_000_000.0
+                if (elapsedSeconds <= 0.0) return@forEach
+
+                val segmentMeters = previous.distanceTo(location).toDouble()
+                val maximumSpeedMps = when (activityType.lowercase(Locale.ROOT)) {
+                    "walking", "berjalan" -> 4.5
+                    "running", "jogging", "larian" -> 8.5
+                    "cycling", "berbasikal" -> 20.0
+                    else -> 12.0
+                }
+                val measuredSpeedMps = if (location.hasSpeed()) {
+                    location.speed.toDouble()
+                } else {
+                    segmentMeters / elapsedSeconds
+                }
+                val plausibleMaximum = maximumSpeedMps * elapsedSeconds + 2.0
+                if (segmentMeters < 1.5 || segmentMeters > plausibleMaximum ||
+                    measuredSpeedMps < 0.0 || measuredSpeedMps > maximumSpeedMps
+                ) return@forEach
+
+                totalDistanceMeters += segmentMeters
+                route.add(location)
+                lastLocation = location
                 updateNotification()
             }
         }
@@ -136,13 +163,21 @@ class FitnessTrackingService : Service() {
             var database: AppDatabase? = null
             try {
                 database = Room.databaseBuilder(applicationContext, AppDatabase::class.java, "medi-reminder-v2.db")
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
                     .build()
                 val startPoint = route.firstOrNull()
                 val endPoint = route.lastOrNull()
-                val startPlace = startPoint?.let { reverseGeocode(it.latitude, it.longitude) }.orEmpty()
-                val endPlace = endPoint?.let { reverseGeocode(it.latitude, it.longitude) }.orEmpty()
-                val weather = endPoint?.let { fetchWeatherSnapshot(it.latitude, it.longitude) }.orEmpty()
+                // Location labels and weather are optional enrichment. Failures
+                // must not block saving the core fitness session.
+                val startPlace = startPoint?.let {
+                    runCatching { reverseGeocode(it.latitude, it.longitude) }.getOrDefault("")
+                }.orEmpty()
+                val endPlace = endPoint?.let {
+                    runCatching { reverseGeocode(it.latitude, it.longitude) }.getOrDefault("")
+                }.orEmpty()
+                val weather = endPoint?.let {
+                    runCatching { fetchWeatherSnapshot(it.latitude, it.longitude) }.getOrDefault("")
+                }.orEmpty()
                 val latestWeightKg = database.dao().allRecords()
                     .filter { it.patientId == patientId && (it.category.contains("weight", true) || it.category.contains("berat", true)) }
                     .sortedByDescending { it.recordedAt }
