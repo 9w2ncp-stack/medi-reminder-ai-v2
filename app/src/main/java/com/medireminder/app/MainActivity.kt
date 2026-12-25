@@ -2864,8 +2864,72 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 val mins = sessions.sumOf { it.durationSeconds } / 60
                 card(tr("RINGKASAN AKTIVITI\nAktiviti direkodkan: ${sessions.size}\nMasa aktiviti: ${mins} minit\nJarak GPS: ${"%.2f".format(Locale.US, km)} km\nSasaran aktif: ${goals.size}", "ACTIVITY SUMMARY\nRecorded activities: ${sessions.size}\nActivity time: ${mins} min\nGPS distance: ${"%.2f".format(Locale.US, km)} km\nActive goals: ${goals.size}"))
 
+                fun addFitnessGauge(
+                    title: String,
+                    value: Double,
+                    maximum: Double,
+                    valueUnit: String,
+                    detail: String,
+                    accent: Int,
+                    emptyLabel: String = "Belum ada data"
+                ) {
+                    val gauge = object : View(this@MainActivity) {
+                        private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            color = Color.rgb(225, 233, 244)
+                            style = Paint.Style.STROKE
+                            strokeWidth = dp(13).toFloat()
+                            strokeCap = Paint.Cap.ROUND
+                        }
+                        private val valuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            color = ink
+                            textAlign = Paint.Align.CENTER
+                            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+                        }
+                        private val unitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            color = muted
+                            textAlign = Paint.Align.CENTER
+                        }
+                        private val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            color = accent
+                            style = Paint.Style.STROKE
+                            strokeWidth = dp(13).toFloat()
+                            strokeCap = Paint.Cap.ROUND
+                        }
+                        override fun onDraw(canvas: android.graphics.Canvas) {
+                            super.onDraw(canvas)
+                            val cx = width / 2f
+                            val cy = dp(91).toFloat()
+                            val radius = dp( sixtyFive() ).toFloat()
+                            val bounds = android.graphics.RectF(cx - radius, cy - radius, cx + radius, cy + radius)
+                            canvas.drawArc(bounds, 135f, 270f, false, trackPaint)
+                            val fraction = if (maximum > 0.0) (value / maximum).coerceIn(0.0, 1.0).toFloat() else 0f
+                            if (fraction > 0f) canvas.drawArc(bounds, 135f, 270f * fraction, false, arcPaint)
+                            valuePaint.textSize = dp(25).toFloat()
+                            val displayValue = if (value > 0.0) String.format(Locale.US, "%.1f", value).removeSuffix(".0") else "—"
+                            canvas.drawText(displayValue, cx, cy + dp(7), valuePaint)
+                            unitPaint.textSize = dp(11).toFloat()
+                            canvas.drawText(if (value > 0.0) valueUnit else emptyLabel, cx, cy + dp(27), unitPaint)
+                            unitPaint.textSize = dp(12).toFloat()
+                            canvas.drawText(title, cx, dp(174).toFloat(), unitPaint)
+                        }
+                        private fun sixtyFive() = 65
+                    }.apply {
+                        contentDescription = "$title: $value $valueUnit. $detail"
+                        minimumHeight = dp(190)
+                    }
+                    body.addView(gauge, LayoutParams(-1, dp(190)))
+                    card(detail)
+                }
+
                 label(tr("STATISTIK LANGKAH", "STEP STATISTICS"))
-                card(tr("Hari ini: ${stepsToday} langkah\nMinggu ini: ${stepsWeek} langkah\nBulan ini: ${stepsMonth} langkah", "Today: ${stepsToday} steps\nThis week: ${stepsWeek} steps\nThis month: ${stepsMonth} steps"))
+                addFitnessGauge(
+                    tr("LANGKAH HARI INI", "TODAY'S STEPS"),
+                    stepsToday.toDouble(),
+                    8000.0,
+                    tr("langkah", "steps"),
+                    tr("Minggu ini: ${stepsWeek} langkah  ·  Bulan ini: ${stepsMonth} langkah", "This week: ${stepsWeek} steps  ·  This month: ${stepsMonth} steps"),
+                    green
+                )
                 label(tr("GRAFIK LANGKAH · 7 HARI", "STEP GRAPH · 7 DAYS"))
                 val chart = object : View(this@MainActivity) {
                     private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = green; style = Paint.Style.FILL }
@@ -2936,8 +3000,16 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 val totalMetMinutes = metSessions.sumOf { it.first * it.second }
                 val metDuration = metSessions.sumOf { it.second }
                 val averageMet = if (metDuration > 0.0) totalMetMinutes / metDuration else 0.0
-                label("INTENSITI AKTIVITI · MET")
-                card("MET-minit terkumpul: ${"%.1f".format(Locale.US, totalMetMinutes)}\nPurata intensiti: ${if (averageMet > 0.0) "%.1f MET".format(Locale.US, averageMet) else "Belum tersedia"}\nMET ialah anggaran intensiti berdasarkan jenis aktiviti, bukan bacaan sensor langsung.")
+                label(tr("INTENSITI AKTIVITI · MET", "ACTIVITY INTENSITY · MET"))
+                addFitnessGauge(
+                    tr("PURATA INTENSITI", "AVERAGE INTENSITY"),
+                    averageMet,
+                    10.0,
+                    "MET",
+                    tr("MET-minit terkumpul: ${"%.1f".format(Locale.US, totalMetMinutes)}. Anggaran berdasarkan jenis dan tempoh aktiviti yang direkodkan; bukan bacaan sensor langsung.", "Accumulated MET-minutes: ${"%.1f".format(Locale.US, totalMetMinutes)}. Estimated from recorded activity type and duration; not a direct sensor reading."),
+                    Color.rgb(20, 132, 112),
+                    tr("Tiada rekod aktiviti", "No activity records")
+                )
 
                 label(tr("PECAHAN MENGIKUT JENIS", "BREAKDOWN BY TYPE"))
                 val activityGroups = sessions.groupBy { it.activityType }.toList().sortedByDescending { it.second.size }
