@@ -11,6 +11,7 @@ import android.os.Build
 import java.io.File
 import androidx.core.app.NotificationCompat
 import java.util.Calendar
+import java.util.TimeZone
 
 class IbadahReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -114,8 +115,11 @@ class IbadahReminderReceiver : BroadcastReceiver() {
                 .putString(id.toString(), "$title|$message|$hour|$minute|$dayOfWeek")
                 .apply()
 
-            val now = Calendar.getInstance()
-            val next = Calendar.getInstance().apply {
+            // Prayer times are Malaysian local times regardless of the handset's
+            // currently selected timezone.
+            val malaysiaTimeZone = TimeZone.getTimeZone("Asia/Kuala_Lumpur")
+            val now = Calendar.getInstance(malaysiaTimeZone)
+            val next = Calendar.getInstance(malaysiaTimeZone).apply {
                 set(Calendar.HOUR_OF_DAY, hour)
                 set(Calendar.MINUTE, minute)
                 set(Calendar.SECOND, 0)
