@@ -35,6 +35,20 @@ class AdvancedAiFeaturesTest {
     }
 
     @Test
+    fun trendDoesNotSkipAnUnparseableLatestReading() {
+        val result = AdvancedAiFeatures.summarizeTrends(
+            listOf(
+                HealthRecord(patientId = 1, category = "Glucose", value = "5.0", unit = "mmol/L", recordedAt = "2026-12-01"),
+                HealthRecord(patientId = 1, category = "Glucose", value = "6.0", unit = "mmol/L", recordedAt = "2026-12-02"),
+                HealthRecord(patientId = 1, category = "Glucose", value = "Tidak pasti", unit = "mmol/L", recordedAt = "2026-12-03")
+            )
+        ).single()
+
+        assertEquals("Data belum mencukupi", result.direction)
+        assertEquals("Tidak pasti mmol/L", result.latestValue)
+    }
+
+    @Test
     fun medicationReviewFlagsDuplicateNamesAndMissingFields() {
         val medicines = listOf(
             Medicine(patientId = 1, name = "Contoh", dose = "1 tablet", time = "", instructions = ""),
@@ -61,7 +75,7 @@ class AdvancedAiFeaturesTest {
 
     @Test
     fun documentPreviewWarnsThatOcrNeedsReview() {
-        val result = AdvancedAiFeatures.documentPreview("Tarikh: 2026-12-25\nKeputusan: 5.6 mmol/L")
+        val result = AdvancedAiFeatures.documentPreview("Tarikh: 2026-12-25\\nKeputusan: 5.6 mmol/L")
 
         assertTrue(result.contains("2026-12-25"))
         assertTrue(result.contains("OCR boleh tersalah membaca"))
