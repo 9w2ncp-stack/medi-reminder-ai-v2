@@ -119,7 +119,7 @@ object AdvancedAiFeatures {
             appendLine("Baris teks dibaca: ${lines.size}")
             appendLine("Tarikh yang mungkin ditemui: ${dates.joinToString().ifBlank { "Tiada tarikh jelas" }}")
             appendLine()
-            append(lines.take(12).joinToString("\\n"))
+            append(lines.take(12).joinToString("\n"))
             appendLine()
             appendLine()
             append("Semak setiap butiran dengan dokumen asal. OCR boleh tersalah membaca nombor, unit, nama dan tarikh.")
