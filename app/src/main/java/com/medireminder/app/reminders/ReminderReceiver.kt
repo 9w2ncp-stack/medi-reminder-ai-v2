@@ -37,7 +37,10 @@ class ReminderReceiver : BroadcastReceiver() {
             title.contains("kesihatan", ignoreCase = true) || title.contains("health", ignoreCase = true) -> "KESIHATAN"
             else -> "SISTEM"
         }
-        NotificationHistory.add(context, patientId, title, message, category)
+        NotificationHistory.add(
+            context, patientId, title, message, category,
+            intent.getStringExtra("scheduledTime").orEmpty()
+        )
         val language = context.getSharedPreferences("medi_reminder", Context.MODE_PRIVATE)
             .getString("app_language", "ms") ?: "ms"
         val localizedTitle = when {
