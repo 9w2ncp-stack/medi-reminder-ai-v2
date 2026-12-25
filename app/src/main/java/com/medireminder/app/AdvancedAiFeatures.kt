@@ -35,10 +35,13 @@ object AdvancedAiFeatures {
                 val latest = ordered.last()
                 val unit = latest.unit.trim()
                 val comparable = ordered.filter { it.unit.trim().equals(unit, true) }
-                    .mapNotNull { parseSimpleNumber(it.value) }
-                val direction = if (comparable.size < 2) "Data belum mencukupi" else when {
-                    comparable.last() > comparable.first() -> "Meningkat"
-                    comparable.last() < comparable.first() -> "Menurun"
+                val firstValue = comparable.asSequence().mapNotNull { parseSimpleNumber(it.value) }.firstOrNull()
+                val latestComparableValue = parseSimpleNumber(latest.value)
+                val direction = if (comparable.size < 2 || firstValue == null || latestComparableValue == null) {
+                    "Data belum mencukupi"
+                } else when {
+                    latestComparableValue > firstValue -> "Meningkat"
+                    latestComparableValue < firstValue -> "Menurun"
                     else -> "Tiada perubahan angka"
                 }
                 TrendSummary(
@@ -132,6 +135,6 @@ object AdvancedAiFeatures {
     private fun parseSimpleNumber(value: String): Double? {
         val normalized = value.trim().replace(",", ".")
         if (normalized.contains("/") || normalized.any { it.isWhitespace() }) return null
-        return normalized.toDoubleOrNull()
+        return normalized.toDoubleOrNull()?.takeIf { it.isFinite() }
     }
 }

@@ -28,17 +28,17 @@ object HealthInsightsEngine {
             .map { (category, values) ->
                 val ordered = values.sortedBy { it.recordedAt }
                 val latest = ordered.last()
-                val comparable = ordered.filter { it.unit.equals(latest.unit, ignoreCase = true) }
-                val numeric = comparable.mapNotNull { parseNumber(it.value) }
+                val latestUnit = latest.unit.trim()
+                val comparable = ordered.filter { it.unit.trim().equals(latestUnit, ignoreCase = true) }
+                val firstNumber = comparable.asSequence().mapNotNull { parseNumber(it.value) }.firstOrNull()
+                val latestNumber = parseNumber(latest.value)
                 val summary = buildString {
                     append("Rekod terkini: ${latest.value} ${latest.unit}".trim())
                     append(" pada ${latest.recordedAt.ifBlank { "tarikh tidak dinyatakan" }}.")
                     append(" Jumlah rekod: ${ordered.size}.")
-                    if (numeric.size >= 2) {
-                        val first = numeric.first()
-                        val last = numeric.last()
-                        val delta = last - first
-                        append(" Perubahan angka dari rekod terawal yang boleh dibaca: ")
+                    if (comparable.size >= 2 && firstNumber != null && latestNumber != null) {
+                        val delta = latestNumber - firstNumber
+                        append(" Perubahan angka dari rekod terawal yang boleh dibandingkan: ")
                         append(String.format(Locale.getDefault(), "%+.2f", delta))
                         append(" (unit mengikut rekod).")
                         append(
@@ -107,6 +107,6 @@ object HealthInsightsEngine {
         val normalized = value.trim().replace(",", ".")
         // Blood pressure and other paired values are not a single numeric measurement.
         if (normalized.contains("/") || normalized.contains(" ")) return null
-        return normalized.toDoubleOrNull()
+        return normalized.toDoubleOrNull()?.takeIf { it.isFinite() }
     }
 }

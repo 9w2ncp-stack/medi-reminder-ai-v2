@@ -404,7 +404,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             val permissionGranted = android.os.Build.VERSION.SDK_INT < 29 ||
                 ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED
             val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
-            val steps = getSharedPreferences("medi_reminder_steps", MODE_PRIVATE).getLong("steps_$today", 0L)
+            val steps = getSharedPreferences("medi_reminder_steps", MODE_PRIVATE).getLong(StepTrackingService.stepsKey(selectedPatientId, today), 0L)
             text = when {
                 !sensorAvailable -> "👟  " + tr("Sensor langkah tidak tersedia", "Step sensor unavailable")
                 !permissionGranted -> "👟  " + tr("Tekan untuk aktifkan kiraan langkah", "Tap to enable step counting")
@@ -2708,6 +2708,12 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                                             lifecycleScope.launch {
                                                 targetMedicines.forEach { ReminderScheduler.cancelMedicine(this@MainActivity, it.id) }
                                                 targetAppointments.forEach { ReminderScheduler.cancelAppointment(this@MainActivity, it.id) }
+                                                val stepPrefs = getSharedPreferences(StepTrackingService.PREFS, MODE_PRIVATE)
+                                                val trackedProfileId = stepPrefs.getLong(StepTrackingService.KEY_TRACKING_PATIENT_ID, 0L)
+                                                if (trackedProfileId in targetIds) {
+                                                    stepPrefs.edit().putBoolean(StepTrackingService.KEY_TRACKING_ENABLED, false).apply()
+                                                    stopService(Intent(this@MainActivity, StepTrackingService::class.java))
+                                                }
                                                 if (isMaster) db.dao().deleteFamilyAndRelatedData(uid)
                                                 else db.dao().deletePatientAndRelatedData(patient.id)
                                                 withContext(Dispatchers.IO) {
@@ -3088,7 +3094,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 val weekStart = today.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
                 val monthStart = today.withDayOfMonth(1)
                 fun stepsOn(date: java.time.LocalDate): Long =
-                    stepPrefs.getLong("steps_${date}", 0L).coerceAtLeast(0L)
+                    stepPrefs.getLong(StepTrackingService.stepsKey(selectedPatientId, date.toString()), 0L).coerceAtLeast(0L)
                 val stepsToday = stepsOn(today)
                 val stepsWeek = (0L..java.time.temporal.ChronoUnit.DAYS.between(weekStart, today))
                     .sumOf { offset -> stepsOn(weekStart.plusDays(offset)) }
@@ -3603,6 +3609,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     }
 
     private fun showActivity() {
+        if (!requirePatient()) return
         base("Aktiviti & Langkah")
         card("Pemantauan langkah berjalan melalui servis latar hadapan Android selepas anda mengaktifkannya. Ia memerlukan sensor langkah dan kebenaran aktiviti fizikal. Android atau pengeluar telefon masih boleh mengehadkan operasi latar belakang.")
         stepCounterView = TextView(this).apply {
@@ -3632,8 +3639,13 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             return
         }
         stepTrackingActive = true
-        getSharedPreferences("medi_reminder_steps", MODE_PRIVATE).edit().putBoolean("tracking_enabled", true).apply()
-        val serviceIntent = Intent(this, StepTrackingService::class.java).apply { action = StepTrackingService.ACTION_START }
+        getSharedPreferences("medi_reminder_steps", MODE_PRIVATE).edit()
+            .putBoolean(StepTrackingService.KEY_TRACKING_ENABLED, true)
+            .putLong(StepTrackingService.KEY_TRACKING_PATIENT_ID, selectedPatientId).apply()
+        val serviceIntent = Intent(this, StepTrackingService::class.java).apply {
+            action = StepTrackingService.ACTION_START
+            putExtra(StepTrackingService.EXTRA_PATIENT_ID, selectedPatientId)
+        }
         try {
             if (android.os.Build.VERSION.SDK_INT >= 26) ContextCompat.startForegroundService(this, serviceIntent)
             else startService(serviceIntent)
@@ -3647,14 +3659,14 @@ class MainActivity : FragmentActivity(), SensorEventListener {
 
     private fun stopStepTracking() {
         stepTrackingActive = false
-        getSharedPreferences("medi_reminder_steps", MODE_PRIVATE).edit().putBoolean("tracking_enabled", false).apply()
+        getSharedPreferences("medi_reminder_steps", MODE_PRIVATE).edit().putBoolean(StepTrackingService.KEY_TRACKING_ENABLED, false).apply()
         stopService(Intent(this, StepTrackingService::class.java))
         stepCounterView = null
     }
 
     private fun refreshStepCountDisplay() {
         val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
-        val steps = getSharedPreferences("medi_reminder_steps", MODE_PRIVATE).getLong("steps_$today", 0L)
+        val steps = getSharedPreferences("medi_reminder_steps", MODE_PRIVATE).getLong(StepTrackingService.stepsKey(selectedPatientId, today), 0L)
         stepCounterView?.text = "👟  $steps langkah hari ini"
         headerStepsView?.text = "👟  $steps " + tr("langkah hari ini", "steps today")
     }
@@ -4303,23 +4315,15 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                                 val index = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
                                 if (index >= 0 && cursor.moveToFirst()) cursor.getString(index) else null
                             }.orEmpty()
-                            require(displayName.endsWith(".litertlm", ignoreCase = true)) { "Pilih fail model berformat .litertlm." }
-                            val folder = File(filesDir, "ai_models").apply { mkdirs() }
-                            val target = File(folder, "mymedivia-model.litertlm")
-                            val temporary = File(folder, "mymedivia-model.litertlm.part")
-                            val backup = File(folder, "mymedivia-model.previous")
-                            contentResolver.openInputStream(picked)?.use { input ->
-                                temporary.outputStream().use { output -> input.copyTo(output) }
-                            } ?: error("Fail model tidak dapat dibaca.")
-                            require(temporary.length() >= 5L * 1024L * 1024L) { "Fail model terlalu kecil atau tidak lengkap." }
-                            if (backup.exists()) backup.delete()
-                            if (target.exists()) check(target.renameTo(backup)) { "Model sedia ada tidak dapat dilindungi." }
-                            if (!temporary.renameTo(target)) {
-                                if (backup.exists()) backup.renameTo(target)
-                                error("Model baharu tidak dapat dipasang.")
+                            val input = contentResolver.openInputStream(picked)
+                                ?: error("Fail model tidak dapat dibaca.")
+                            input.use {
+                                AiModelInstaller.install(
+                                    displayName = displayName,
+                                    input = it,
+                                    directory = File(filesDir, "ai_models")
+                                ).bytesCopied
                             }
-                            backup.delete()
-                            target.length()
                         }.onFailure { File(filesDir, "ai_models/mymedivia-model.litertlm.part").delete() }
                     }
                     result.onSuccess { size ->

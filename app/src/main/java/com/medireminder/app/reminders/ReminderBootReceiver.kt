@@ -56,8 +56,11 @@ class ReminderBootReceiver : BroadcastReceiver() {
                 ReminderScheduler.scheduleDailyHealthTips(context.applicationContext)
                 db.close()
                 val stepPrefs = context.getSharedPreferences("medi_reminder_steps", Context.MODE_PRIVATE)
-                if (stepPrefs.getBoolean("tracking_enabled", false)) {
-                    val serviceIntent = Intent(context, StepTrackingService::class.java).setAction(StepTrackingService.ACTION_START)
+                val trackingPatientId = stepPrefs.getLong(StepTrackingService.KEY_TRACKING_PATIENT_ID, 0L)
+                if (stepPrefs.getBoolean(StepTrackingService.KEY_TRACKING_ENABLED, false) && trackingPatientId > 0L) {
+                    val serviceIntent = Intent(context, StepTrackingService::class.java)
+                        .setAction(StepTrackingService.ACTION_START)
+                        .putExtra(StepTrackingService.EXTRA_PATIENT_ID, trackingPatientId)
                     if (android.os.Build.VERSION.SDK_INT >= 26) ContextCompat.startForegroundService(context, serviceIntent)
                     else context.startService(serviceIntent)
                 }
