@@ -2978,6 +2978,55 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 val monthKm = thisMonth.sumOf { it.distanceMeters } / 1000.0
                 card(tr("KEMAJUAN MINGGU INI\nAktiviti: ${thisWeek.size} · Masa: ${thisWeek.sumOf { it.durationSeconds } / 60} minit · Jarak: ${"%.2f".format(Locale.US, weekKm)} km\nLangkah: ${stepsWeek}", "THIS WEEK\nActivities: ${thisWeek.size} · Time: ${thisWeek.sumOf { it.durationSeconds } / 60} min · Distance: ${"%.2f".format(Locale.US, weekKm)} km\nSteps: ${stepsWeek}"))
                 card(tr("KEMAJUAN BULAN INI\nAktiviti: ${thisMonth.size} · Masa: ${thisMonth.sumOf { it.durationSeconds } / 60} minit · Jarak: ${"%.2f".format(Locale.US, monthKm)} km\nLangkah: ${stepsMonth}", "THIS MONTH\nActivities: ${thisMonth.size} · Time: ${thisMonth.sumOf { it.durationSeconds } / 60} min · Distance: ${"%.2f".format(Locale.US, monthKm)} km\nSteps: ${stepsMonth}"))
+                label(tr("FITNESS ANALYTICS · PILIH TEMPOH & TARIKH", "FITNESS ANALYTICS · SELECT DATE RANGE"))
+                var rangeStart = today
+                var rangeEnd = today
+                val rangeSummary = TextView(this@MainActivity).apply {
+                    textSize = 14f
+                    setTextColor(ink)
+                    setPadding(dp(14), dp(12), dp(14), dp(12))
+                    setBackgroundColor(Color.WHITE)
+                }
+                fun updateRangeSummary() {
+                    val end = if (rangeEnd.isBefore(rangeStart)) rangeStart else rangeEnd
+                    val selectedSessions = sessions.filter { session ->
+                        fitnessDate(session.startedAt)?.let { date -> !date.isBefore(rangeStart) && !date.isAfter(end) } == true
+                    }
+                    val selectedSteps = (0L..java.time.temporal.ChronoUnit.DAYS.between(rangeStart, end))
+                        .sumOf { offset -> stepsOn(rangeStart.plusDays(offset)) }
+                    val selectedKm = selectedSessions.sumOf { it.distanceMeters } / 1000.0
+                    val selectedMinutes = selectedSessions.sumOf { it.durationSeconds } / 60
+                    val heading = "${rangeStart} — ${end}"
+                    rangeSummary.text = if (selectedSessions.isEmpty() && selectedSteps == 0L) {
+                        "${heading}\n" + tr("Tiada rekod aktiviti untuk tempoh dipilih.", "No activity records for the selected period.")
+                    } else {
+                        "${heading}\n" + tr("Aktiviti: ${selectedSessions.size}\nMasa: ${selectedMinutes} minit\nJarak GPS: ${"%.2f".format(Locale.US, selectedKm)} km\nLangkah: ${selectedSteps}", "Activities: ${selectedSessions.size}\nTime: ${selectedMinutes} min\nGPS distance: ${"%.2f".format(Locale.US, selectedKm)} km\nSteps: ${selectedSteps}")
+                    }
+                }
+                body.addView(rangeSummary, LayoutParams(-1, -2))
+                fun applyRange(start: java.time.LocalDate, end: java.time.LocalDate) {
+                    rangeStart = if (start.isBefore(end)) start else end
+                    rangeEnd = if (start.isBefore(end)) end else start
+                    updateRangeSummary()
+                }
+                button(tr("Hari ini", "Today")) { applyRange(today, today) }
+                button(tr("Semalam", "Yesterday")) { val d = today.minusDays(1); applyRange(d, d) }
+                button(tr("3 hari", "3 days")) { applyRange(today.minusDays(2), today) }
+                button(tr("7 hari", "7 days")) { applyRange(today.minusDays(6), today) }
+                button(tr("Minggu ini", "This week")) { applyRange(weekStart, today) }
+                button(tr("Bulan ini", "This month")) { applyRange(monthStart, today) }
+                button(tr("Pilih tarikh mula & akhir", "Choose start & end dates")) {
+                    val startPicker = android.app.DatePickerDialog(this@MainActivity, { _, y, m, d ->
+                        val start = java.time.LocalDate.of(y, m + 1, d)
+                        android.app.DatePickerDialog(this@MainActivity, { _, ey, em, ed ->
+                            applyRange(start, java.time.LocalDate.of(ey, em + 1, ed))
+                        }, today.year, today.monthValue - 1, today.dayOfMonth).show()
+                    }, today.year, today.monthValue - 1, today.dayOfMonth)
+                    startPicker.setTitle(tr("Pilih tarikh mula", "Choose start date"))
+                    startPicker.show()
+                }
+                updateRangeSummary()
+
 
                 fun metFor(session: FitnessSession): Double {
                     val saved = runCatching {
