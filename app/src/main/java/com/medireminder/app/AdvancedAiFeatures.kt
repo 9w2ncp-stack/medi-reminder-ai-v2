@@ -35,7 +35,7 @@ object AdvancedAiFeatures {
                 val latest = ordered.last()
                 val unit = latest.unit.trim()
                 val comparable = ordered.filter { it.unit.trim().equals(unit, true) }
-                val firstValue = comparable.firstOrNull()?.let { parseSimpleNumber(it.value) }
+                val firstValue = comparable.asSequence().mapNotNull { parseSimpleNumber(it.value) }.firstOrNull()
                 val latestComparableValue = parseSimpleNumber(latest.value)
                 val direction = if (comparable.size < 2 || firstValue == null || latestComparableValue == null) {
                     "Data belum mencukupi"
@@ -135,6 +135,6 @@ object AdvancedAiFeatures {
     private fun parseSimpleNumber(value: String): Double? {
         val normalized = value.trim().replace(",", ".")
         if (normalized.contains("/") || normalized.any { it.isWhitespace() }) return null
-        return normalized.toDoubleOrNull()
+        return normalized.toDoubleOrNull()?.takeIf { it.isFinite() }
     }
 }
