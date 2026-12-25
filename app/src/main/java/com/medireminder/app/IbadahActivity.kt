@@ -733,6 +733,12 @@ class IbadahActivity : Activity() {
                     ". Tiada waktu daripada tarikh lain digunakan. Sila cuba lagi kemudian."
                 )
                 latestPrayerData=exactData
+                prefs.edit()
+                    .putString("prayer_cache_zone", selected.first)
+                    .putString("prayer_cache_date", today)
+                    .putLong("prayer_cache_saved_at", System.currentTimeMillis())
+                    .putString("prayer_cache_json", exactData.toString())
+                    .apply()
                 val labels=listOf("imsak" to "Imsak","fajr" to "Subuh","syuruk" to "Syuruk","dhuhr" to "Zohor","asr" to "Asar","maghrib" to "Maghrib / Berbuka","isha" to "Isyak")
                 runOnUiThread {
                     times.removeAllViews()
@@ -773,6 +779,42 @@ class IbadahActivity : Activity() {
         val minute = parts[1].take(2).toIntOrNull() ?: return null
         if (hour !in 0..23 || minute !in 0..59) return null
         return hour to minute
+    }
+
+    private fun showSameDayPrayerCache(zoneCode: String, reason: String) {
+        val kl = TimeZone.getTimeZone("Asia/Kuala_Lumpur")
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = kl }.format(Date())
+        val cachedZone = prefs.getString("prayer_cache_zone", null)
+        val cachedDate = prefs.getString("prayer_cache_date", null)
+        val raw = prefs.getString("prayer_cache_json", null)
+        val cached = if (cachedZone == zoneCode && cachedDate == today && !raw.isNullOrBlank()) {
+            runCatching { JSONObject(raw) }.getOrNull()
+        } else null
+        runOnUiThread {
+            if (cached == null) {
+                status.text = reason + " Tiada cache yang sepadan dengan tarikh dan zon hari ini. Sila semak jadual rasmi JAKIM."
+                return@runOnUiThread
+            }
+            latestPrayerData = cached
+            times.removeAllViews()
+            val labels = listOf("imsak" to "Imsak", "fajr" to "Subuh", "syuruk" to "Syuruk",
+                "dhuhr" to "Zohor", "asr" to "Asar", "maghrib" to "Maghrib / Berbuka", "isha" to "Isyak")
+            labels.forEach { item ->
+                val value = cached.optString(item.first)
+                if (value.isNotBlank() && value != "null") {
+                    times.addView(TextView(this).apply {
+                        text = item.second + "     " + value
+                        textSize = 16f
+                        setTextColor(Color.rgb(20, 75, 58))
+                        setPadding(15, 13, 15, 13)
+                        setBackgroundColor(Color.WHITE)
+                    }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 4 })
+                }
+            }
+            status.text = reason + " Cache bertarikh " + today + " untuk zon " + zoneCode +
+                ". Data cache mungkin belum mencerminkan pembetulan terkini; sahkan dengan JAKIM."
+            updatePrayerAlarms()
+        }
     }
 
     private fun updatePrayerAlarms() {
