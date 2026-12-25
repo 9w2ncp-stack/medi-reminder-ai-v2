@@ -12,9 +12,7 @@ import android.hardware.SensorManager
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import java.time.LocalDate
 
 /**
  * Opt-in step counter foreground service. Persists daily totals and the last
@@ -52,18 +50,20 @@ class StepTrackingService : Service(), SensorEventListener {
     override fun onSensorChanged(event: SensorEvent?) {
         if (event?.sensor?.type != Sensor.TYPE_STEP_COUNTER) return
         val raw = event.values.firstOrNull()?.toLong() ?: return
-        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        val today = LocalDate.now().toString()
         val oldDay = prefs.getString("counter_day", null)
         val oldRaw = prefs.getLong("last_raw_total", -1L)
-        var daily = if (oldDay == today) prefs.getLong("steps_$today", 0L) else 0L
-        if (oldRaw >= 0L && raw >= oldRaw) {
-            val delta = raw - oldRaw
-            daily = if (oldDay == today) daily + delta else delta
-        } else if (oldDay != today) {
-            daily = 0L
-        }
-        // If the sensor resets on reboot, retain today's accumulated total and
-        // establish a fresh raw baseline rather than subtracting a stale value.
+        val storedDaily = prefs.getLong("steps_$today", 0L).coerceAtLeast(0L)
+
+        // TYPE_STEP_COUNTER is cumulative since boot. On a new calendar day,
+        // establish a fresh baseline so yesterday's steps are never added to today.
+        // If the sensor resets after reboot, preserve today's accumulated total.
+        val daily = when {
+            oldDay != today -> 0L
+            oldRaw >= 0L && raw >= oldRaw -> storedDaily + (raw - oldRaw)
+            else -> storedDaily
+        }.coerceAtLeast(0L)
+
         prefs.edit()
             .putString("counter_day", today)
             .putLong("last_raw_total", raw)
@@ -98,8 +98,8 @@ class StepTrackingService : Service(), SensorEventListener {
             .build()
 
     private fun currentSteps(): Long {
-        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-        return prefs.getLong("steps_$today", 0L)
+        val today = LocalDate.now().toString()
+        return prefs.getLong("steps_$today", 0L).coerceAtLeast(0L)
     }
 
     private fun updateNotification(steps: Long) {
