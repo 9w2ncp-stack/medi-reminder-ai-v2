@@ -4105,6 +4105,13 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             }
             return
         }
+        if (requestCode == CREATE_BACKUP || requestCode == RESTORE_BACKUP) {
+            if (resultCode != RESULT_OK || data?.data == null) {
+                pendingBackupPassword?.fill(0.toChar())
+                pendingBackupPassword = null
+                return
+            }
+        }
         if (resultCode != RESULT_OK) return
         val uri: Uri? = data?.data
         val safeUri = uri ?: return
@@ -4123,7 +4130,9 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 if (requestCode == CREATE_BACKUP) {
                     val password = pendingBackupPassword ?: error("Kata laluan backup tiada.")
                     try {
-                        BackupRestore.export(this@MainActivity, safeUri, db, password)
+                        withContext(Dispatchers.IO) {
+                            BackupRestore.export(this@MainActivity, safeUri, db, password)
+                        }
                     } finally {
                         password.fill(0.toChar())
                         pendingBackupPassword = null
@@ -4132,7 +4141,9 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 } else if (requestCode == RESTORE_BACKUP) {
                     val password = pendingBackupPassword ?: error("Kata laluan backup tiada.")
                     try {
-                        BackupRestore.restore(this@MainActivity, safeUri, db, password)
+                        withContext(Dispatchers.IO) {
+                            BackupRestore.restore(this@MainActivity, safeUri, db, password)
+                        }
                     } finally {
                         password.fill(0.toChar())
                         pendingBackupPassword = null
