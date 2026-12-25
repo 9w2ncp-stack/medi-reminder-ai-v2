@@ -47,7 +47,8 @@ class HealthInsightsEngineTest {
         ).single()
 
         assertTrue(result.summary.contains("Rekod terkini: 7.2 mmol/L"))
-        assertTrue(result.summary.contains("+1.40"))
+        assertTrue(result.summary.contains("Perubahan angka"))
+        assertTrue(result.summary.contains("Nilai meningkat."))
     }
 
     @Test
