@@ -2499,6 +2499,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             listOf(category, title, visitDate, visitTime, facility, clinician, importantTime, followUpDate, notes).forEach {
                 addView(it, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
             }
+            addView(TextView(this@MainActivity).apply { text = AdvancedAiFeatures.documentPreview(extracted); textSize = 13f; setTextColor(muted); setPadding(0, dp(8), 0, dp(8)) }, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
             addView(textField, LayoutParams(-1, dp(190)))
         }
         AlertDialog.Builder(this).setTitle("Semak nota & simpan dokumen").setView(ScrollView(this).apply { addView(layout) })
