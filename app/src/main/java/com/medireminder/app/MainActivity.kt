@@ -1539,9 +1539,71 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         val provider = selectedAiProvider()
         card("Penyedia luar pilihan: ${provider.title}. Rekod kesihatan tidak dihantar secara automatik.")
         menuButton("💊", "Medical Draft AI", "Susun maklumat ubat sebagai draf untuk semakan") { aiMedicationDraft() }
+        menuButton("📈", "AI Health Insights", "Analisis trend rekod kesihatan profil aktif") { showAiHealthInsights() }
+        menuButton("📑", "AI Health Report", "Rumusan laporan kesihatan pintar") { showAiHealthReport() }
+        menuButton("🧠", "Personal Health Assistant", "Pembantu peribadi berdasarkan rekod profil aktif") { showHealthChat() }
         menuButton("💬", "Ask About Health AI", "Tanya soalan kesihatan atau fahami rekod") { showHealthChat() }
         menuButton("⚙️", "Tetapan Penyedia AI", "Pilih penyedia yang tersedia pada telefon") { showAiSettings() }
         button("Kembali ke Utama") { showHome() }
+    }
+
+    private fun showAiHealthInsights() {
+        if (!requirePatient()) return
+        base("AI Health Insights")
+        card("Analisis berdasarkan rekod yang dimasukkan untuk profil aktif sahaja. Perubahan bacaan bukan diagnosis dan tidak menentukan perubahan rawatan.")
+        lifecycleScope.launch {
+            val records = db.dao().records(selectedPatientId).first()
+            runOnUiThread {
+                if (records.isEmpty()) {
+                    card("Belum ada rekod kesihatan untuk dianalisis.")
+                } else {
+                    val insights = HealthInsightsEngine.analyze(records.map {
+                        HealthInsightsEngine.Reading(it.category, it.value, it.unit, it.recordedAt)
+                    })
+                    insights.forEach { item ->
+                        label(item.category)
+                        card(item.summary + if (item.caution.isBlank()) "" else "\n\n" + item.caution)
+                    }
+                    card("Nota: pastikan tarikh, unit dan cara pengukuran betul. Bincang perubahan yang membimbangkan dengan doktor atau ahli farmasi.")
+                }
+            }
+        }
+        button("Kembali ke MYMEDIVIA AI") { showAiHub() }
+    }
+
+    private fun showAiHealthReport() {
+        if (!requirePatient()) return
+        base("AI Health Report")
+        card("Laporan pintar merumuskan rekod sedia ada. Ia tidak menggantikan laporan atau tafsiran klinikal.")
+        lifecycleScope.launch {
+            val patient = db.dao().allPatients().firstOrNull { it.id == selectedPatientId }
+            val records = db.dao().records(selectedPatientId).first()
+            val medicines = db.dao().medicines(selectedPatientId).first()
+            val deterministic = HealthInsightsEngine.buildReport(
+                patientName = patient?.name ?: "Profil aktif",
+                readings = records.map { HealthInsightsEngine.Reading(it.category, it.value, it.unit, it.recordedAt) },
+                medicineLines = medicines.map { "${it.name} — ${it.dose}; ${it.instructions}" }
+            )
+            val report = if (records.isNotEmpty() && AiLocalEngine.installedModel(this@MainActivity) != null) {
+                runCatching {
+                    AiLocalEngine.generate(
+                        this@MainActivity,
+                        HealthInsightsEngine.reportPrompt(deterministic)
+                    )
+                }.getOrElse { deterministic + "\n\nRumusan AI generatif tidak tersedia: ${it.message ?: "ralat model"}." }
+            } else deterministic
+            runOnUiThread {
+                card(report)
+                button("Kongsi laporan") {
+                    val share = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, report)
+                    }
+                    startActivity(Intent.createChooser(share, "Kongsi laporan kesihatan"))
+                }
+                button("Kembali ke MYMEDIVIA AI") { showAiHub() }
+            }
+        }
     }
 
     private fun showAiSettings() {
@@ -1692,6 +1754,25 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         val medicines = if (selectedPatientId > 0L) db.dao().medicines(selectedPatientId).first() else emptyList()
         val records = if (selectedPatientId > 0L) db.dao().records(selectedPatientId).first() else emptyList()
         return when {
+            listOf("trend", "perubahan bacaan", "graf bacaan", "analisis bacaan").any { q.contains(it) } -> {
+                if (records.isEmpty()) "Belum ada rekod kesihatan untuk membina analisis trend profil aktif."
+                else {
+                    val insights = HealthInsightsEngine.analyze(records.map {
+                        HealthInsightsEngine.Reading(it.category, it.value, it.unit, it.recordedAt)
+                    })
+                    "Ringkasan trend rekod profil aktif:\n" + insights.joinToString("\n\n") {
+                        "• ${it.category}: ${it.summary} ${it.caution}"
+                    } + "\n\nIni perbandingan rekod sahaja, bukan diagnosis atau penilaian normal/abnormal."
+                }
+            }
+            listOf("laporan kesihatan", "buat laporan", "ringkasan kesihatan").any { q.contains(it) } -> {
+                val patient = db.dao().allPatients().firstOrNull { it.id == selectedPatientId }
+                HealthInsightsEngine.buildReport(
+                    patientName = patient?.name ?: "Profil aktif",
+                    readings = records.map { HealthInsightsEngine.Reading(it.category, it.value, it.unit, it.recordedAt) },
+                    medicineLines = medicines.map { "${it.name} — ${it.dose}; ${it.instructions}" }
+                )
+            }
             listOf("senarai ubat", "ubat saya", "ubat apa", "ubat yang", "ubat direkod").any { q.contains(it) } -> {
                 if (medicines.isEmpty()) "Belum ada ubat direkodkan untuk profil aktif."
                 else "Ubat yang direkodkan:\n" + medicines.joinToString("\n\n") { "• ${it.name} — ${it.dose}\nWaktu peringatan: ${it.time.ifBlank { "Belum ditetapkan" }}\nArahan: ${it.instructions.ifBlank { "Tiada catatan" }}" } +
