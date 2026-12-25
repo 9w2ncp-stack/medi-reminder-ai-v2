@@ -3370,14 +3370,28 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             background = rounded(Color.WHITE, dp(16).toFloat())
         }
         body.addView(stepCounterView, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
-        if (android.os.Build.VERSION.SDK_INT >= 29 && ContextCompat.checkSelfPermission(this, Manifest.permission.ACTIVITY_RECOGNITION) != PackageManager.PERMISSION_GRANTED) {
-            button("Benarkan akses aktiviti") {
+        val activityPermissionGranted = android.os.Build.VERSION.SDK_INT < 29 ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED
+        if (!activityPermissionGranted) {
+            button(tr("Benarkan akses aktiviti", "Allow activity access")) {
                 ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.ACTIVITY_RECOGNITION), 745)
             }
         } else {
-            startStepTracking()
+            val trackingEnabled = getSharedPreferences("medi_reminder_steps", MODE_PRIVATE)
+                .getBoolean("tracking_enabled", false)
+            if (trackingEnabled) {
+                card(tr("Pemantauan langkah sedang aktif di latar belakang.", "Step tracking is active in the background."))
+            } else {
+                button(tr("Mula Pemantauan Langkah", "Start Step Tracking")) {
+                    startStepTracking()
+                }
+            }
         }
-        button("Hentikan pemantauan langkah") { stopStepTracking(); refreshStepCountDisplay() }
+        button(tr("Hentikan pemantauan langkah", "Stop Step Tracking")) {
+            stopStepTracking()
+            refreshStepCountDisplay()
+            showActivity()
+        }
         button("Kembali") { stepCounterView = null; goBack() }
     }
 
