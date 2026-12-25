@@ -2989,8 +2989,12 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 }
                 fun updateRangeSummary() {
                     val end = if (rangeEnd.isBefore(rangeStart)) rangeStart else rangeEnd
+                    fun selectedDate(value: String): java.time.LocalDate? =
+                        runCatching { java.time.Instant.parse(value).atZone(java.time.ZoneId.systemDefault()).toLocalDate() }.getOrNull()
+                            ?: runCatching { java.time.LocalDateTime.parse(value).toLocalDate() }.getOrNull()
+                            ?: runCatching { java.time.LocalDate.parse(value.take(10)) }.getOrNull()
                     val selectedSessions = sessions.filter { session ->
-                        fitnessDate(session.startedAt)?.let { date -> !date.isBefore(rangeStart) && !date.isAfter(end) } == true
+                        selectedDate(session.startedAt)?.let { date -> !date.isBefore(rangeStart) && !date.isAfter(end) } == true
                     }
                     val selectedSteps = (0L..java.time.temporal.ChronoUnit.DAYS.between(rangeStart, end))
                         .sumOf { offset -> stepsOn(rangeStart.plusDays(offset)) }
