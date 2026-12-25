@@ -81,6 +81,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     private val RESTORE_BACKUP = 8102
     private val CREATE_REPORT_PDF = 8103
     private val PICK_MEDICINE_IMAGE = 8113
+    private val PICK_AI_MODEL = 8120
     private var pendingMedicineImageId: Long = 0L
     private var selectedMedicineImagePath: String = ""
     private var pendingReportText: String = ""
@@ -1532,9 +1533,11 @@ class MainActivity : FragmentActivity(), SensorEventListener {
 
     private fun showAiHub() {
         base("MYMEDIVIA AI")
-        card("Pembantu AI dalam paparan MYMEDIVIA. Pilih penyedia yang serasi dalam Tetapan AI. Mod setempat tidak memerlukan internet. Penyedia aplikasi luar hanya dibuka apabila anda sendiri menekan butang hantar.")
+        val installedModel = AiLocalEngine.installedModel(this)
+        card("Pembantu AI MYMEDIVIA mengutamakan pemprosesan setempat. Model offline pilihan boleh dipasang melalui Tetapan AI.")
+        card(if (installedModel != null) "AI OFFLINE: MODEL TERSEDIA · ${installedModel.length() / (1024L * 1024L)} MB" else "AI OFFLINE: SMART PARSER AKTIF · Model generatif belum dipasang.")
         val provider = selectedAiProvider()
-        card("Penyedia dipilih: ${provider.title}")
+        card("Penyedia luar pilihan: ${provider.title}. Rekod kesihatan tidak dihantar secara automatik.")
         menuButton("💊", "Medical Draft AI", "Susun maklumat ubat sebagai draf untuk semakan") { aiMedicationDraft() }
         menuButton("💬", "Ask About Health AI", "Tanya soalan kesihatan atau fahami rekod") { showHealthChat() }
         menuButton("⚙️", "Tetapan Penyedia AI", "Pilih penyedia yang tersedia pada telefon") { showAiSettings() }
@@ -1559,8 +1562,32 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             Toast.makeText(this, "Penyedia AI dipilih: ${chosen.title}", Toast.LENGTH_LONG).show()
             showAiSettings()
         }
-        card("Privasi: MYMEDIVIA tidak menghantar rekod pesakit secara automatik. Jika anda memilih aplikasi luar, hanya teks soalan yang anda pilih untuk dihantar akan dikongsi selepas anda menekan butang hantar. Semak polisi privasi aplikasi tersebut.")
-        card("Jika tiada aplikasi AI yang serasi, MYMEDIVIA Smart Parser dan panduan offline masih boleh digunakan.")
+        divider()
+        label("MODEL AI OFFLINE · LITERT-LM")
+        val installed = AiLocalEngine.installedModel(this)
+        card(if (installed != null) "MODEL DIPASANG · ${installed.length() / (1024L * 1024L)} MB\nModel berjalan pada telefon. Penggunaan RAM dan kelajuan bergantung pada model serta peranti." else "MODEL BELUM DIPASANG\nSmart Parser masih tersedia. Untuk sembang generatif offline, pilih fail .litertlm yang serasi.")
+        button(if (installed != null) "Ganti Model AI Offline" else "Pasang Model AI Offline") {
+            val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+            }
+            startActivityForResult(picker, PICK_AI_MODEL)
+        }
+        if (installed != null) {
+            button("Buang Model AI Offline") {
+                AlertDialog.Builder(this)
+                    .setTitle("Buang model AI?")
+                    .setMessage("Fail model sahaja akan dipadam. Rekod kesihatan, ubat dan profil tidak terjejas.")
+                    .setNegativeButton("Batal", null)
+                    .setPositiveButton("Buang") { _, _ ->
+                        AiLocalEngine.close()
+                        installed.delete()
+                        showAiSettings()
+                    }.show()
+            }
+        }
+        card("Privasi: model offline dan konteks profil diproses pada telefon. Penyedia luar hanya menerima teks soalan selepas pengesahan anda; rekod pesakit tidak dilampirkan secara automatik.")
+        card("AI memberi maklumat umum sahaja. Ia bukan diagnosis dan tidak boleh mengubah dos atau arahan rawatan.")
         button("Kembali ke MYMEDIVIA AI") { showAiHub() }
     }
 
@@ -1632,8 +1659,28 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                     }.show()
             } else {
                 lifecycleScope.launch {
-                    val reply = answerOfflineHealthQuestion(q)
-                    runOnUiThread { addMessage("MYMEDIVIA Smart Parser", reply, false) }
+                    val reply = runCatching {
+                        val model = AiLocalEngine.installedModel(this@MainActivity)
+                        if (model == null) {
+                            answerOfflineHealthQuestion(q)
+                        } else {
+                            val medicines = if (selectedPatientId > 0L) db.dao().medicines(selectedPatientId).first() else emptyList()
+                            val records = if (selectedPatientId > 0L) db.dao().records(selectedPatientId).first() else emptyList()
+                            val contextText = buildString {
+                                appendLine("Rekod ubat profil aktif (data setempat):")
+                                medicines.forEach { appendLine("- ${it.name}; dos direkod: ${it.dose}; masa: ${it.time}; arahan: ${it.instructions}") }
+                                appendLine("Rekod kesihatan terkini:")
+                                records.take(20).forEach { appendLine("- ${it.category}: ${it.value} ${it.unit}; tarikh: ${it.recordedAt}") }
+                            }
+                            AiLocalEngine.generate(
+                                this@MainActivity,
+                                "Anda ialah pembantu maklumat kesihatan MYMEDIVIA. Jawab dalam Bahasa Melayu Malaysia dengan jelas. Gunakan hanya konteks yang diberi; jika maklumat tiada, nyatakan tidak diketahui. Jangan membuat diagnosis, jangan cadangkan mula/henti ubat atau ubah dos. Untuk keputusan rawatan, arahkan pengguna berbincang dengan doktor atau ahli farmasi. Jika kecemasan, minta bantuan orang dewasa dipercayai dan perkhidmatan kecemasan.\n\nKONTEKS PROFIL AKTIF:\n<context>\n${contextText.take(12000)}\n</context>\nSOALAN:\n${q.take(2000)}"
+                            )
+                        }
+                    }.getOrElse { error ->
+                        "AI offline tidak dapat dimulakan: ${error.message ?: "ralat tidak diketahui"}. Semak keserasian fail model atau gunakan Smart Parser."
+                    }
+                    runOnUiThread { addMessage(if (AiLocalEngine.installedModel(this@MainActivity) != null) "MYMEDIVIA AI Offline" else "MYMEDIVIA Smart Parser", reply, false) }
                 }
             }
         }
@@ -4049,6 +4096,47 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     @Deprecated("Use of Activity Result API can be added in a later UI refactor")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == PICK_AI_MODEL) {
+            if (resultCode == RESULT_OK) {
+                val picked = data?.data
+                if (picked != null) lifecycleScope.launch {
+                    val result = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val displayName = contentResolver.query(picked, null, null, null, null)?.use { cursor ->
+                                val index = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                                if (index >= 0 && cursor.moveToFirst()) cursor.getString(index) else null
+                            }.orEmpty()
+                            require(displayName.endsWith(".litertlm", ignoreCase = true)) { "Pilih fail model berformat .litertlm." }
+                            val folder = File(filesDir, "ai_models").apply { mkdirs() }
+                            val target = File(folder, "mymedivia-model.litertlm")
+                            val temporary = File(folder, "mymedivia-model.litertlm.part")
+                            val backup = File(folder, "mymedivia-model.previous")
+                            contentResolver.openInputStream(picked)?.use { input ->
+                                temporary.outputStream().use { output -> input.copyTo(output) }
+                            } ?: error("Fail model tidak dapat dibaca.")
+                            require(temporary.length() >= 5L * 1024L * 1024L) { "Fail model terlalu kecil atau tidak lengkap." }
+                            if (backup.exists()) backup.delete()
+                            if (target.exists()) check(target.renameTo(backup)) { "Model sedia ada tidak dapat dilindungi." }
+                            if (!temporary.renameTo(target)) {
+                                if (backup.exists()) backup.renameTo(target)
+                                error("Model baharu tidak dapat dipasang.")
+                            }
+                            backup.delete()
+                            target.length()
+                        }.onFailure { File(filesDir, "ai_models/mymedivia-model.litertlm.part").delete() }
+                    }
+                    result.onSuccess { size ->
+                        AiLocalEngine.close()
+                        Toast.makeText(this@MainActivity, "Model AI disimpan (${size / (1024L * 1024L)} MB).", Toast.LENGTH_LONG).show()
+                        showAiSettings()
+                    }.onFailure { error ->
+                        Toast.makeText(this@MainActivity, "Gagal memasang model: ${error.message}", Toast.LENGTH_LONG).show()
+                        showAiSettings()
+                    }
+                }
+            }
+            return
+        }
         if (requestCode == PICK_MEDICINE_IMAGE) {
             if (resultCode == RESULT_OK) {
                 val picked = data?.data
