@@ -17,14 +17,14 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Opt-in step counter foreground service. Persists daily totals and the last
- * cumulative sensor value so process restarts and device reboots do not erase
- * steps already counted for the current day.
+ * Opt-in step counter foreground service. Step totals and sensor baselines are
+ * isolated by the profile selected when tracking starts.
  */
 class StepTrackingService : Service(), SensorEventListener {
     private lateinit var sensorManager: SensorManager
     private val prefs by lazy { getSharedPreferences(PREFS, MODE_PRIVATE) }
     private var listening = false
+    private var patientId: Long = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -33,14 +33,21 @@ class StepTrackingService : Service(), SensorEventListener {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP || !prefs.getBoolean("tracking_enabled", false)) {
+        patientId = intent?.getLongExtra(EXTRA_PATIENT_ID, 0L)
+            ?.takeIf { it > 0L }
+            ?: prefs.getLong(KEY_TRACKING_PATIENT_ID, 0L)
+        if (intent?.action == ACTION_STOP ||
+            !prefs.getBoolean(KEY_TRACKING_ENABLED, false) ||
+            patientId <= 0L
+        ) {
             stopTracking()
             return START_NOT_STICKY
         }
+        prefs.edit().putLong(KEY_TRACKING_PATIENT_ID, patientId).apply()
         startForeground(NOTIFICATION_ID, notification())
         val sensor = sensorManager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
         if (sensor == null) {
-            prefs.edit().putBoolean("sensor_unavailable", true).putBoolean("tracking_enabled", false).apply()
+            prefs.edit().putBoolean(KEY_TRACKING_ENABLED, false).apply()
             stopTracking()
             return START_NOT_STICKY
         }
@@ -50,12 +57,12 @@ class StepTrackingService : Service(), SensorEventListener {
     }
 
     override fun onSensorChanged(event: SensorEvent?) {
-        if (event?.sensor?.type != Sensor.TYPE_STEP_COUNTER) return
+        if (patientId <= 0L || event?.sensor?.type != Sensor.TYPE_STEP_COUNTER) return
         val raw = event.values.firstOrNull()?.toLong() ?: return
-        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-        val oldDay = prefs.getString("counter_day", null)
-        val oldRaw = prefs.getLong("last_raw_total", -1L)
-        var daily = if (oldDay == today) prefs.getLong("steps_$today", 0L) else 0L
+        val today = todayKey()
+        val oldDay = prefs.getString(counterDayKey(patientId), null)
+        val oldRaw = prefs.getLong(lastRawKey(patientId), -1L)
+        var daily = if (oldDay == today) prefs.getLong(stepsKey(patientId, today), 0L) else 0L
         if (oldRaw >= 0L && raw >= oldRaw) {
             val delta = raw - oldRaw
             daily = if (oldDay == today) daily + delta else delta
@@ -65,9 +72,9 @@ class StepTrackingService : Service(), SensorEventListener {
         // If the sensor resets on reboot, retain today's accumulated total and
         // establish a fresh raw baseline rather than subtracting a stale value.
         prefs.edit()
-            .putString("counter_day", today)
-            .putLong("last_raw_total", raw)
-            .putLong("steps_$today", daily)
+            .putString(counterDayKey(patientId), today)
+            .putLong(lastRawKey(patientId), raw)
+            .putLong(stepsKey(patientId, today), daily)
             .apply()
         updateNotification(daily)
     }
@@ -97,14 +104,14 @@ class StepTrackingService : Service(), SensorEventListener {
             .setOnlyAlertOnce(true)
             .build()
 
-    private fun currentSteps(): Long {
-        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-        return prefs.getLong("steps_$today", 0L)
-    }
+    private fun currentSteps(): Long =
+        if (patientId > 0L) prefs.getLong(stepsKey(patientId, todayKey()), 0L) else 0L
 
     private fun updateNotification(steps: Long) {
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(steps))
     }
+
+    private fun todayKey(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
     override fun onDestroy() {
         if (listening) sensorManager.unregisterListener(this)
@@ -117,8 +124,15 @@ class StepTrackingService : Service(), SensorEventListener {
     companion object {
         const val ACTION_START = "com.medireminder.app.action.START_STEP_TRACKING"
         const val ACTION_STOP = "com.medireminder.app.action.STOP_STEP_TRACKING"
-        private const val PREFS = "medi_reminder_steps"
+        const val EXTRA_PATIENT_ID = "com.medireminder.app.extra.STEP_PROFILE_ID"
+        const val PREFS = "medi_reminder_steps"
+        const val KEY_TRACKING_ENABLED = "tracking_enabled"
+        const val KEY_TRACKING_PATIENT_ID = "tracking_patient_id"
         private const val CHANNEL_ID = "mymedivia_steps"
         private const val NOTIFICATION_ID = 7451
+
+        internal fun stepsKey(patientId: Long, date: String) = "steps_${patientId}_$date"
+        internal fun counterDayKey(patientId: Long) = "counter_day_$patientId"
+        internal fun lastRawKey(patientId: Long) = "last_raw_total_$patientId"
     }
 }
