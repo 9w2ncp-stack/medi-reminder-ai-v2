@@ -87,13 +87,58 @@ object ReminderScheduler {
                 putExtra("medicineStartDate", medicine.startDate)
                 putExtra("medicineIntervalDays", MedicineRecurrence.intervalDays(medicine.instructions))
                 putExtra("scheduledTime", value)
+                putExtra("medicineRequestCode", medicineRequestCode(medicine.id, index))
             }
             val pi = PendingIntent.getBroadcast(
                 context, medicineRequestCode(medicine.id, index), intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
+            if (canScheduleExactAlarms(alarm)) {
+                alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, first.timeInMillis, pi)
+            } else {
+                // Android may defer this fallback while idle; the app still schedules
+                // reminders when exact-alarm access has not been granted by the user.
+                alarm.setInexactRepeating(
+                    AlarmManager.RTC_WAKEUP, first.timeInMillis, AlarmManager.INTERVAL_DAY, pi
+                )
+            }
+        }
+    }
+
+    private fun canScheduleExactAlarms(alarm: AlarmManager): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarm.canScheduleExactAlarms()
+
+    /**
+     * Exact alarms are one-shot. Re-arm the next daily occurrence after delivery so
+     * medication reminders remain precise without using an inexact repeating alarm.
+     */
+    fun scheduleNextMedicineAlarm(context: Context, intent: Intent) {
+        val time = intent.getStringExtra("scheduledTime") ?: return
+        val requestCode = intent.getIntExtra("medicineRequestCode", -1)
+        if (requestCode < 0) return
+        val parts = time.split(':')
+        if (parts.size != 2) return
+        val hour = parts[0].toIntOrNull() ?: return
+        val minute = parts[1].toIntOrNull() ?: return
+        if (hour !in 0..23 || minute !in 0..59) return
+
+        val next = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, hour)
+            set(Calendar.MINUTE, minute)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+            if (timeInMillis <= System.currentTimeMillis()) add(Calendar.DAY_OF_YEAR, 1)
+        }
+        val pending = PendingIntent.getBroadcast(
+            context, requestCode, Intent(intent),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        if (canScheduleExactAlarms(alarm)) {
+            alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.timeInMillis, pending)
+        } else {
             alarm.setInexactRepeating(
-                AlarmManager.RTC_WAKEUP, first.timeInMillis, AlarmManager.INTERVAL_DAY, pi
+                AlarmManager.RTC_WAKEUP, next.timeInMillis, AlarmManager.INTERVAL_DAY, pending
             )
         }
     }
