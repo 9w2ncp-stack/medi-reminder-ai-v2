@@ -404,7 +404,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             val permissionGranted = android.os.Build.VERSION.SDK_INT < 29 ||
                 ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED
             val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
-            val steps = getSharedPreferences("medi_reminder_steps", MODE_PRIVATE).getLong("steps_$today", 0L)
+            val steps = getSharedPreferences("medi_reminder_steps", MODE_PRIVATE).getLong(StepTrackingService.stepsKey(selectedPatientId, today), 0L)
             text = when {
                 !sensorAvailable -> "👟  " + tr("Sensor langkah tidak tersedia", "Step sensor unavailable")
                 !permissionGranted -> "👟  " + tr("Tekan untuk aktifkan kiraan langkah", "Tap to enable step counting")
@@ -3088,7 +3088,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 val weekStart = today.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
                 val monthStart = today.withDayOfMonth(1)
                 fun stepsOn(date: java.time.LocalDate): Long =
-                    stepPrefs.getLong("steps_${date}", 0L).coerceAtLeast(0L)
+                    stepPrefs.getLong(StepTrackingService.stepsKey(selectedPatientId, date.toString()), 0L).coerceAtLeast(0L)
                 val stepsToday = stepsOn(today)
                 val stepsWeek = (0L..java.time.temporal.ChronoUnit.DAYS.between(weekStart, today))
                     .sumOf { offset -> stepsOn(weekStart.plusDays(offset)) }
@@ -3632,8 +3632,13 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             return
         }
         stepTrackingActive = true
-        getSharedPreferences("medi_reminder_steps", MODE_PRIVATE).edit().putBoolean("tracking_enabled", true).apply()
-        val serviceIntent = Intent(this, StepTrackingService::class.java).apply { action = StepTrackingService.ACTION_START }
+        getSharedPreferences("medi_reminder_steps", MODE_PRIVATE).edit()
+            .putBoolean(StepTrackingService.KEY_TRACKING_ENABLED, true)
+            .putLong(StepTrackingService.KEY_TRACKING_PATIENT_ID, selectedPatientId).apply()
+        val serviceIntent = Intent(this, StepTrackingService::class.java).apply {
+            action = StepTrackingService.ACTION_START
+            putExtra(StepTrackingService.EXTRA_PATIENT_ID, selectedPatientId)
+        }
         try {
             if (android.os.Build.VERSION.SDK_INT >= 26) ContextCompat.startForegroundService(this, serviceIntent)
             else startService(serviceIntent)
@@ -3647,14 +3652,14 @@ class MainActivity : FragmentActivity(), SensorEventListener {
 
     private fun stopStepTracking() {
         stepTrackingActive = false
-        getSharedPreferences("medi_reminder_steps", MODE_PRIVATE).edit().putBoolean("tracking_enabled", false).apply()
+        getSharedPreferences("medi_reminder_steps", MODE_PRIVATE).edit().putBoolean(StepTrackingService.KEY_TRACKING_ENABLED, false).apply()
         stopService(Intent(this, StepTrackingService::class.java))
         stepCounterView = null
     }
 
     private fun refreshStepCountDisplay() {
         val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
-        val steps = getSharedPreferences("medi_reminder_steps", MODE_PRIVATE).getLong("steps_$today", 0L)
+        val steps = getSharedPreferences("medi_reminder_steps", MODE_PRIVATE).getLong(StepTrackingService.stepsKey(selectedPatientId, today), 0L)
         stepCounterView?.text = "👟  $steps langkah hari ini"
         headerStepsView?.text = "👟  $steps " + tr("langkah hari ini", "steps today")
     }
