@@ -1562,7 +1562,6 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             Toast.makeText(this, "Penyedia AI dipilih: ${chosen.title}", Toast.LENGTH_LONG).show()
             showAiSettings()
         }
-        divider()
         label("MODEL AI OFFLINE · LITERT-LM")
         val installed = AiLocalEngine.installedModel(this)
         card(if (installed != null) "MODEL DIPASANG · ${installed.length() / (1024L * 1024L)} MB\nModel berjalan pada telefon. Penggunaan RAM dan kelajuan bergantung pada model serta peranti." else "MODEL BELUM DIPASANG\nSmart Parser masih tersedia. Untuk sembang generatif offline, pilih fail .litertlm yang serasi.")
