@@ -103,6 +103,40 @@ class BackupRestoreFitnessTest {
         }
     }
 
+    @Test
+    fun medicineImagesRoundTripThroughEncryptedBackup() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val source = inMemoryDatabase()
+        val destination = inMemoryDatabase()
+        val backup = File(context.cacheDir, "medicine-image-roundtrip-${System.nanoTime()}.backup")
+        val imageFolder = File(context.filesDir, "medicine_images").apply { mkdirs() }
+        val image = File(imageFolder, "backup-test-${System.nanoTime()}.img")
+        val imageBytes = byteArrayOf(12, 34, 56, 78, 90)
+        val password = "Restore-Test-Password-2026".toCharArray()
+
+        try {
+            source.dao().addPatient(Patient(id = 7101L, name = "Medicine Image Profile", ownerUid = "test-owner"))
+            image.writeBytes(imageBytes)
+            source.dao().addMedicine(
+                Medicine(id = 7102L, patientId = 7101L, name = "Test Medicine", dose = "1/2 tablet",
+                    time = "08:00", imagePath = image.absolutePath)
+            )
+
+            BackupRestore.export(context, Uri.fromFile(backup), source, password)
+            BackupRestore.restore(context, Uri.fromFile(backup), destination, password)
+
+            val restored = destination.dao().allMedicines().single()
+            assertTrue(restored.imagePath.isNotBlank())
+            assertTrue(File(restored.imagePath).isFile)
+            assertTrue(imageBytes.contentEquals(File(restored.imagePath).readBytes()))
+        } finally {
+            source.close()
+            destination.close()
+            backup.delete()
+            image.delete()
+        }
+    }
+
     private fun inMemoryDatabase(): AppDatabase =
         Room.inMemoryDatabaseBuilder(
             InstrumentationRegistry.getInstrumentation().targetContext,
