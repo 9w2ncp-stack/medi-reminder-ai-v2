@@ -52,6 +52,20 @@ class HealthInsightsEngineTest {
     }
 
     @Test
+    fun trendDoesNotSkipAnUnparseableLatestReading() {
+        val result = HealthInsightsEngine.analyze(
+            listOf(
+                HealthInsightsEngine.Reading("Gula darah", "5.8", "mmol/L", "2026-12-01"),
+                HealthInsightsEngine.Reading("Gula darah", "6.1", "mmol/L", "2026-12-02"),
+                HealthInsightsEngine.Reading("Gula darah", "Tidak pasti", "mmol/L", "2026-12-03")
+            )
+        ).single()
+
+        assertTrue(result.summary.contains("Rekod terkini: Tidak pasti mmol/L"))
+        assertFalse(result.summary.contains("Perubahan angka"))
+    }
+
+    @Test
     fun reportIncludesProfileReadingsAndSafetyNotice() {
         val report = HealthInsightsEngine.buildReport(
             patientName = "Profil ujian",
