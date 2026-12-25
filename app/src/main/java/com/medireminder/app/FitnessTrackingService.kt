@@ -162,6 +162,7 @@ class FitnessTrackingService : Service() {
                     .put("endPlace", endPlace)
                     .put("weather", weather)
                     .put("maxSpeedKmh", maxSpeedKmh)
+                    .put("metValue", met)
                     .put("caloriesEstimated", caloriesEstimate > 0.0)
                     .toString()
                 database.fitnessDao().addSession(
