@@ -31,7 +31,11 @@ object BackupRestore {
                 dao.allMedicines().forEach { put(JSONObject()
                     .put("id", it.id).put("patientId", it.patientId).put("name", it.name)
                     .put("dose", it.dose).put("time", it.time).put("instructions", it.instructions)
-                    .put("active", it.active).put("startDate", it.startDate)) }
+                    .put("active", it.active).put("startDate", it.startDate)
+                    .put("imageBase64", runCatching {
+                        val image = it.imagePath.takeIf { p -> p.isNotBlank() }?.let(::File)
+                        if (image != null && image.isFile) Base64.encodeToString(image.readBytes(), Base64.NO_WRAP) else ""
+                    }.getOrDefault(""))) }
             })
             .put("appointments", JSONArray().apply {
                 dao.allAppointments().forEach { put(JSONObject()
@@ -186,8 +190,20 @@ object BackupRestore {
 
         val medicines = (0 until arr("medicines").length()).map { i ->
             val o = arr("medicines").getJSONObject(i)
-            Medicine(o.getLong("id"), o.getLong("patientId"), o.getString("name"),
-                o.optString("dose"), o.optString("time"), o.optString("instructions"), o.optBoolean("active", true), o.optString("startDate", ""))
+            run {
+                val imageBytes = runCatching { Base64.decode(o.optString("imageBase64"), Base64.DEFAULT) }
+                    .getOrElse { throw IllegalArgumentException("Data imej ubat dalam backup tidak sah.") }
+                val imagePath = if (imageBytes.isNotEmpty()) {
+                    val folder = File(context.filesDir, "medicine_images").apply { mkdirs() }
+                    val imageFile = File(folder, "restored_${o.getLong("id")}_${System.currentTimeMillis()}_${System.nanoTime()}.img")
+                    imageFile.writeBytes(imageBytes)
+                    stagedDocumentFiles.add(imageFile)
+                    imageFile.absolutePath
+                } else ""
+                Medicine(o.getLong("id"), o.getLong("patientId"), o.getString("name"),
+                    o.optString("dose"), o.optString("time"), o.optString("instructions"),
+                    o.optBoolean("active", true), o.optString("startDate", ""), imagePath)
+            }
         }
         val appointments = (0 until arr("appointments").length()).map { i ->
             val o = arr("appointments").getJSONObject(i)
