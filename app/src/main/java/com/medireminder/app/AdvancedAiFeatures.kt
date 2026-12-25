@@ -35,10 +35,13 @@ object AdvancedAiFeatures {
                 val latest = ordered.last()
                 val unit = latest.unit.trim()
                 val comparable = ordered.filter { it.unit.trim().equals(unit, true) }
-                    .mapNotNull { parseSimpleNumber(it.value) }
-                val direction = if (comparable.size < 2) "Data belum mencukupi" else when {
-                    comparable.last() > comparable.first() -> "Meningkat"
-                    comparable.last() < comparable.first() -> "Menurun"
+                val firstValue = comparable.firstOrNull()?.let { parseSimpleNumber(it.value) }
+                val latestComparableValue = parseSimpleNumber(latest.value)
+                val direction = if (comparable.size < 2 || firstValue == null || latestComparableValue == null) {
+                    "Data belum mencukupi"
+                } else when {
+                    latestComparableValue > firstValue -> "Meningkat"
+                    latestComparableValue < firstValue -> "Menurun"
                     else -> "Tiada perubahan angka"
                 }
                 TrendSummary(
@@ -116,7 +119,7 @@ object AdvancedAiFeatures {
             appendLine("Baris teks dibaca: ${lines.size}")
             appendLine("Tarikh yang mungkin ditemui: ${dates.joinToString().ifBlank { "Tiada tarikh jelas" }}")
             appendLine()
-            append(lines.take(12).joinToString("\n"))
+            append(lines.take(12).joinToString("\\n"))
             appendLine()
             appendLine()
             append("Semak setiap butiran dengan dokumen asal. OCR boleh tersalah membaca nombor, unit, nama dan tarikh.")
