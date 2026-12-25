@@ -2837,18 +2837,73 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     private fun showFitness() {
         if (!requirePatient()) return
         base(tr("Fitness & Aktiviti", "Fitness & Activity"))
-        card(tr("Rekod kecergasan disimpan mengikut profil keluarga yang dipilih. GPS memerlukan kebenaran lokasi dan boleh menggunakan bateri tambahan. Rekod yang telah disimpan boleh dibuka semula dan dicetak sebagai PDF.", "Fitness records are saved under the selected family profile. GPS requires location permission and may use additional battery. Saved records can be reopened and exported as PDF."))
+        card(tr("Rekod kecergasan disimpan mengikut profil keluarga yang dipilih. Kiraan langkah dibaca daripada sensor telefon; GPS memerlukan kebenaran lokasi dan boleh menggunakan bateri tambahan.", "Fitness records are saved under the selected family profile. Step counts come from the phone sensor; GPS requires location permission and may use additional battery."))
+
         lifecycleScope.launch {
             val sessions = db.fitnessDao().sessionsForProfile(selectedPatientId).first()
             val metrics = db.fitnessDao().metricsForProfile(selectedPatientId).first()
             val goals = db.fitnessDao().activeGoalsForProfile(selectedPatientId).first()
+            val stepPrefs = getSharedPreferences("medi_reminder_steps", MODE_PRIVATE)
             runOnUiThread {
-                val km = sessions.sumOf { it.distanceMeters } / 1000.0
-                val mins = sessions.sumOf { it.durationSeconds } / 60
-                card(tr("Jumlah aktiviti: ${sessions.size}\nMasa direkodkan: ${mins} minit\nJarak GPS: ${"%.2f".format(Locale.US, km)} km\nSasaran aktif: ${goals.size}", "Activities: ${sessions.size}\nRecorded time: ${mins} min\nGPS distance: ${"%.2f".format(Locale.US, km)} km\nActive goals: ${goals.size}"))
                 val today = java.time.LocalDate.now()
                 val weekStart = today.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
                 val monthStart = today.withDayOfMonth(1)
+                fun stepsOn(date: java.time.LocalDate): Long =
+                    stepPrefs.getLong("steps_${date}", 0L).coerceAtLeast(0L)
+                val stepsToday = stepsOn(today)
+                val stepsWeek = (0L..java.time.temporal.ChronoUnit.DAYS.between(weekStart, today))
+                    .sumOf { offset -> stepsOn(weekStart.plusDays(offset)) }
+                val stepsMonth = (0L..java.time.temporal.ChronoUnit.DAYS.between(monthStart, today))
+                    .sumOf { offset -> stepsOn(monthStart.plusDays(offset)) }
+                val stepSeries = (6L downTo 0L).map { offset ->
+                    val date = today.minusDays(offset)
+                    date to stepsOn(date)
+                }
+
+                val km = sessions.sumOf { it.distanceMeters } / 1000.0
+                val mins = sessions.sumOf { it.durationSeconds } / 60
+                card(tr("RINGKASAN AKTIVITI\nAktiviti direkodkan: ${sessions.size}\nMasa aktiviti: ${mins} minit\nJarak GPS: ${"%.2f".format(Locale.US, km)} km\nSasaran aktif: ${goals.size}", "ACTIVITY SUMMARY\nRecorded activities: ${sessions.size}\nActivity time: ${mins} min\nGPS distance: ${"%.2f".format(Locale.US, km)} km\nActive goals: ${goals.size}"))
+
+                label(tr("STATISTIK LANGKAH", "STEP STATISTICS"))
+                card(tr("Hari ini: ${stepsToday} langkah\nMinggu ini: ${stepsWeek} langkah\nBulan ini: ${stepsMonth} langkah", "Today: ${stepsToday} steps\nThis week: ${stepsWeek} steps\nThis month: ${stepsMonth} steps"))
+                label(tr("GRAFIK LANGKAH · 7 HARI", "STEP GRAPH · 7 DAYS"))
+                val chart = object : View(this@MainActivity) {
+                    private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = green; style = Paint.Style.FILL }
+                    private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(220, 229, 224); strokeWidth = dp(1).toFloat() }
+                    private val axisPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = muted; textSize = dp(10).toFloat(); textAlign = Paint.Align.RIGHT }
+                    private val dayPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink; textSize = dp(10).toFloat(); textAlign = Paint.Align.CENTER }
+                    override fun onDraw(canvas: android.graphics.Canvas) {
+                        super.onDraw(canvas)
+                        val left = dp(48).toFloat()
+                        val right = width - dp(12).toFloat()
+                        val top = dp(16).toFloat()
+                        val bottom = height - dp(32).toFloat()
+                        if (right <= left || bottom <= top) return
+                        val maxSteps = maxOf(1000L, stepSeries.maxOfOrNull { it.second } ?: 0L)
+                        for (i in 0..4) {
+                            val fraction = i / 4f
+                            val y = bottom - (bottom - top) * fraction
+                            canvas.drawLine(left, y, right, y, gridPaint)
+                            val value = (maxSteps * i / 4L)
+                            canvas.drawText(String.format(Locale.US, "%,d", value), left - dp(7), y + dp(4), axisPaint)
+                        }
+                        val slot = (right - left) / 7f
+                        val barWidth = (slot * 0.56f).coerceAtLeast(dp(8).toFloat())
+                        stepSeries.forEachIndexed { index, entry ->
+                            val barHeight = (bottom - top) * (entry.second.toFloat() / maxSteps.toFloat())
+                            val x = left + slot * index + (slot - barWidth) / 2f
+                            canvas.drawRoundRect(x, bottom - barHeight, x + barWidth, bottom, dp(4).toFloat(), dp(4).toFloat(), barPaint)
+                            val dayLabel = entry.first.dayOfMonth.toString()
+                            canvas.drawText(dayLabel, x + barWidth / 2f, height - dp(10).toFloat(), dayPaint)
+                        }
+                    }
+                }.apply {
+                    minimumHeight = dp(190)
+                    setBackgroundColor(Color.WHITE)
+                }
+                body.addView(chart, LayoutParams(-1, dp(205)))
+                card(tr("Nombor di bawah graf ialah tarikh bulan. Data sejarah bermula daripada hari yang direkodkan oleh sensor telefon.", "Numbers below the graph are calendar dates. Historical data starts from days recorded by the phone sensor."))
+
                 fun fitnessDate(value: String): java.time.LocalDate? =
                     runCatching { java.time.Instant.parse(value).atZone(java.time.ZoneId.systemDefault()).toLocalDate() }.getOrNull()
                         ?: runCatching { java.time.LocalDateTime.parse(value).toLocalDate() }.getOrNull()
@@ -2857,11 +2912,36 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 val thisMonth = sessions.filter { fitnessDate(it.startedAt)?.let { d -> !d.isBefore(monthStart) && !d.isAfter(today) } == true }
                 val weekKm = thisWeek.sumOf { it.distanceMeters } / 1000.0
                 val monthKm = thisMonth.sumOf { it.distanceMeters } / 1000.0
-                card(tr("KEMAJUAN MINGGU INI\nAktiviti: ${thisWeek.size} · Masa: ${thisWeek.sumOf { it.durationSeconds } / 60} minit · Jarak: ${"%.2f".format(Locale.US, weekKm)} km", "THIS WEEK\nActivities: ${thisWeek.size} · Time: ${thisWeek.sumOf { it.durationSeconds } / 60} min · Distance: ${"%.2f".format(Locale.US, weekKm)} km"))
-                card(tr("KEMAJUAN BULAN INI\nAktiviti: ${thisMonth.size} · Masa: ${thisMonth.sumOf { it.durationSeconds } / 60} minit · Jarak: ${"%.2f".format(Locale.US, monthKm)} km", "THIS MONTH\nActivities: ${thisMonth.size} · Time: ${thisMonth.sumOf { it.durationSeconds } / 60} min · Distance: ${"%.2f".format(Locale.US, monthKm)} km"))
+                card(tr("KEMAJUAN MINGGU INI\nAktiviti: ${thisWeek.size} · Masa: ${thisWeek.sumOf { it.durationSeconds } / 60} minit · Jarak: ${"%.2f".format(Locale.US, weekKm)} km\nLangkah: ${stepsWeek}", "THIS WEEK\nActivities: ${thisWeek.size} · Time: ${thisWeek.sumOf { it.durationSeconds } / 60} min · Distance: ${"%.2f".format(Locale.US, weekKm)} km\nSteps: ${stepsWeek}"))
+                card(tr("KEMAJUAN BULAN INI\nAktiviti: ${thisMonth.size} · Masa: ${thisMonth.sumOf { it.durationSeconds } / 60} minit · Jarak: ${"%.2f".format(Locale.US, monthKm)} km\nLangkah: ${stepsMonth}", "THIS MONTH\nActivities: ${thisMonth.size} · Time: ${thisMonth.sumOf { it.durationSeconds } / 60} min · Distance: ${"%.2f".format(Locale.US, monthKm)} km\nSteps: ${stepsMonth}"))
+
+                fun metFor(session: FitnessSession): Double {
+                    val saved = runCatching {
+                        if (session.notes.startsWith(FitnessTrackingService.META_PREFIX)) {
+                            org.json.JSONObject(session.notes.removePrefix(FitnessTrackingService.META_PREFIX)).optDouble("metValue", 0.0)
+                        } else 0.0
+                    }.getOrDefault(0.0)
+                    if (saved > 0.0) return saved
+                    return when (session.activityType.lowercase(Locale.ROOT)) {
+                        "walking", "berjalan" -> 3.5
+                        "running", "jogging", "larian" -> 8.0
+                        "cycling", "berbasikal" -> 6.8
+                        else -> 0.0
+                    }
+                }
+                val metSessions = sessions.mapNotNull { session ->
+                    val met = metFor(session)
+                    if (met > 0.0 && session.durationSeconds > 0L) met to session.durationSeconds / 60.0 else null
+                }
+                val totalMetMinutes = metSessions.sumOf { it.first * it.second }
+                val metDuration = metSessions.sumOf { it.second }
+                val averageMet = if (metDuration > 0.0) totalMetMinutes / metDuration else 0.0
+                label("INTENSITI AKTIVITI · MET")
+                card("MET-minit terkumpul: ${"%.1f".format(Locale.US, totalMetMinutes)}\nPurata intensiti: ${if (averageMet > 0.0) "%.1f MET".format(Locale.US, averageMet) else "Belum tersedia"}\nMET ialah anggaran intensiti berdasarkan jenis aktiviti, bukan bacaan sensor langsung.")
+
                 label(tr("PECAHAN MENGIKUT JENIS", "BREAKDOWN BY TYPE"))
                 val activityGroups = sessions.groupBy { it.activityType }.toList().sortedByDescending { it.second.size }
-                if (activityGroups.isEmpty()) card("Pecahan aktiviti akan dipaparkan selepas rekod pertama disimpan.")
+                if (activityGroups.isEmpty()) card(tr("Belum ada sesi GPS atau aktiviti manual. Kiraan langkah dipaparkan secara berasingan di atas.", "No GPS or manual activity sessions yet. Step counts are shown separately above."))
                 activityGroups.forEach { (activity, items) ->
                     val groupMinutes = items.sumOf { it.durationSeconds } / 60
                     val groupKm = items.sumOf { it.distanceMeters } / 1000.0
@@ -2885,7 +2965,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 label(tr("LAPORAN BERKALA", "PERIODIC REPORTS"))
                 button(tr("📅 Laporan minggu ini (PDF)", "📅 This week’s report (PDF)")) { exportFitnessReport(period = "WEEK") }
                 button(tr("🗓 Laporan bulan ini (PDF)", "🗓 This month’s report (PDF)")) { exportFitnessReport(period = "MONTH") }
-                if (sessions.isEmpty()) card(tr("Belum ada aktiviti direkodkan.", "No activities recorded yet."))
+                if (sessions.isEmpty()) card(tr("Belum ada sesi aktiviti direkodkan.", "No activity sessions recorded yet."))
                 sessions.forEach { session ->
                     val distanceKm = session.distanceMeters / 1000.0
                     val averageSpeed = if (session.durationSeconds > 0 && session.distanceMeters > 0) session.distanceMeters / session.durationSeconds * 3.6 else 0.0
