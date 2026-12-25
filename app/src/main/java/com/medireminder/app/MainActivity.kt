@@ -1377,6 +1377,32 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 ), Toast.LENGTH_LONG).show()
             }
         }
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            val alarmManager = getSystemService(ALARM_SERVICE) as android.app.AlarmManager
+            val exactAlarmAllowed = alarmManager.canScheduleExactAlarms()
+            label(tr("KETEPATAN PERINGATAN UBAT", "MEDICATION ALARM PRECISION"))
+            card(if (exactAlarmAllowed)
+                tr("Akses alarm tepat dibenarkan. Peringatan ubat boleh dijadualkan dengan ketepatan lebih baik.",
+                    "Exact-alarm access is allowed. Medication reminders can be scheduled more precisely.")
+            else
+                tr("Akses alarm tepat belum dibenarkan. Android mungkin melengahkan peringatan ketika mod jimat bateri.",
+                    "Exact-alarm access is not allowed. Android may defer reminders while battery-saving modes are active."))
+            if (!exactAlarmAllowed) {
+                button(tr("Benarkan Alarm Tepat", "Allow Exact Alarms")) {
+                    runCatching {
+                        startActivity(Intent(
+                            android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                            Uri.parse("package:$packageName")
+                        ))
+                    }.onFailure {
+                        Toast.makeText(this, tr(
+                            "Tetapan alarm tepat tidak dapat dibuka pada telefon ini.",
+                            "Exact-alarm settings could not be opened on this phone."
+                        ), Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
         label(tr("SUARA PERINGATAN", "VOICE REMINDERS"))
         val voiceEnabled = securityPrefs.getBoolean("voice_reminders_enabled", false)
         card(if (voiceEnabled) tr("Suara peringatan diaktifkan. Peringatan akan dibacakan mengikut bahasa pilihan.", "Voice reminders are enabled. Reminders will be spoken in the selected language.") else tr("Suara peringatan dimatikan. Anda masih menerima notifikasi biasa.", "Voice reminders are disabled. You will still receive regular notifications."))
