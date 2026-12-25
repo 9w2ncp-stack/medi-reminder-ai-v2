@@ -20,7 +20,7 @@ The app remains offline-first, supports multiple local profiles without account 
 | Medical document OCR | MainActivity.kt | ML Kit Latin text recognition is used and OCR text is shown for user review. | Image rotation, low quality, multi-page/PDF input, Malay/English text, numbers/units, failed OCR, document deletion. |
 | Voice assistant | MainActivity.kt | Android RecognizerIntent handoff is used with ms-MY/en-US language selection. | Availability without network, missing recognizer, permission/intent failure, language fallback, cancellation. |
 | On-device AI | AiLocalEngine.kt | Runtime loads a user-selected .litertlm model from app-private storage and initializes LiteRT-LM on demand. | Real model compatibility, initialization failure, memory pressure, cancellation, repeated conversations, cleanup, model replacement/deletion. |
-| Fitness | MainActivity.kt, FitnessTrackingService.kt | Summaries are read from profile-scoped fitness sessions and metrics. | Sensor permission denial, background restrictions, GPS loss, duplicate sessions, profile switching, metric units and estimates. |
+| Fitness | MainActivity.kt, FitnessTrackingService.kt, StepTrackingService.kt | Session/metric records are profile-scoped. Initial audit found daily step totals and sensor baselines were stored globally without a profile key; this is now changed to profile-keyed storage, including reboot restore. | Sensor permission denial, background restrictions, GPS loss, duplicate sessions, profile switching, metric units and estimates; verify legacy unscoped step history is not misattributed. |
 | Calendar sync | CalendarSyncManager.kt | Two-way sync includes appointment fingerprints and conflict counting. | All-day and recurring events, time zones/DST, deleted events, duplicate import, multiple writable calendars, permission revocation, conflict resolution. |
 | Medication reminders | ReminderScheduler.kt, ReminderReceiver.kt, ReminderBootReceiver.kt | AlarmManager scheduling, test alarms and boot/time-change receiver paths exist. | Android 13+ notification permission, exact-alarm access, Doze, reboot, timezone changes, recurrence, duplicate PendingIntents, app force-stop/OEM battery limits. |
 | Device lock | MainActivity.kt | Android BiometricPrompt supports device credential/biometric authentication when enabled. | Cold start, background/foreground, process recreation, unavailable biometrics, credential fallback, lock bypass paths. |
@@ -28,7 +28,7 @@ The app remains offline-first, supports multiple local profiles without account 
 | Reports | HealthInsightsEngine.kt, MainActivity.kt | Text report and share flow exist; PDF creation paths are also present elsewhere in MainActivity. | Unicode, long reports, page breaks, units/dates, profile isolation, empty data, print/save permission flow. |
 | Localization/navigation | MainActivity.kt | Malay/English locale selection and translation helpers exist. | Every screen/dialog/notification, mixed-language strings, back-stack and Android system Back behavior. |
 
-## Risks and gaps confirmed by static inspection
+## Fixes committed on this branch\n\n1. Trend summaries now require both the earliest comparable reading and the latest reading to be parseable; invalid latest entries are no longer skipped while calculating a direction. Unit whitespace is normalized. Regression tests cover this case in both trend engines.\n2. Step-count totals and sensor baselines are now keyed by profile ID. The foreground service receives the selected profile ID, the UI reads the selected profile's totals, and boot recovery restores the saved tracking profile. A regression test checks that storage keys do not overlap between profiles.\n\n## Risks and gaps confirmed by static inspection
 
 1. Medication intelligence does not currently verify active-ingredient interactions or establish whether a dose is appropriate. Do not describe it as an interaction checker.
 2. Predictive Health Analytics is currently descriptive trend analysis, not validated prediction. UI copy and reports must preserve that distinction.
@@ -40,7 +40,7 @@ The app remains offline-first, supports multiple local profiles without account 
 
 ## Audit execution checklist
 
-- [ ] Run unit tests and Android instrumentation tests.
+- [ ] Run unit tests and Android instrumentation tests, including the new malformed-reading and profile-key regression tests.
 - [ ] Run a clean debug/release APK build on this branch.
 - [ ] Inspect CI logs and APK artifacts.
 - [ ] Add regression tests for each confirmed defect before changing behavior.
