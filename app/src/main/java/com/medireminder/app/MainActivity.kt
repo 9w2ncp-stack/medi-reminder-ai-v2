@@ -210,6 +210,16 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             showDeviceUnlockPrompt()
         }
         refreshStepCountDisplay()
+        if (::db.isInitialized && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            val alarmManager = getSystemService(ALARM_SERVICE) as android.app.AlarmManager
+            if (alarmManager.canScheduleExactAlarms()) {
+                lifecycleScope.launch {
+                    db.dao().allMedicines().forEach {
+                        ReminderScheduler.scheduleMedicine(this@MainActivity, it)
+                    }
+                }
+            }
+        }
     }
 
     override fun onPause() {
