@@ -24,11 +24,12 @@ object HealthInsightsEngine {
         return readings
             .filter { it.category.isNotBlank() }
             .groupBy { it.category.trim() }
-            .toSortedMap(String.CASE_INSENSITIVE_ORDER)
+            .toSortedMap(Comparator { left, right -> left.compareTo(right, ignoreCase = true) })
             .map { (category, values) ->
                 val ordered = values.sortedBy { it.recordedAt }
                 val latest = ordered.last()
-                val numeric = ordered.mapNotNull { parseNumber(it.value) }
+                val comparable = ordered.filter { it.unit.equals(latest.unit, ignoreCase = true) }
+                val numeric = comparable.mapNotNull { parseNumber(it.value) }
                 val summary = buildString {
                     append("Rekod terkini: ${latest.value} ${latest.unit}".trim())
                     append(" pada ${latest.recordedAt.ifBlank { "tarikh tidak dinyatakan" }}.")
