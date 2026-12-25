@@ -877,7 +877,7 @@ class IbadahActivity : Activity() {
             setPadding(18, 12, 18, 12)
         }
         val kaabaHeader = TextView(this).apply {
-            text = "🕋\\nKAABAH"
+            text = "🕋\nKAABAH"
             textSize = 24f
             gravity = Gravity.CENTER
             setTypeface(null, android.graphics.Typeface.BOLD)
