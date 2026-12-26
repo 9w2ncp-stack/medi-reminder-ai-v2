@@ -739,6 +739,11 @@ class IbadahActivity : Activity() {
                     "Pelayan tidak memulangkan data tepat untuk " + today + " bagi zon " + selected.first +
                     ". Tiada waktu daripada tarikh lain digunakan. Sila cuba lagi kemudian."
                 )
+                val requiredPrayerKeys = listOf("fajr", "dhuhr", "asr", "maghrib", "isha")
+                val missingPrayer = requiredPrayerKeys.firstOrNull { prayerHourMinute(exactData, it) == null }
+                if (missingPrayer != null) {
+                    throw IOException("Data waktu solat tidak lengkap atau format masa tidak sah: " + missingPrayer)
+                }
                 latestPrayerData=exactData
                 prefs.edit()
                     .putString("prayer_cache_zone", selected.first)
@@ -762,13 +767,13 @@ class IbadahActivity : Activity() {
                 }
             
             } catch (e: java.net.UnknownHostException) {
-                runOnUiThread { status.text = "Tiada sambungan internet. Hidupkan Wi-Fi/data mudah alih dan cuba lagi." }
+                showSameDayPrayerCache(selected.first, "Tiada sambungan internet. Menggunakan cache hari ini jika tersedia.")
             } catch (e: java.net.SocketTimeoutException) {
-                runOnUiThread { status.text = "Sambungan ke pelayan mengambil masa terlalu lama. Cuba lagi sebentar." }
+                showSameDayPrayerCache(selected.first, "Sambungan pelayan tamat masa. Menggunakan cache hari ini jika tersedia.")
             } catch (e: IOException) {
-                runOnUiThread { status.text = "Gagal mengambil data waktu solat: " + (e.message ?: "ralat rangkaian") }
+                showSameDayPrayerCache(selected.first, "Gagal mengesahkan data waktu solat: " + (e.message ?: "ralat rangkaian"))
             } catch (e: Exception) {
-                runOnUiThread { status.text = "Data waktu solat tidak dapat dibaca: " + (e.message ?: e.javaClass.simpleName) }
+                showSameDayPrayerCache(selected.first, "Data waktu solat tidak dapat dibaca: " + (e.message ?: e.javaClass.simpleName))
             }
         }
     }
@@ -777,7 +782,9 @@ class IbadahActivity : Activity() {
         val raw = data.optString(key)
         val epoch = raw.toLongOrNull()
         if (epoch != null) {
-            val calendar = Calendar.getInstance().apply { timeInMillis = epoch * 1000L }
+            val calendar = Calendar.getInstance(TimeZone.getTimeZone("Asia/Kuala_Lumpur")).apply {
+                timeInMillis = epoch * 1000L
+            }
             return calendar.get(Calendar.HOUR_OF_DAY) to calendar.get(Calendar.MINUTE)
         }
         val parts = raw.split(":")
