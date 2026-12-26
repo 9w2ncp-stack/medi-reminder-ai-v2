@@ -3227,6 +3227,12 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                                         val distance = snapshot.distanceKm?.let { String.format(Locale.US, "%.2f km", it) } ?: tr("Tiada data jarak", "No distance data")
                                         val sleep = snapshot.lastSleepMinutes?.let { (it / 60).toString() + " jam " + (it % 60) + " minit" } ?: tr("Tiada rekod tidur", "No sleep record")
                                         card(listOf("Langkah: " + snapshot.steps, "Denyutan jantung: " + heart, "Oksigen darah: " + oxygen, "Kalori: " + calories, "Jarak: " + distance, "Tidur: " + sleep).joinToString("\n"))
+                                        if (snapshot.missingPermissions.isNotEmpty()) {
+                                            card(tr("Kebenaran belum lengkap untuk " + snapshot.missingPermissions.size + " kategori data. Tekan BENARKAN SEMULA dan pilih Steps (Langkah) serta kategori lain yang diperlukan dalam Health Connect.", "Permissions are missing for " + snapshot.missingPermissions.size + " data categories. Tap GRANT AGAIN and select Steps and any other required categories in Health Connect."))
+                                            button(tr("BENARKAN SEMULA KEBENARAN", "GRANT PERMISSIONS AGAIN")) {
+                                                healthConnectPermissionLauncher.launch(HealthConnectManager.readPermissions)
+                                            }
+                                        }
                                         val synced = java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(java.util.Date.from(snapshot.lastSyncedAt))
                                         if (savedCount > 0) {
                                             card(tr("$savedCount kategori data berjaya disimpan ke rekod Fitness & Activity profil ini. Semakan: $synced. Sumber: Health Connect.", "$savedCount data categories saved to this profile's Fitness & Activity records. Checked: $synced. Source: Health Connect."))
