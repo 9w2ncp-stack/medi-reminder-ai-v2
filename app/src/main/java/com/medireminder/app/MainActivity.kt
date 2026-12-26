@@ -3284,7 +3284,21 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 val monthStart = today.withDayOfMonth(1)
                 fun stepsOn(date: java.time.LocalDate): Long =
                     stepPrefs.getLong(StepTrackingService.stepsKey(selectedPatientId, date.toString()), 0L).coerceAtLeast(0L)
-                val stepsToday = stepsOn(today)
+                val phoneStepsToday = stepsOn(today)
+                val watchStepsToday = metrics
+                    .filter { it.metricType.equals("Steps", ignoreCase = true) && it.source == "HEALTH_CONNECT" }
+                    .filter { metric ->
+                        runCatching { java.time.Instant.parse(metric.recordedAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate() == today }
+                            .getOrDefault(false)
+                    }
+                    .maxByOrNull { it.recordedAt }
+                    ?.value?.toLong()?.coerceAtLeast(0L)
+                val stepsToday = watchStepsToday?.takeIf { it > 0L } ?: phoneStepsToday
+                val stepsTodaySource = if (watchStepsToday != null && watchStepsToday > 0L) {
+                    tr("Sumber: Jam / Health Connect", "Source: Watch / Health Connect")
+                } else {
+                    tr("Sumber: Sensor telefon", "Source: Phone sensor")
+                }
                 val stepsWeek = (0L..java.time.temporal.ChronoUnit.DAYS.between(weekStart, today))
                     .sumOf { offset -> stepsOn(weekStart.plusDays(offset)) }
                 val stepsMonth = (0L..java.time.temporal.ChronoUnit.DAYS.between(monthStart, today))
@@ -3361,7 +3375,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                     stepsToday.toDouble(),
                     8000.0,
                     tr("langkah", "steps"),
-                    tr("Minggu ini: ${stepsWeek} langkah  ·  Bulan ini: ${stepsMonth} langkah", "This week: ${stepsWeek} steps  ·  This month: ${stepsMonth} steps"),
+                    stepsTodaySource + "\n" + tr("Minggu ini: ${stepsWeek} langkah  ·  Bulan ini: ${stepsMonth} langkah", "This week: ${stepsWeek} steps  ·  This month: ${stepsMonth} steps"),
                     green
                 )
                 label(tr("GRAFIK LANGKAH · 7 HARI", "STEP GRAPH · 7 DAYS"))
