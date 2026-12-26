@@ -3125,10 +3125,28 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         }
     }
 
+    private fun openWearableApp(packageName: String, missingMessage: String) {
+        val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
+        if (launchIntent != null) {
+            startActivity(launchIntent)
+        } else {
+            Toast.makeText(this, missingMessage, Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun showWearableIntegration() {
         if (!requirePatient()) return
         base(tr("Sambungan Jam Pintar", "Smart Watch Connection"))
-        card(tr("Sambungkan FitCloudPro melalui Health Connect. MYMEDIVIA hanya membaca kategori data yang anda benarkan. Pastikan FitCloudPro sudah menyegerakkan jam ke Health Connect.", "Connect FitCloudPro through Health Connect. MYMEDIVIA only reads the data categories you allow. Make sure FitCloudPro has synced your watch to Health Connect."))
+        card(tr("MYMEDIVIA menggunakan Health Connect sebagai pusat data. FitCloudPro dan Google Fit boleh menjadi sumber data; aktifkan penyegerakan dalam setiap aplikasi dahulu, kemudian benarkan akses MYMEDIVIA.", "MYMEDIVIA uses Health Connect as the data hub. FitCloudPro and Google Fit can both provide data; enable sync in each app first, then grant MYMEDIVIA access."))
+        card(tr("LANGKAH 1 — FITCLOUDPRO: Buka FitCloudPro, pastikan jam dipautkan dan penyegerakan data kesihatan dihidupkan. LANGKAH 2 — GOOGLE FIT: Buka Google Fit > Profil > Tetapan > Sync Fit with Health Connect, kemudian hidupkan. LANGKAH 3 — HEALTH CONNECT: Buka App permissions dan benarkan FitCloudPro, Google Fit serta MYMEDIVIA untuk kategori data yang diperlukan.", "STEP 1 — FITCLOUDPRO: Open FitCloudPro, make sure the watch is paired and health data sync is enabled. STEP 2 — GOOGLE FIT: Open Google Fit > Profile > Settings > Sync Fit with Health Connect, then turn it on. STEP 3 — HEALTH CONNECT: Open App permissions and allow FitCloudPro, Google Fit and MYMEDIVIA for the required data categories."))
+        button(tr("BUKA GOOGLE FIT", "OPEN GOOGLE FIT")) { openWearableApp("com.google.android.apps.fitness", tr("Google Fit belum dipasang.", "Google Fit is not installed.")) }
+        button(tr("BUKA TETAPAN HEALTH CONNECT", "OPEN HEALTH CONNECT SETTINGS")) {
+            try {
+                startActivity(Intent(androidx.health.connect.client.HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS))
+            } catch (e: Exception) {
+                Toast.makeText(this, tr("Tidak dapat membuka Health Connect. Buka melalui Tetapan telefon.", "Unable to open Health Connect. Open it from phone Settings."), Toast.LENGTH_LONG).show()
+            }
+        }
         when (HealthConnectManager.sdkStatus(this)) {
             androidx.health.connect.client.HealthConnectClient.SDK_UNAVAILABLE -> {
                 card(tr("Health Connect tidak tersedia. Pasang atau aktifkan Health Connect dahulu.", "Health Connect is unavailable. Install or enable Health Connect first."))
@@ -3166,7 +3184,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                                         val sleep = snapshot.lastSleepMinutes?.let { (it / 60).toString() + " jam " + (it % 60) + " minit" } ?: "Tiada rekod tidur"
                                         card(listOf("Langkah: " + snapshot.steps, "Denyutan jantung: " + heart, "Oksigen darah: " + oxygen, "Kalori: " + calories, "Jarak: " + distance, "Tidur: " + sleep).joinToString("\n"))
                                         val synced = java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(java.util.Date.from(snapshot.lastSyncedAt))
-                                        card(tr("Masa semakan: " + synced + "\nSumber: Health Connect. Data dipaparkan jika FitCloudPro menghantarnya ke Health Connect.", "Checked: " + synced + "\nSource: Health Connect. Data appears only if FitCloudPro sends it to Health Connect."))
+                                        card(tr("Masa semakan: " + synced + "\nSumber: Health Connect. Data boleh datang daripada FitCloudPro, Google Fit atau aplikasi lain yang diberi kebenaran.", "Checked: " + synced + "\nSource: Health Connect. Data may come from FitCloudPro, Google Fit or other apps you have authorized."))
                                     }
                                 } catch (e: Exception) {
                                     runOnUiThread { card(tr("Penyegerakan gagal: " + e.message, "Sync failed: " + e.message)) }
