@@ -193,9 +193,9 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 activeAccountUid = recoveredUid
                 activeAccountName = allProfiles.firstOrNull { it.ownerUid == recoveredUid }?.name ?: "Profil keluarga"
                 val active = ensureOfflineProfile(recoveredUid, activeAccountName)
-                if (active == null) showFirstRunRegistration() else showHome()
+                if (active == null) showFirstRunWelcome() else showHome()
             } else if (allProfiles.isEmpty()) {
-                showFirstRunRegistration()
+                showFirstRunWelcome()
             } else {
                 showHome()
             }
@@ -1502,6 +1502,27 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         button(tr("Kembali ke Tetapan", "Back to Settings")) { showSettings() }
     }
 
+    private fun showFirstRunWelcome() {
+        base("Selamat Datang ke MYMEDIVIA")
+        label("PEMULIHAN DATA")
+        card("Pernah menggunakan MYMEDIVIA sebelum ini? Pulihkan fail backup untuk mendapatkan semula profil, ubat dan rekod kesihatan. Anda tidak perlu mendaftar profil baharu jika mahu memulihkan data.")
+        button("PULIHKAN BACKUP") {
+            requestBackupPassword("Masukkan kata laluan backup") { password ->
+                pendingBackupPassword?.fill(0.toChar())
+                pendingBackupPassword = password
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                startActivityForResult(intent, RESTORE_BACKUP)
+            }
+        }
+        label("PENGGUNA BAHARU")
+        card("Jika ini kali pertama anda menggunakan MYMEDIVIA, daftar profil pemilik baharu.")
+        button("DAFTAR PROFIL BAHARU") { showFirstRunRegistration() }
+    }
+
     private fun showFirstRunRegistration() {
         base("Pendaftaran Profil Pertama")
         label("PROFIL PEMILIK")
@@ -1966,7 +1987,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             lifecycleScope.launch {
                 val firstProfile = db.dao().allPatients().firstOrNull()
                 if (firstProfile == null) {
-                    runOnUiThread { showFirstRunRegistration() }
+                    runOnUiThread { showFirstRunWelcome() }
                 } else {
                     val recoveredUid = prefs.getString("owner_uid_lock", null)
                         ?.takeIf { it.isNotBlank() }
@@ -2603,7 +2624,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         val uid = activeAccountUid
         if (uid.isNullOrBlank()) {
             card("Profil pemilik belum tersedia. Lengkapkan pendaftaran profil pertama dahulu.")
-            button("Daftar Profil Pertama") { showFirstRunRegistration() }
+            button("Daftar Profil Pertama") { showFirstRunWelcome() }
             return
         }
         lifecycleScope.launch {
@@ -2781,7 +2802,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                                                         pageHistory.clear()
                                                         currentRootView = null
                                                         Toast.makeText(this@MainActivity, "Profil utama dan semua data keluarga telah dipadam.", Toast.LENGTH_LONG).show()
-                                                        showFirstRunRegistration()
+                                                        showFirstRunWelcome()
                                                     } else {
                                                         val fallback = remainingProfiles.firstOrNull { it.id == masterId } ?: remainingProfiles.firstOrNull()
                                                         if (selectedPatientId == patient.id || fallback == null) {
@@ -4489,9 +4510,34 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                         password.fill(0.toChar())
                         pendingBackupPassword = null
                     }
+                    val restoredProfiles = db.dao().allPatients()
+                    if (restoredProfiles.isEmpty()) error("Backup dibaca tetapi tidak mengandungi profil pesakit.")
+                    val prefs = getSharedPreferences("medi_reminder", MODE_PRIVATE)
+                    val currentUid = activeAccountUid?.takeIf { it.isNotBlank() }
+                        ?: prefs.getString("owner_uid_lock", null)?.takeIf { it.isNotBlank() }
+                    val restoredUid = currentUid?.takeIf { uid -> restoredProfiles.any { it.ownerUid == uid } }
+                        ?: restoredProfiles.firstOrNull { it.ownerUid.isNotBlank() }?.ownerUid
+                        ?: error("Profil dipulihkan tetapi ID pemilik tiada. Sila hubungi sokongan sebelum mendaftar profil baharu.")
+                    val ownerProfiles = restoredProfiles.filter { it.ownerUid == restoredUid && !it.archived }
+                    if (ownerProfiles.isEmpty()) error("Tiada profil aktif ditemui dalam backup untuk pemilik ini.")
+                    val selected = ownerProfiles.firstOrNull { it.id == selectedPatientId }
+                        ?: ownerProfiles.first()
+                    prefs.edit()
+                        .putString("owner_uid_lock", restoredUid)
+                        .putString("local_device_owner_uid", restoredUid)
+                        .putLong("selected_patient_id", selected.id)
+                        .putLong("selected_patient_id_$restoredUid", selected.id)
+                        .putLong("offline_profile_patient_id_$restoredUid", ownerProfiles.first().id)
+                        .apply()
+                    activeAccountUid = restoredUid
+                    activeAccountName = ownerProfiles.first().name
+                    selectedPatientId = selected.id
                     db.dao().allMedicines().forEach { ReminderScheduler.scheduleMedicine(this@MainActivity, it) }
                     db.dao().allAppointments().forEach { ReminderScheduler.scheduleAppointment(this@MainActivity, it) }
-                    runOnUiThread { Toast.makeText(this@MainActivity, "Data backup berjaya digabungkan. Data sedia ada tidak dipadam.", Toast.LENGTH_LONG).show() }
+                    runOnUiThread {
+                        Toast.makeText(this@MainActivity, "Backup berjaya dipulihkan. Profil dan rekod anda telah dimuatkan.", Toast.LENGTH_LONG).show()
+                        showHome()
+                    }
                 }
             } catch (e: Exception) {
                 runOnUiThread { Toast.makeText(this@MainActivity, "Gagal: ${e.message}", Toast.LENGTH_LONG).show() }
