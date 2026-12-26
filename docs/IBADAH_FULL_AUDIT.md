@@ -80,3 +80,12 @@
 ## Status
 
 This document records the first source-backed findings and work plan. It does not claim that the remediation is complete or that an APK has passed device testing.
+
+## Progress log — 26 December 2026
+
+- First UI remediation: status-bar and navigation-bar inset handling; primary prayer-zone, Qibla, nearby mosque, JAKIM schedule and reminder labels localized for Malay/English; Islamic Centre/Ramadan menu labels localized.
+- Security remediation: internal Ibadah alarm receiver changed to `android:exported=false`.
+- Build tooling: KSP Gradle plugin updated from 2.3.15 to 2.3.16 after CI run #719 failed during plugin resolution for 2.3.15. The failure occurred before Kotlin compilation; no APK was produced. A new successful build is still required.
+- Still not complete: automatic mapping for all Malaysian zones, background daily prayer-time refresh and alarm rollover, full nested-screen localization, dynamic Hijri date and complete Ramadan/dua verification, and physical-device tests.
+
+Do not mark any phase complete until its automated checks and the TECNO POVA 6 Pro 5G acceptance tests pass.
