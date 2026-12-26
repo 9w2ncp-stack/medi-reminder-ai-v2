@@ -241,7 +241,7 @@ class IbadahActivity : Activity() {
             setBackgroundColor(Color.rgb(241, 247, 244))
         }
         val intro = TextView(this).apply {
-            text = "PUSAT ISLAM & KALENDAR HIJRAH\\nPanduan dan rujukan ibadah harian"
+            text = itxt("PUSAT ISLAM & KALENDAR HIJRAH\\nPanduan dan rujukan ibadah harian", "ISLAMIC CENTRE & HIJRI CALENDAR\\nDaily worship guidance and references")
             textSize = 16f
             setTypeface(null, android.graphics.Typeface.BOLD)
             setTextColor(Color.rgb(16, 60, 54))
@@ -255,7 +255,7 @@ class IbadahActivity : Activity() {
             setBackgroundColor(Color.WHITE)
         }
         ramadanRow.addView(TextView(this).apply {
-            text = "Mod Ramadan"
+            text = itxt("Mod Ramadan", "Ramadan mode")
             textSize = 15f
             setTextColor(Color.rgb(45, 55, 52))
         }, LinearLayout.LayoutParams(0, -2, 1f))
@@ -296,17 +296,17 @@ class IbadahActivity : Activity() {
             params.topMargin = 7
             panel.addView(item, params)
         }
-        menuButton("Papan Pemuka Ramadan", "Imsak, berbuka, doa dan amalan Ramadan") { showRamadanDashboard() }
-        menuButton("Panduan Ramadan & doa berbuka", "Panduan puasa, doa berbuka dan persediaan Ramadan") { showRamadanGuide() }
-        menuButton("Peristiwa dan perayaan Islam", "Senarai tarikh penting dalam kalendar Hijrah") { showIslamicEvents() }
-        menuButton("Panduan berpuasa", "Niat, perkara yang membatalkan puasa dan adab berpuasa") { showIbadahInfo("Panduan berpuasa", "Niat puasa hendaklah dibuat dengan ikhlas.\n\nJaga adab, pertuturan dan amalan sepanjang berpuasa.\n\nUntuk hukum terperinci dan keadaan khusus, rujuk pejabat mufti atau pihak berkuasa agama negeri.") }
-        menuButton("Amalan sunat Ramadan", "Cadangan amalan harian sepanjang Ramadan") { showIbadahInfo("Amalan sunat Ramadan", "• Membaca dan memahami al-Quran\n• Memperbanyak doa dan zikir\n• Bersedekah dan membantu orang lain\n• Menjaga solat fardu dan menghidupkan solat sunat\n• Bersahur dan menyegerakan berbuka apabila masuk waktunya") }
-        menuButton("Doa harian Ramadan", "Doa berbuka dan doa memohon keampunan") { showRamadanGuide() }
-        menuButton("Kalendar Hijrah & semakan tarikh", "Semak tarikh rasmi berdasarkan pengumuman pihak berkuasa") { showIbadahInfo("Kalendar Hijrah", "Tarikh Hijrah dan tarikh perayaan di Malaysia boleh berbeza mengikut pengisytiharan rasmi. Sila semak pengumuman Penyimpan Mohor Besar Raja-Raja dan pihak berkuasa agama negeri.") }
-        menuButton("Zakat fitrah", "Maklumat dan kadar rasmi mengikut negeri") { showIbadahInfo("Zakat fitrah", "Kadar zakat fitrah berbeza mengikut negeri dan tahun. Semak kadar terkini dengan Majlis Agama Islam atau pusat zakat negeri sebelum membuat bayaran.") }
+        menuButton(itxt("Papan Pemuka Ramadan", "Ramadan Dashboard"), itxt("Imsak, berbuka, doa dan amalan Ramadan", "Imsak, iftar, duas and Ramadan practices")) { showRamadanDashboard() }
+        menuButton(itxt("Panduan Ramadan & doa berbuka", "Ramadan Guide & Iftar Dua"), itxt("Panduan puasa, doa berbuka dan persediaan Ramadan", "Fasting guidance, iftar dua and Ramadan preparation")) { showRamadanGuide() }
+        menuButton(itxt("Peristiwa dan perayaan Islam", "Islamic Events & Celebrations"), itxt("Senarai tarikh penting dalam kalendar Hijrah", "Important dates in the Hijri calendar")) { showIslamicEvents() }
+        menuButton(itxt("Panduan berpuasa", "Fasting Guide"), itxt("Niat, perkara yang membatalkan puasa dan adab berpuasa", "Intention, invalidators and fasting etiquette")) { showIbadahInfo("Panduan berpuasa", "Niat puasa hendaklah dibuat dengan ikhlas.\n\nJaga adab, pertuturan dan amalan sepanjang berpuasa.\n\nUntuk hukum terperinci dan keadaan khusus, rujuk pejabat mufti atau pihak berkuasa agama negeri.") }
+        menuButton(itxt("Amalan sunat Ramadan", "Recommended Ramadan Practices"), itxt("Cadangan amalan harian sepanjang Ramadan", "Suggested daily practices during Ramadan")) { showIbadahInfo("Amalan sunat Ramadan", "• Membaca dan memahami al-Quran\n• Memperbanyak doa dan zikir\n• Bersedekah dan membantu orang lain\n• Menjaga solat fardu dan menghidupkan solat sunat\n• Bersahur dan menyegerakan berbuka apabila masuk waktunya") }
+        menuButton(itxt("Doa harian Ramadan", "Daily Ramadan Duas"), itxt("Doa berbuka dan doa memohon keampunan", "Iftar dua and prayers for forgiveness")) { showRamadanGuide() }
+        menuButton(itxt("Kalendar Hijrah & semakan tarikh", "Hijri Calendar & Date Check"), itxt("Semak tarikh rasmi berdasarkan pengumuman pihak berkuasa", "Check official dates against authority announcements")) { showIbadahInfo("Kalendar Hijrah", "Tarikh Hijrah dan tarikh perayaan di Malaysia boleh berbeza mengikut pengisytiharan rasmi. Sila semak pengumuman Penyimpan Mohor Besar Raja-Raja dan pihak berkuasa agama negeri.") }
+        menuButton(itxt("Zakat fitrah", "Zakat Fitrah"), itxt("Maklumat dan kadar rasmi mengikut negeri", "Official information and rates by state")) { showIbadahInfo("Zakat fitrah", "Kadar zakat fitrah berbeza mengikut negeri dan tahun. Semak kadar terkini dengan Majlis Agama Islam atau pusat zakat negeri sebelum membuat bayaran.") }
         val scroll = ScrollView(this).apply { addView(panel) }
         android.app.AlertDialog.Builder(this)
-            .setTitle("PUSAT ISLAM")
+            .setTitle(itxt("PUSAT ISLAM", "ISLAMIC CENTRE"))
             .setView(scroll)
             .setNegativeButton("Tutup", null)
             .show()
@@ -382,7 +382,7 @@ class IbadahActivity : Activity() {
             append("\\nZahabaz-zama'u wabtallatil-'uruqu wa thabatal-ajru insya-Allah.")
         }
         android.app.AlertDialog.Builder(this)
-            .setTitle("Papan Pemuka Ramadan")
+            .setTitle(itxt("Papan Pemuka Ramadan", "Ramadan Dashboard"))
             .setMessage(message)
             .setPositiveButton("Kemas kini waktu") { _, _ -> loadTimes() }
             .setNegativeButton("Tutup", null)
@@ -391,7 +391,7 @@ class IbadahActivity : Activity() {
 
     private fun showRamadanGuide() {
         val message = "DOA BERBUKA PUASA\\nذَهَبَ الظَّمَأُ وَابْتَلَّتِ الْعُرُوقُ وَثَبَتَ الْأَجْرُ إِنْ شَاءَ اللَّهُ\\nZahabaz-zama'u wabtallatil-'uruqu wa thabatal-ajru insya-Allah.\\n\\nPanduan: semak waktu imsak dan berbuka mengikut zon rasmi, serta rujuk pengumuman pihak berkuasa agama bagi tarikh Ramadan dan Syawal."
-        android.app.AlertDialog.Builder(this).setTitle("Panduan Ramadan").setMessage(message).setPositiveButton("Tutup", null).show()
+        android.app.AlertDialog.Builder(this).setTitle(itxt("Panduan Ramadan", "Ramadan Guide")).setMessage(message).setPositiveButton("Tutup", null).show()
     }
 
     private fun showIslamicEvents() {
@@ -406,7 +406,7 @@ class IbadahActivity : Activity() {
             "10 Zulhijjah — Hari Raya Aidiladha",
             "9 Zulhijjah — Hari Arafah"
         )
-        android.app.AlertDialog.Builder(this).setTitle("Peristiwa & perayaan Islam")
+        android.app.AlertDialog.Builder(this).setTitle(itxt("Peristiwa & perayaan Islam", "Islamic Events & Celebrations"))
             .setItems(items, null).setPositiveButton("Tutup", null).show()
     }
 
