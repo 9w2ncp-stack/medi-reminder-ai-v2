@@ -23,7 +23,8 @@ data class HealthConnectSnapshot(
     val latestHeartRateBpm: Long?,
     val latestOxygenPercent: Double?,
     val lastSleepMinutes: Long?,
-    val lastSyncedAt: Instant
+    val lastSyncedAt: Instant,
+    val missingPermissions: Set<String> = emptySet()
 )
 
 object HealthConnectManager {
@@ -48,71 +49,115 @@ object HealthConnectManager {
         client(context).permissionController.getGrantedPermissions()
 
     suspend fun readToday(context: Context): HealthConnectSnapshot {
-        val client = client(context)
+        val healthClient = client(context)
         val now = Instant.now()
         val startOfDay = java.time.LocalDate.now()
             .atStartOfDay(java.time.ZoneId.systemDefault()).toInstant()
         val last24Hours = now.minus(24, ChronoUnit.HOURS)
         val last7Days = now.minus(7, ChronoUnit.DAYS)
-        val granted = client.permissionController.getGrantedPermissions()
+        val missing = linkedSetOf<String>()
 
-        val steps = if (HealthPermission.getReadPermission(StepsRecord::class) in granted) {
-            client.aggregate(
-                AggregateRequest(
-                    metrics = setOf(StepsRecord.COUNT_TOTAL),
-                    timeRangeFilter = TimeRangeFilter.between(startOfDay, now)
-                )
-            )[StepsRecord.COUNT_TOTAL] ?: 0L
+        suspend fun hasPermission(recordPermission: String): Boolean {
+            val currentlyGranted = healthClient.permissionController.getGrantedPermissions()
+            if (recordPermission !in currentlyGranted) {
+                missing.add(recordPermission)
+                return false
+            }
+            return true
+        }
+
+        val stepsPermission = HealthPermission.getReadPermission(StepsRecord::class)
+        val steps = if (hasPermission(stepsPermission)) {
+            try {
+                healthClient.aggregate(
+                    AggregateRequest(
+                        metrics = setOf(StepsRecord.COUNT_TOTAL),
+                        timeRangeFilter = TimeRangeFilter.between(startOfDay, now)
+                    )
+                )[StepsRecord.COUNT_TOTAL] ?: 0L
+            } catch (_: SecurityException) {
+                missing.add(stepsPermission)
+                0L
+            }
         } else 0L
 
-        val calories = if (HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class) in granted) {
-            client.aggregate(
-                AggregateRequest(
-                    metrics = setOf(TotalCaloriesBurnedRecord.ENERGY_TOTAL),
-                    timeRangeFilter = TimeRangeFilter.between(startOfDay, now)
-                )
-            )[TotalCaloriesBurnedRecord.ENERGY_TOTAL]?.inKilocalories
+        val caloriesPermission = HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class)
+        val calories = if (hasPermission(caloriesPermission)) {
+            try {
+                healthClient.aggregate(
+                    AggregateRequest(
+                        metrics = setOf(TotalCaloriesBurnedRecord.ENERGY_TOTAL),
+                        timeRangeFilter = TimeRangeFilter.between(startOfDay, now)
+                    )
+                )[TotalCaloriesBurnedRecord.ENERGY_TOTAL]?.inKilocalories
+            } catch (_: SecurityException) {
+                missing.add(caloriesPermission)
+                null
+            }
         } else null
 
-        val distance = if (HealthPermission.getReadPermission(DistanceRecord::class) in granted) {
-            client.aggregate(
-                AggregateRequest(
-                    metrics = setOf(DistanceRecord.DISTANCE_TOTAL),
-                    timeRangeFilter = TimeRangeFilter.between(startOfDay, now)
-                )
-            )[DistanceRecord.DISTANCE_TOTAL]?.inMeters?.div(1000.0)
+        val distancePermission = HealthPermission.getReadPermission(DistanceRecord::class)
+        val distance = if (hasPermission(distancePermission)) {
+            try {
+                healthClient.aggregate(
+                    AggregateRequest(
+                        metrics = setOf(DistanceRecord.DISTANCE_TOTAL),
+                        timeRangeFilter = TimeRangeFilter.between(startOfDay, now)
+                    )
+                )[DistanceRecord.DISTANCE_TOTAL]?.inMeters?.div(1000.0)
+            } catch (_: SecurityException) {
+                missing.add(distancePermission)
+                null
+            }
         } else null
 
-        val heartRate = if (HealthPermission.getReadPermission(HeartRateRecord::class) in granted) {
-            client.readRecords(
-                ReadRecordsRequest(
-                    recordType = HeartRateRecord::class,
-                    timeRangeFilter = TimeRangeFilter.between(last24Hours, now),
-                    pageSize = 1000
-                )
-            ).records.flatMap { it.samples }
-                .maxByOrNull { it.time }?.beatsPerMinute
+        val heartPermission = HealthPermission.getReadPermission(HeartRateRecord::class)
+        val heartRate = if (hasPermission(heartPermission)) {
+            try {
+                healthClient.readRecords(
+                    ReadRecordsRequest(
+                        recordType = HeartRateRecord::class,
+                        timeRangeFilter = TimeRangeFilter.between(last24Hours, now),
+                        pageSize = 1000
+                    )
+                ).records.flatMap { it.samples }.maxByOrNull { it.time }?.beatsPerMinute
+            } catch (_: SecurityException) {
+                missing.add(heartPermission)
+                null
+            }
         } else null
 
-        val oxygen = if (HealthPermission.getReadPermission(OxygenSaturationRecord::class) in granted) {
-            client.readRecords(
-                ReadRecordsRequest(
-                    recordType = OxygenSaturationRecord::class,
-                    timeRangeFilter = TimeRangeFilter.between(last24Hours, now),
-                    pageSize = 100
-                )
-            ).records.maxByOrNull { it.time }?.percentage?.value
+        val oxygenPermission = HealthPermission.getReadPermission(OxygenSaturationRecord::class)
+        val oxygen = if (hasPermission(oxygenPermission)) {
+            try {
+                healthClient.readRecords(
+                    ReadRecordsRequest(
+                        recordType = OxygenSaturationRecord::class,
+                        timeRangeFilter = TimeRangeFilter.between(last24Hours, now),
+                        pageSize = 100
+                    )
+                ).records.maxByOrNull { it.time }?.percentage?.value
+            } catch (_: SecurityException) {
+                missing.add(oxygenPermission)
+                null
+            }
         } else null
 
-        val sleep = if (HealthPermission.getReadPermission(SleepSessionRecord::class) in granted) {
-            client.readRecords(
-                ReadRecordsRequest(
-                    recordType = SleepSessionRecord::class,
-                    timeRangeFilter = TimeRangeFilter.between(last7Days, now),
-                    pageSize = 100
-                )
-            ).records.maxByOrNull { it.endTime }
-                ?.let { Duration.between(it.startTime, it.endTime).toMinutes() }
+        val sleepPermission = HealthPermission.getReadPermission(SleepSessionRecord::class)
+        val sleep = if (hasPermission(sleepPermission)) {
+            try {
+                healthClient.readRecords(
+                    ReadRecordsRequest(
+                        recordType = SleepSessionRecord::class,
+                        timeRangeFilter = TimeRangeFilter.between(last7Days, now),
+                        pageSize = 100
+                    )
+                ).records.maxByOrNull { it.endTime }
+                    ?.let { Duration.between(it.startTime, it.endTime).toMinutes() }
+            } catch (_: SecurityException) {
+                missing.add(sleepPermission)
+                null
+            }
         } else null
 
         return HealthConnectSnapshot(
@@ -122,7 +167,8 @@ object HealthConnectManager {
             latestHeartRateBpm = heartRate,
             latestOxygenPercent = oxygen,
             lastSleepMinutes = sleep,
-            lastSyncedAt = now
+            lastSyncedAt = now,
+            missingPermissions = missing
         )
     }
 }
