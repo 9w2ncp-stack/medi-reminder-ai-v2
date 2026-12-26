@@ -86,14 +86,21 @@ object ReminderScheduler {
                 putExtra("patientId", medicine.patientId)
                 putExtra("medicineStartDate", medicine.startDate)
                 putExtra("medicineIntervalDays", MedicineRecurrence.intervalDays(medicine.instructions))
+                putExtra("scheduledTime", value)
             }
             val pi = PendingIntent.getBroadcast(
                 context, medicineRequestCode(medicine.id, index), intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            alarm.setInexactRepeating(
-                AlarmManager.RTC_WAKEUP, first.timeInMillis, AlarmManager.INTERVAL_DAY, pi
-            )
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarm.canScheduleExactAlarms()) {
+                try {
+                    alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, first.timeInMillis, pi)
+                } catch (_: SecurityException) {
+                    alarm.setInexactRepeating(AlarmManager.RTC_WAKEUP, first.timeInMillis, AlarmManager.INTERVAL_DAY, pi)
+                }
+            } else {
+                alarm.setInexactRepeating(AlarmManager.RTC_WAKEUP, first.timeInMillis, AlarmManager.INTERVAL_DAY, pi)
+            }
         }
     }
 
