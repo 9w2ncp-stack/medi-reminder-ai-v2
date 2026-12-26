@@ -1,0 +1,82 @@
+# MYMEDIVIA IBADAH — Full Audit and Upgrade
+
+## Baseline and change control
+
+- Starting source: user-confirmed MYMEDIVIA IBADAH Build #676.
+- Starting commit: `523b5763e0e94c2af6b68febcd219442c982916f`.
+- Working branch: `upgrade/ibadah-full-audit-from-676`.
+- Keep Build #676 as the stable baseline until the user installs and tests a new APK on the TECNO POVA 6 Pro 5G and confirms all functions work.
+- Do not merge this work without the user's approval.
+- Keep general MYMEDIVIA and DSP SMART TUNING PRO separate.
+
+## Initial source audit
+
+### 1. Prayer zone and GPS
+
+- The current location resolver uses reverse geocoding and a partial hard-coded district/state mapping.
+- It explicitly maps Pulau Pinang, selected Perak districts, Selangor and Kuala Lumpur/Putrajaya, but does not cover all Malaysian JAKIM zones.
+- If the geocoder returns an unmapped location, the app asks the user to choose a zone manually. This is safer than silently selecting an unrelated zone, but it does not meet the full automatic-zone requirement.
+- The zone catalogue is downloaded from a third-party Waktu Solat API. The app must validate the catalogue, selected zone and response shape before using them.
+- The screenshot shows SBH02 selected while the app reports that GPS location is not sufficiently accurate. This is a displayed selected zone, not proof that GPS identified that zone.
+
+### 2. Prayer-time data and scheduling
+
+- Prayer times are fetched for the current Malaysia date and selected zone, and the source attempts to match the exact date.
+- A same-day, same-zone cache exists, with an explicit warning that cached data may be stale.
+- Prayer alarms are recalculated when prayer data is loaded or reminder toggles change.
+- The recurring receiver stores and reuses the same hour/minute. It does not itself fetch the next day's prayer times or recalculate prayer alarms. Daily refresh and alarm rollover therefore remain an important gap.
+- Do not present third-party API data as officially verified JAKIM data. Show source, date, zone and last-updated status, and retain a clear official verification path.
+
+### 3. Azan audio
+
+- A foreground audio service has a persistent stop action and guarded MediaPlayer release paths.
+- Validate stop behavior from the notification, service lifecycle, audio completion/error, app navigation and Android background restrictions on a physical device.
+- Confirm regular and Fajr audio remain independently configured and available offline.
+
+### 4. Qibla
+
+- The current implementation requests a fresh high-accuracy location and computes the bearing to the Kaaba with magnetic declination.
+- It rejects GPS fixes worse than 100 m and requires medium/high sensor accuracy before describing the compass as reliable.
+- Test device rotation, calibration, sensor absence, stale GPS, permission denial and magnetic interference. A compass reading must remain clearly marked unreliable when sensor accuracy is insufficient.
+
+### 5. Localization and screen layout
+
+- The screen heading and some controls use the language helper, but multiple visible labels, reminder names, buttons, status messages and content remain hard-coded in Malay.
+- The supplied screenshot demonstrates mixed Malay/English content when English is selected.
+- The root screen currently handles bottom navigation insets for the footer but does not explicitly apply a status-bar top inset to the header/root. The screenshot shows the title overlapping the status bar.
+- Review footer height, scroll bottom padding, small-screen behavior, font scaling, touch target sizes and contrast. Ensure the final content can scroll above the persistent Back action.
+
+### 6. Alarm receiver security and recovery
+
+- The manifest declares the internal Ibadah alarm receiver with `android:exported="true"` and system broadcast filters. Review whether it can be non-exported while still receiving protected system broadcasts.
+- Boot/time/time-zone recovery currently restores persisted fixed-time schedules. It must be tested against the next-day prayer-time refresh requirement.
+- Verify exact-alarm permission behavior and fallback behavior across supported Android versions.
+
+## Upgrade work plan
+
+1. Complete source inventory for IbadahActivity, receiver, audio service, manifest, app settings, calendar/Ramadan/dua flows and existing tests.
+2. Correct zone selection safety and prayer-time source/date/zone validation; implement reliable daily refresh and alarm rescheduling.
+3. Harden Azan, notification, Qibla, boot/time-zone recovery and receiver exposure.
+4. Complete Malay/English localization and repair system-bar insets, scrolling, footer and accessibility.
+5. Add automated regression tests and update the verification matrix.
+6. Build APK and run emulator/CI checks; then require physical-device validation before any baseline promotion.
+
+## Device acceptance checklist
+
+- [ ] GPS permission granted/denied and inaccurate GPS behavior
+- [ ] Correct manual and automatic JAKIM zone selection
+- [ ] Today's prayer times match selected zone and date
+- [ ] Next-day prayer times refresh and alarms are recalculated
+- [ ] Offline cache is same-date and same-zone only
+- [ ] Azan normal/Fajr audio, stop action, completion and error lifecycle
+- [ ] Qibla bearing, rotation, sensor accuracy and calibration warnings
+- [ ] Ramadan dashboard, Imsak and Maghrib values, categorized duas
+- [ ] Hijri dates and Islamic events with official-date caveats
+- [ ] Malay and English are complete on every Ibadah screen
+- [ ] Status bar, navigation bar, Back action and scroll on TECNO POVA 6 Pro 5G
+- [ ] Reboot, time change, time-zone change and exact-alarm permission paths
+- [ ] No regression to medication, health, profile, backup or unrelated MYMEDIVIA modules
+
+## Status
+
+This document records the first source-backed findings and work plan. It does not claim that the remediation is complete or that an APK has passed device testing.
