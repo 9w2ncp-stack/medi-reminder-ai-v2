@@ -469,49 +469,37 @@ class IbadahActivity : Activity() {
                 }
                 thread {
                     try {
-                        if (!android.location.Geocoder.isPresent()) throw IOException("Geocoder peranti tidak tersedia.")
-                        val addresses = android.location.Geocoder(this, Locale("ms", "MY"))
-                            .getFromLocation(here.latitude, here.longitude, 5).orEmpty()
-                        val fields = addresses.flatMap {
-                            listOfNotNull(it.locality, it.subAdminArea, it.adminArea, it.subLocality, it.featureName)
+                        val endpoint = URL("https://api.waktusolat.app/zones/${here.latitude}/${here.longitude}")
+                        val connection = (endpoint.openConnection() as HttpURLConnection).apply {
+                            requestMethod = "GET"
+                            connectTimeout = 12000
+                            readTimeout = 15000
+                            setRequestProperty("Accept", "application/json")
+                            setRequestProperty("Cache-Control", "no-cache")
+                            setRequestProperty("User-Agent", "MYMEDIVIA/IBADAH")
                         }
-                        val place = fields.joinToString(" ").lowercase(Locale.ROOT)
-                        val state = addresses.firstOrNull()?.adminArea.orEmpty().lowercase(Locale.ROOT)
-                        val wanted = when {
-                            state.contains("penang") || state.contains("pulau pinang") ||
-                                place.contains("george town") || place.contains("georgetown") -> "PNG01"
-                            state.contains("perak") && listOf(
-                                "selama", "taiping", "bagan serai", "parit buntar",
-                                "kamunting", "kuala sepetang"
-                            ).any { place.contains(it) } -> "PRK06"
-                            state.contains("perak") && listOf(
-                                "bidor", "tapah", "slim river", "tanjung malim"
-                            ).any { place.contains(it) } -> "PRK01"
-                            state.contains("perak") && listOf(
-                                "manjung", "pangkor", "lumut"
-                            ).any { place.contains(it) } -> "PRK05"
-                            state.contains("perak") && listOf(
-                                "ipoh", "kampar", "batu gajah", "kuala kangsar"
-                            ).any { place.contains(it) } -> "PRK02"
-                            state.contains("selangor") && listOf("gombak", "petaling", "shah alam", "klang").any { place.contains(it) } -> "SGR01"
-                            state.contains("kuala lumpur") || state.contains("putrajaya") -> "WLY01"
-                            else -> ""
-                        }
-                        val suggestion = zones.firstOrNull { it.first == wanted }
+                        val responseCode = connection.responseCode
+                        if (responseCode !in 200..299) throw IOException("Perkhidmatan zon GPS membalas HTTP " + responseCode)
+                        val responseText = connection.inputStream.bufferedReader().use { it.readText() }
+                        connection.disconnect()
+                        val result = JSONObject(responseText)
+                        val detectedCode = result.optString("zone", result.optString("jakimCode", result.optString("code", ""))).trim().uppercase(Locale.ROOT)
+                        if (!detectedCode.matches(Regex("[A-Z]{3}[0-9]{2}"))) throw IOException("Kod zon GPS tidak sah atau tidak dikenali")
+                        val district = result.optString("district", result.optString("daerah", result.optString("location", ""))).trim()
+                        val stateName = result.optString("state", result.optString("negeri", "")).trim()
+                        val suggestion = zones.firstOrNull { it.first == detectedCode }
+                            ?: throw IOException("Zon " + detectedCode + " tiada dalam senarai zon yang dimuatkan")
                         runOnUiThread {
-                            if (suggestion == null) {
-                                status.text = itxt("Lokasi diperoleh tetapi zon JAKIM tidak dapat dipastikan dengan selamat. Sila pilih zon secara manual.", "Location obtained, but the JAKIM zone could not be identified safely. Please select the zone manually.")
-                            } else {
-                                zone.setSelection(zones.indexOfFirst { it.first == suggestion.first })
-                                prefs.edit().putString("zone", suggestion.first).apply()
-                                status.text = "Lokasi dikesan: " + fields.firstOrNull().orEmpty() +
-                                    " · Zon " + suggestion.first + ". Mengemas kini waktu solat…"
-                                loadTimes()
-                            }
+                            zone.setSelection(zones.indexOfFirst { it.first == suggestion.first })
+                            prefs.edit().putString("zone", suggestion.first).apply()
+                            val placeLabel = listOf(district, stateName).filter { it.isNotBlank() }.distinct().joinToString(", ")
+                            status.text = itxt("Zon dikesan melalui GPS: ", "GPS-detected zone: ") + suggestion.first + if (placeLabel.isBlank()) "" else " · " + placeLabel
+                            loadTimes()
                         }
                     } catch (e: Exception) {
-                        runOnUiThread { status.text = "Lokasi diperoleh tetapi kawasan tidak dapat dikenal pasti: " +
-                            (e.message ?: e.javaClass.simpleName) }
+                        runOnUiThread {
+                            status.text = itxt("Zon automatik tidak dapat disahkan. Sila pilih zon JAKIM secara manual. Butiran: ", "Automatic zone could not be verified. Please select the JAKIM zone manually. Details: ") + (e.message ?: e.javaClass.simpleName)
+                        }
                     }
                 }
             }
