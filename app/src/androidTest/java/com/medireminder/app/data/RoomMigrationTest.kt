@@ -106,6 +106,21 @@ class RoomMigrationTest {
         MIGRATION_7_8.migrate(db)
         MIGRATION_8_9.migrate(db)
         MIGRATION_9_10.migrate(db)
+        MIGRATION_10_11.migrate(db)
+
+        db.query("SELECT imagePath FROM medicines WHERE id = 0").use {
+            assertEquals(0, it.count)
+        }
+        db.query("PRAGMA table_info('medicines')").use { cursor ->
+            var imagePathColumnFound = false
+            while (cursor.moveToNext()) {
+                if (cursor.getString(cursor.getColumnIndexOrThrow("name")) == "imagePath") {
+                    imagePathColumnFound = true
+                    assertEquals("", cursor.getString(cursor.getColumnIndexOrThrow("dflt_value")).trim('\''))
+                }
+            }
+            assertTrue(imagePathColumnFound)
+        }
 
         db.query("SELECT patientId,visitDate,weightKg,bmi FROM ncd_visits").use {
             assertEquals(0, it.count)
