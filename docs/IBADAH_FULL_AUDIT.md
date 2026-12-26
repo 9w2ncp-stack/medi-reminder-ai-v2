@@ -77,6 +77,14 @@
 - [ ] Reboot, time change, time-zone change and exact-alarm permission paths
 - [ ] No regression to medication, health, profile, backup or unrelated MYMEDIVIA modules
 
+## Additional hardening — 26 December 2026
+
+- Tightened automatic GPS zone detection from a permissive 1,000 m accuracy threshold to 150 m. If the fix is weaker or the location-to-zone mapping is ambiguous, the app asks the user to select a zone manually rather than guessing.
+- Removed the previous blanket Selangor-to-SGR01 mapping; only a limited set of recognized district names can suggest SGR01. This intentionally favors manual selection for uncertain districts until a complete authoritative district-to-JAKIM-zone mapping is verified.
+- Localized the remaining visible GPS status/errors, Azan audio test/save messages, Qibla warnings, compass title, and common dialog close/refresh actions for Malay/English.
+- Added the full-audit branch to the APK workflow push trigger. CI must still be confirmed against the latest branch head; previous PR run #724 was still building an earlier head when last checked.
+- Daily background refresh and next-day alarm rollover remain outstanding. No claim is made that this phase is complete.
+
 ## Status
 
 This document records the first source-backed findings and work plan. It does not claim that the remediation is complete or that an APK has passed device testing.
