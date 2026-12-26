@@ -3167,7 +3167,16 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                     if (missing.isNotEmpty()) {
                         card(tr("Pilih kategori data yang anda mahu benarkan pada skrin Health Connect.", "Select the data categories you want to allow on the Health Connect screen."))
                         button(tr("SAMBUNG / BENARKAN AKSES", "CONNECT / ALLOW ACCESS")) {
-                            healthConnectPermissionLauncher.launch(HealthConnectManager.readPermissions)
+                            try {
+                                healthConnectPermissionLauncher.launch(HealthConnectManager.readPermissions)
+                            } catch (e: Exception) {
+                                Toast.makeText(this, tr("Tidak dapat membuka kebenaran Health Connect: " + e.message, "Could not open Health Connect permissions: " + e.message), Toast.LENGTH_LONG).show()
+                                try {
+                                    startActivity(Intent(androidx.health.connect.client.HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS))
+                                } catch (_: Exception) {
+                                    Toast.makeText(this, tr("Sila buka Tetapan telefon > Health Connect secara manual.", "Please open Phone Settings > Health Connect manually."), Toast.LENGTH_LONG).show()
+                                }
+                            }
                         }
                     } else {
                         card(tr("Sambungan aktif. Kebenaran membaca data telah diberikan.", "Connection active. Read permissions have been granted."))
