@@ -14,7 +14,8 @@ data class SavedAppNotification(
     val message: String,
     val category: String,
     val timestamp: Long,
-    val read: Boolean
+    val read: Boolean,
+    val scheduledTime: String = ""
 )
 
 /** Offline notification history isolated by patient profile on this device. */
@@ -23,7 +24,7 @@ object NotificationHistory {
     private fun key(patientId: Long) = "items_profile_$patientId"
 
     @Synchronized
-    fun add(context: Context, patientId: Long, title: String, message: String, category: String) {
+    fun add(context: Context, patientId: Long, title: String, message: String, category: String, scheduledTime: String = "") {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val items = JSONArray(prefs.getString(key(patientId), "[]") ?: "[]")
         val item = JSONObject().apply {
@@ -33,6 +34,7 @@ object NotificationHistory {
             put("category", category)
             put("timestamp", System.currentTimeMillis())
             put("read", false)
+            put("scheduledTime", scheduledTime)
         }
         val updated = JSONArray().put(item)
         for (i in 0 until items.length()) updated.put(items.getJSONObject(i))
@@ -49,7 +51,8 @@ object NotificationHistory {
                 val item = items.getJSONObject(index)
                 SavedAppNotification(
                     item.getString("id"), item.optString("title"), item.optString("message"),
-                    item.optString("category", "SISTEM"), item.optLong("timestamp"), item.optBoolean("read")
+                    item.optString("category", "SISTEM"), item.optLong("timestamp"), item.optBoolean("read"),
+                    item.optString("scheduledTime", "")
                 )
             }.getOrNull()
         }.sortedByDescending { it.timestamp }
