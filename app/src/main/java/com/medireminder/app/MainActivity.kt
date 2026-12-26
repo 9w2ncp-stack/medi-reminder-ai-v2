@@ -3170,11 +3170,11 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                             try {
                                 healthConnectPermissionLauncher.launch(HealthConnectManager.readPermissions)
                             } catch (e: Exception) {
-                                Toast.makeText(this, tr("Tidak dapat membuka kebenaran Health Connect: " + e.message, "Could not open Health Connect permissions: " + e.message), Toast.LENGTH_LONG).show()
+                                Toast.makeText(this@MainActivity, tr("Tidak dapat membuka kebenaran Health Connect: " + e.message, "Could not open Health Connect permissions: " + e.message), Toast.LENGTH_LONG).show()
                                 try {
                                     startActivity(Intent(androidx.health.connect.client.HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS))
                                 } catch (_: Exception) {
-                                    Toast.makeText(this, tr("Sila buka Tetapan telefon > Health Connect secara manual.", "Please open Phone Settings > Health Connect manually."), Toast.LENGTH_LONG).show()
+                                    Toast.makeText(this@MainActivity, tr("Sila buka Tetapan telefon > Health Connect secara manual.", "Please open Phone Settings > Health Connect manually."), Toast.LENGTH_LONG).show()
                                 }
                             }
                         }
