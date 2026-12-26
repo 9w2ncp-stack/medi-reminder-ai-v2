@@ -211,6 +211,18 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             showDeviceUnlockPrompt()
         }
         refreshStepCountDisplay()
+        if (::db.isInitialized && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            val alarmManager = getSystemService(ALARM_SERVICE) as android.app.AlarmManager
+            val allowed = alarmManager.canScheduleExactAlarms()
+            val prefs = getSharedPreferences("medi_reminder", MODE_PRIVATE)
+            val previous = prefs.getBoolean("exact_alarm_permission_seen", false)
+            if (allowed && !previous) {
+                lifecycleScope.launch {
+                    db.dao().allMedicines().forEach { ReminderScheduler.scheduleMedicine(this@MainActivity, it) }
+                }
+            }
+            prefs.edit().putBoolean("exact_alarm_permission_seen", allowed).apply()
+        }
     }
 
     override fun onPause() {
@@ -1375,6 +1387,24 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                     "Ujian alarm dijadualkan. Tunggu kira-kira 10 saat.",
                     "Test alarm scheduled. Wait about 10 seconds."
                 ), Toast.LENGTH_LONG).show()
+            }
+        }
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            val alarmManager = getSystemService(ALARM_SERVICE) as android.app.AlarmManager
+            val exactAllowed = alarmManager.canScheduleExactAlarms()
+            label(tr("KETEPATAN PERINGATAN UBAT", "MEDICATION ALARM PRECISION"))
+            card(if (exactAllowed)
+                tr("Akses alarm tepat dibenarkan.", "Exact-alarm access is allowed.")
+            else
+                tr("Akses alarm tepat belum dibenarkan. Android mungkin melengahkan peringatan ketika mod jimat bateri.",
+                    "Exact-alarm access is not allowed. Android may defer reminders while battery-saving modes are active."))
+            if (!exactAllowed) button(tr("Benarkan Alarm Tepat", "Allow Exact Alarms")) {
+                runCatching {
+                    startActivity(Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                        Uri.parse("package:$packageName")))
+                }.onFailure {
+                    Toast.makeText(this, tr("Tetapan alarm tepat tidak dapat dibuka.", "Could not open exact-alarm settings."), Toast.LENGTH_LONG).show()
+                }
             }
         }
         label(tr("SUARA PERINGATAN", "VOICE REMINDERS"))
