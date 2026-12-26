@@ -1458,6 +1458,19 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         button(tr("Kembali ke Tetapan", "Back to Settings")) { showSettings() }
     }
 
+    private fun startFirstRunBackupRestore() {
+        requestBackupPassword("Masukkan kata laluan backup") { password ->
+            pendingBackupPassword?.fill(0.toChar())
+            pendingBackupPassword = password
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivityForResult(intent, RESTORE_BACKUP)
+        }
+    }
+
     private fun showFirstRunRegistration() {
         base("Pendaftaran Profil Pertama")
         label("PROFIL PEMILIK")
@@ -3914,7 +3927,24 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                     }
                     db.dao().allMedicines().forEach { ReminderScheduler.scheduleMedicine(this@MainActivity, it) }
                     db.dao().allAppointments().forEach { ReminderScheduler.scheduleAppointment(this@MainActivity, it) }
-                    runOnUiThread { Toast.makeText(this@MainActivity, "Data backup berjaya digabungkan. Data sedia ada tidak dipadam.", Toast.LENGTH_LONG).show() }
+                    val restoredProfiles = db.dao().allPatients().filter { !it.archived }
+                    if (restoredProfiles.isNotEmpty()) {
+                        val restoredOwner = restoredProfiles.firstOrNull { it.ownerUid.isNotBlank() } ?: restoredProfiles.first()
+                        val restoredUid = restoredOwner.ownerUid.ifBlank { "local_" + UUID.randomUUID().toString() }
+                        if (restoredOwner.ownerUid.isBlank()) db.dao().updatePatient(restoredOwner.copy(ownerUid = restoredUid))
+                        getSharedPreferences("medi_reminder", MODE_PRIVATE).edit()
+                            .putString("owner_uid_lock", restoredUid)
+                            .putString("local_device_owner_uid", restoredUid)
+                            .putLong("selected_patient_id", restoredOwner.id)
+                            .putLong("offline_profile_patient_id_$restoredUid", restoredOwner.id).apply()
+                        activeAccountUid = restoredUid
+                        activeAccountName = restoredOwner.name
+                        selectedPatientId = restoredOwner.id
+                    }
+                    runOnUiThread {
+                        Toast.makeText(this@MainActivity, "Data backup berjaya dipulihkan. Profil dan rekod telah dimuatkan.", Toast.LENGTH_LONG).show()
+                        if (restoredProfiles.isNotEmpty()) showHome() else showFirstRunRegistration()
+                    }
                 }
             } catch (e: Exception) {
                 runOnUiThread { Toast.makeText(this@MainActivity, "Gagal: ${e.message}", Toast.LENGTH_LONG).show() }
