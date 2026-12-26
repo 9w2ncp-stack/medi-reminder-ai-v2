@@ -192,7 +192,7 @@ class IbadahActivity : Activity() {
     private fun previewAzan(key: String) {
         val path = prefs.getString(key, null)
         if (path.isNullOrBlank() || !java.io.File(path).isFile) {
-            Toast.makeText(this, "Pilih fail audio dahulu.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, itxt("Pilih fail audio dahulu.", "Choose an audio file first."), Toast.LENGTH_LONG).show()
             return
         }
         stopPreviewAzan()
@@ -211,15 +211,15 @@ class IbadahActivity : Activity() {
             player.setOnErrorListener { failed, _, _ ->
                 if (previewPlayer === failed) previewPlayer = null
                 runCatching { failed.release() }
-                Toast.makeText(this, "Ralat semasa memainkan audio azan.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, itxt("Ralat semasa memainkan audio azan.", "Error playing Azan audio."), Toast.LENGTH_LONG).show()
                 true
             }
             player.setDataSource(path)
             player.prepareAsync()
-            Toast.makeText(this, "Ujian audio azan bermula.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, itxt("Ujian audio azan bermula.", "Azan audio test started."), Toast.LENGTH_SHORT).show()
         }.onFailure {
             stopPreviewAzan()
-            Toast.makeText(this, "Audio tidak dapat dimainkan.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, itxt("Audio tidak dapat dimainkan.", "Audio could not be played."), Toast.LENGTH_LONG).show()
         }
     }
 
@@ -231,7 +231,7 @@ class IbadahActivity : Activity() {
             runCatching { player.reset() }
             runCatching { player.release() }
         }
-        if (showMessage) Toast.makeText(this, "Ujian audio dihentikan.", Toast.LENGTH_SHORT).show()
+        if (showMessage) Toast.makeText(this, itxt("Ujian audio dihentikan.", "Audio test stopped."), Toast.LENGTH_SHORT).show()
     }
 
     private fun showIslamicCenter() {
@@ -308,7 +308,7 @@ class IbadahActivity : Activity() {
         android.app.AlertDialog.Builder(this)
             .setTitle(itxt("PUSAT ISLAM", "ISLAMIC CENTRE"))
             .setView(scroll)
-            .setNegativeButton("Tutup", null)
+            .setNegativeButton(itxt("Tutup", "Close"), null)
             .show()
     }
 
@@ -316,7 +316,7 @@ class IbadahActivity : Activity() {
         android.app.AlertDialog.Builder(this)
             .setTitle(title)
             .setMessage(message)
-            .setPositiveButton("Tutup", null)
+            .setPositiveButton(itxt("Tutup", "Close"), null)
             .show()
     }
 
@@ -384,14 +384,14 @@ class IbadahActivity : Activity() {
         android.app.AlertDialog.Builder(this)
             .setTitle(itxt("Papan Pemuka Ramadan", "Ramadan Dashboard"))
             .setMessage(message)
-            .setPositiveButton("Kemas kini waktu") { _, _ -> loadTimes() }
-            .setNegativeButton("Tutup", null)
+            .setPositiveButton(itxt("Kemas kini waktu", "Refresh prayer times")) { _, _ -> loadTimes() }
+            .setNegativeButton(itxt("Tutup", "Close"), null)
             .show()
     }
 
     private fun showRamadanGuide() {
         val message = "DOA BERBUKA PUASA\\nذَهَبَ الظَّمَأُ وَابْتَلَّتِ الْعُرُوقُ وَثَبَتَ الْأَجْرُ إِنْ شَاءَ اللَّهُ\\nZahabaz-zama'u wabtallatil-'uruqu wa thabatal-ajru insya-Allah.\\n\\nPanduan: semak waktu imsak dan berbuka mengikut zon rasmi, serta rujuk pengumuman pihak berkuasa agama bagi tarikh Ramadan dan Syawal."
-        android.app.AlertDialog.Builder(this).setTitle(itxt("Panduan Ramadan", "Ramadan Guide")).setMessage(message).setPositiveButton("Tutup", null).show()
+        android.app.AlertDialog.Builder(this).setTitle(itxt("Panduan Ramadan", "Ramadan Guide")).setMessage(message).setPositiveButton(itxt("Tutup", "Close"), null).show()
     }
 
     private fun showIslamicEvents() {
@@ -407,7 +407,7 @@ class IbadahActivity : Activity() {
             "9 Zulhijjah — Hari Arafah"
         )
         android.app.AlertDialog.Builder(this).setTitle(itxt("Peristiwa & perayaan Islam", "Islamic Events & Celebrations"))
-            .setItems(items, null).setPositiveButton("Tutup", null).show()
+            .setItems(items, null).setPositiveButton(itxt("Tutup", "Close"), null).show()
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -424,10 +424,10 @@ class IbadahActivity : Activity() {
             target.absolutePath
         }.getOrNull()
         if (savedPath == null) {
-            Toast.makeText(this, "Gagal menyimpan audio azan.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, itxt("Gagal menyimpan audio azan.", "Failed to save Azan audio."), Toast.LENGTH_LONG).show()
         } else {
             prefs.edit().putString(key, savedPath).apply()
-            Toast.makeText(this, "Audio azan disimpan untuk kegunaan luar talian.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, itxt("Audio azan disimpan untuk kegunaan luar talian.", "Azan audio saved for offline use."), Toast.LENGTH_LONG).show()
         }
     }
 
@@ -437,7 +437,7 @@ class IbadahActivity : Activity() {
 
     private fun requestAutomaticLocationDetection() {
         if (!hasLocationPermission()) {
-            status.text = "Benarkan akses lokasi supaya zon solat dapat dikesan secara automatik."
+            status.text = itxt("Benarkan akses lokasi supaya zon solat dapat dikesan secara automatik.", "Allow location access to detect the prayer zone automatically.")
             requestPermissions(
                 arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
                 743
@@ -452,7 +452,7 @@ class IbadahActivity : Activity() {
             requestAutomaticLocationDetection()
             return
         }
-        status.text = "Mendapatkan lokasi semasa untuk menentukan zon solat…"
+        status.text = itxt("Mendapatkan lokasi semasa untuk menentukan zon solat…", "Getting your current location to determine the prayer zone…")
         val request = CurrentLocationRequest.Builder()
             .setPriority(Priority.PRIORITY_HIGH_ACCURACY)
             .setMaxUpdateAgeMillis(0)
@@ -462,9 +462,9 @@ class IbadahActivity : Activity() {
         LocationServices.getFusedLocationProviderClient(this)
             .getCurrentLocation(request, token.token)
             .addOnSuccessListener { here ->
-                if (here == null || here.accuracy > 1000f ||
+                if (here == null || here.accuracy > 150f ||
                     System.currentTimeMillis() - here.time > 60000L) {
-                    status.text = "Lokasi GPS semasa belum cukup tepat. Pastikan Location/GPS dihidupkan dan cuba sekali lagi."
+                    status.text = itxt("Lokasi GPS semasa belum cukup tepat (sasaran ketepatan 150 m). Pastikan GPS dihidupkan dan cuba lagi.", "Current GPS fix is not accurate enough (150 m accuracy required). Turn on GPS and try again.")
                     return@addOnSuccessListener
                 }
                 thread {
@@ -493,14 +493,14 @@ class IbadahActivity : Activity() {
                             state.contains("perak") && listOf(
                                 "ipoh", "kampar", "batu gajah", "kuala kangsar"
                             ).any { place.contains(it) } -> "PRK02"
-                            state.contains("selangor") -> "SGR01"
+                            state.contains("selangor") && listOf("gombak", "petaling", "shah alam", "klang").any { place.contains(it) } -> "SGR01"
                             state.contains("kuala lumpur") || state.contains("putrajaya") -> "WLY01"
                             else -> ""
                         }
                         val suggestion = zones.firstOrNull { it.first == wanted }
                         runOnUiThread {
                             if (suggestion == null) {
-                                status.text = "Lokasi berjaya diperoleh tetapi zon JAKIM tidak dapat dipastikan. Sila pilih zon secara manual."
+                                status.text = itxt("Lokasi diperoleh tetapi zon JAKIM tidak dapat dipastikan dengan selamat. Sila pilih zon secara manual.", "Location obtained, but the JAKIM zone could not be identified safely. Please select the zone manually.")
                             } else {
                                 zone.setSelection(zones.indexOfFirst { it.first == suggestion.first })
                                 prefs.edit().putString("zone", suggestion.first).apply()
@@ -516,12 +516,12 @@ class IbadahActivity : Activity() {
                 }
             }
             .addOnFailureListener { error ->
-                status.text = "Gagal mendapatkan lokasi semasa: " + (error.message ?: "Semak tetapan GPS dan kebenaran lokasi.")
+                status.text = itxt("Gagal mendapatkan lokasi semasa: ", "Could not get current location: ") + (error.message ?: itxt("Semak tetapan GPS dan kebenaran lokasi.", "Check GPS settings and location permission."))
             }
     }
 
     private fun loadAllZones(onComplete: () -> Unit = {}) {
-        status.text = "Memuatkan semua zon waktu solat Malaysia…"
+        status.text = itxt("Memuatkan semua zon waktu solat Malaysia…", "Loading all Malaysian prayer zones…")
         thread {
             try {
                 val conn = (URL("https://api.waktusolat.app/zones").openConnection() as HttpURLConnection).apply {
@@ -557,12 +557,12 @@ class IbadahActivity : Activity() {
                     zoneAdapter.addAll(zones.map { it.first + " — " + it.second })
                     zoneAdapter.notifyDataSetChanged()
                     zone.setSelection(zones.indexOfFirst { it.first == saved }.coerceAtLeast(0))
-                    status.text = "Senarai lengkap zon Malaysia dimuatkan: " + zones.size + " zon."
+                    status.text = itxt("Senarai zon Malaysia dimuatkan: ", "Malaysian zone list loaded: ") + zones.size + itxt(" zon.", " zones.")
                     onComplete()
                 }
             } catch (e: Exception) {
                 runOnUiThread {
-                    status.text = "Tidak dapat memuatkan senarai zon. Semak internet. Butiran: " + (e.message ?: e.javaClass.simpleName)
+                    status.text = itxt("Tidak dapat memuatkan senarai zon. Semak internet. Butiran: ", "Could not load the zone list. Check your internet. Details: ") + (e.message ?: e.javaClass.simpleName)
                     onComplete()
                 }
             }
@@ -572,7 +572,7 @@ class IbadahActivity : Activity() {
     private fun loadTimes() {
         val selected = zones.getOrElse(zone.selectedItemPosition) { zones.firstOrNull { it.first == "PRK02" } ?: zones[0] }
         prefs.edit().putString("zone",selected.first).apply()
-        status.text = "Sedang mengemas kini untuk " + selected.second
+        status.text = itxt("Sedang mengemas kini untuk ", "Updating for ") + selected.second
         thread {
             try {
                 
@@ -762,7 +762,7 @@ class IbadahActivity : Activity() {
                             val lp=LinearLayout.LayoutParams(-1,-2); lp.bottomMargin=4; times.addView(line,lp)
                         }
                     }
-                    status.text="Data waktu solat dikemas kini: "+today+" · "+selected.first
+                    status.text=itxt("Data waktu solat dikemas kini: ", "Prayer times updated: ")+today+" · "+selected.first
                     updatePrayerAlarms()
                 }
             
@@ -906,7 +906,7 @@ class IbadahActivity : Activity() {
             )
             return
         }
-        status.text = "Mendapatkan lokasi semasa untuk kompas kiblat…"
+        status.text = itxt("Mendapatkan lokasi semasa untuk kompas kiblat…", "Getting current location for the Qibla compass…")
         val request = CurrentLocationRequest.Builder()
             .setPriority(Priority.PRIORITY_HIGH_ACCURACY)
             .setMaxUpdateAgeMillis(0)
@@ -918,13 +918,13 @@ class IbadahActivity : Activity() {
             .addOnSuccessListener { here ->
                 if (here == null || here.accuracy > 100f ||
                     System.currentTimeMillis() - here.time > 60000L) {
-                    Toast.makeText(this, "Lokasi semasa belum cukup tepat untuk kompas kiblat. Hidupkan GPS dan cuba lagi.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, itxt("Lokasi semasa belum cukup tepat untuk kompas kiblat. Hidupkan GPS dan cuba lagi.", "Current location is not accurate enough for Qibla. Turn on GPS and try again."), Toast.LENGTH_LONG).show()
                 } else {
                     showCompassAtLocation(here)
                 }
             }
             .addOnFailureListener {
-                Toast.makeText(this, "Tidak dapat mendapatkan lokasi semasa. Semak GPS dan kebenaran lokasi.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, itxt("Tidak dapat mendapatkan lokasi semasa. Semak GPS dan kebenaran lokasi.", "Could not get current location. Check GPS and location permission."), Toast.LENGTH_LONG).show()
             }
     }
 
@@ -932,7 +932,7 @@ class IbadahActivity : Activity() {
         val manager = getSystemService(SENSOR_SERVICE) as SensorManager
         val sensor = manager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
         if (sensor == null) {
-            Toast.makeText(this, "Sensor kompas peranti tidak tersedia.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, itxt("Sensor kompas peranti tidak tersedia.", "Device compass sensor is unavailable."), Toast.LENGTH_LONG).show()
             return
         }
 
@@ -956,7 +956,7 @@ class IbadahActivity : Activity() {
             setPadding(18, 12, 18, 12)
         }
         val kaabaHeader = TextView(this).apply {
-            text = "🕋\nKAABAH"
+            text = "🕋\n" + itxt("KAABAH", "THE KAABA")
             textSize = 24f
             gravity = Gravity.CENTER
             setTypeface(null, android.graphics.Typeface.BOLD)
@@ -976,7 +976,7 @@ class IbadahActivity : Activity() {
         val dialog = android.app.AlertDialog.Builder(this)
             .setTitle(itxt("KOMPAS ARAH KIBLAT","QIBLA COMPASS"))
             .setView(panel)
-            .setPositiveButton("Tutup", null)
+            .setPositiveButton(itxt("Tutup", "Close"), null)
             .create()
 
         var sensorReliable = false
@@ -984,7 +984,7 @@ class IbadahActivity : Activity() {
             override fun onAccuracyChanged(s: Sensor?, accuracy: Int) {
                 sensorReliable = accuracy == SensorManager.SENSOR_STATUS_ACCURACY_HIGH || accuracy == SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM
                 if (!sensorReliable) {
-                    details.text = "AMARAN: Bacaan kompas tidak stabil. Jauhkan telefon daripada magnet, casing bermagnet dan peralatan elektronik. Kalibrasi kompas sebelum digunakan."
+                    details.text = itxt("AMARAN: Bacaan kompas tidak stabil. Jauhkan telefon daripada magnet, casing bermagnet dan peralatan elektronik. Kalibrasi kompas sebelum digunakan.", "WARNING: Compass reading is unstable. Keep the phone away from magnets, magnetic cases and electronics. Calibrate the compass before use.")
                 }
             }
 
