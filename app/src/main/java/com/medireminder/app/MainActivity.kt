@@ -70,6 +70,7 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import java.util.concurrent.Executor
 
 class MainActivity : FragmentActivity(), SensorEventListener {
+    private lateinit var healthConnectPermissionLauncher: androidx.activity.result.ActivityResultLauncher<Set<String>>
 
     private lateinit var db: AppDatabase
     private lateinit var body: LinearLayout
@@ -143,6 +144,9 @@ class MainActivity : FragmentActivity(), SensorEventListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        healthConnectPermissionLauncher = registerForActivityResult(
+            PermissionController.createRequestPermissionResultContract()
+        ) { showWearableIntegration() }
         FirebaseApp.initializeApp(this)
         runCatching {
             FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
@@ -3119,6 +3123,67 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         } catch (e: Exception) {
             Toast.makeText(this, "GPS tidak dapat dimulakan: ${e.message}", Toast.LENGTH_LONG).show()
         }
+    }
+
+    private fun showWearableIntegration() {
+        if (!requirePatient()) return
+        base(tr("Sambungan Jam Pintar", "Smart Watch Connection"))
+        card(tr("Sambungkan FitCloudPro melalui Health Connect. MYMEDIVIA hanya membaca kategori data yang anda benarkan. Pastikan FitCloudPro sudah menyegerakkan jam ke Health Connect.", "Connect FitCloudPro through Health Connect. MYMEDIVIA only reads the data categories you allow. Make sure FitCloudPro has synced your watch to Health Connect."))
+        when (HealthConnectManager.sdkStatus(this)) {
+            androidx.health.connect.client.HealthConnectClient.SDK_UNAVAILABLE -> {
+                card(tr("Health Connect tidak tersedia. Pasang atau aktifkan Health Connect dahulu.", "Health Connect is unavailable. Install or enable Health Connect first."))
+                button(tr("Kembali", "Back")) { showFitness() }
+                return
+            }
+            androidx.health.connect.client.HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED -> {
+                card(tr("Health Connect perlu dikemas kini melalui Google Play.", "Health Connect needs an update through Google Play."))
+                button(tr("Kembali", "Back")) { showFitness() }
+                return
+            }
+        }
+        lifecycleScope.launch {
+            try {
+                val granted = HealthConnectManager.grantedPermissions(this@MainActivity)
+                val missing = HealthConnectManager.readPermissions - granted
+                runOnUiThread {
+                    if (missing.isNotEmpty()) {
+                        card(tr("Pilih kategori data yang anda mahu benarkan pada skrin Health Connect.", "Select the data categories you want to allow on the Health Connect screen."))
+                        button(tr("SAMBUNG / BENARKAN AKSES", "CONNECT / ALLOW ACCESS")) {
+                            healthConnectPermissionLauncher.launch(HealthConnectManager.readPermissions)
+                        }
+                    } else {
+                        card(tr("Sambungan aktif. Kebenaran membaca data telah diberikan.", "Connection active. Read permissions have been granted."))
+                        button(tr("SEGERAKAN SEKARANG", "SYNC NOW")) {
+                            lifecycleScope.launch {
+                                try {
+                                    val snapshot = HealthConnectManager.readToday(this@MainActivity)
+                                    runOnUiThread {
+                                        label(tr("DATA JAM TANGAN HARI INI", "TODAY'S WATCH DATA"))
+                                        val heart = snapshot.latestHeartRateBpm?.toString()?.plus(" bpm") ?: "Tiada bacaan nadi"
+                                        val oxygen = snapshot.latestOxygenPercent?.let { String.format(Locale.US, "%.1f%%", it) } ?: "Tiada bacaan SpO2"
+                                        val calories = snapshot.caloriesKcal?.let { String.format(Locale.US, "%.0f kcal", it) } ?: "Tiada data kalori"
+                                        val distance = snapshot.distanceKm?.let { String.format(Locale.US, "%.2f km", it) } ?: "Tiada data jarak"
+                                        val sleep = snapshot.lastSleepMinutes?.let { (it / 60).toString() + " jam " + (it % 60) + " minit" } ?: "Tiada rekod tidur"
+                                        card(listOf("Langkah: " + snapshot.steps, "Denyutan jantung: " + heart, "Oksigen darah: " + oxygen, "Kalori: " + calories, "Jarak: " + distance, "Tidur: " + sleep).joinToString("\n"))
+                                        val synced = java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(java.util.Date.from(snapshot.lastSyncedAt))
+                                        card(tr("Masa semakan: " + synced + "\nSumber: Health Connect. Data dipaparkan jika FitCloudPro menghantarnya ke Health Connect.", "Checked: " + synced + "\nSource: Health Connect. Data appears only if FitCloudPro sends it to Health Connect."))
+                                    }
+                                } catch (e: Exception) {
+                                    runOnUiThread { card(tr("Penyegerakan gagal: " + e.message, "Sync failed: " + e.message)) }
+                                }
+                            }
+                        }
+                        button(tr("URUS KEBENARAN", "MANAGE PERMISSIONS")) {
+                            healthConnectPermissionLauncher.launch(HealthConnectManager.readPermissions)
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                runOnUiThread { card(tr("Tidak dapat membaca status Health Connect: " + e.message, "Unable to read Health Connect status: " + e.message)) }
+            }
+        }
+        card(tr("Nota: Bacaan jam tangan ialah anggaran peranti, bukan pengganti alat perubatan atau penilaian doktor. Penyegerakan latar belakang belum diaktifkan; tekan SEGERAKAN SEKARANG untuk mengambil bacaan terkini.", "Note: Watch readings are device estimates, not a substitute for medical devices or clinical assessment. Background sync is not enabled yet; tap SYNC NOW to fetch the latest readings."))
+        button(tr("Kembali ke Kecergasan", "Back to Fitness")) { showFitness() }
     }
 
     private fun showFitness() {
