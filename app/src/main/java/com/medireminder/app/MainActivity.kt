@@ -211,6 +211,18 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             showDeviceUnlockPrompt()
         }
         refreshStepCountDisplay()
+        if (::db.isInitialized && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            val alarmManager = getSystemService(ALARM_SERVICE) as android.app.AlarmManager
+            val allowed = alarmManager.canScheduleExactAlarms()
+            val prefs = getSharedPreferences("medi_reminder", MODE_PRIVATE)
+            val previous = prefs.getBoolean("exact_alarm_permission_seen", false)
+            if (allowed && !previous) {
+                lifecycleScope.launch {
+                    db.dao().allMedicines().forEach { ReminderScheduler.scheduleMedicine(this@MainActivity, it) }
+                }
+            }
+            prefs.edit().putBoolean("exact_alarm_permission_seen", allowed).apply()
+        }
     }
 
     override fun onPause() {
@@ -768,6 +780,9 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     }
 
     private fun selectPatientProfile(patient: Patient) {
+        // Do not let Back restore a page snapshot belonging to the previous profile.
+        pageHistory.clear()
+        currentRootView = null
         selectedPatientId = patient.id
         val editor = getSharedPreferences("medi_reminder", MODE_PRIVATE).edit()
             .putLong("selected_patient_id", patient.id)
@@ -1250,8 +1265,18 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                                 medicineName.contains(it.name, ignoreCase = true) ||
                                     it.name.contains(medicineName, ignoreCase = true)
                             }
-                            val scheduledTime = medicine?.time?.split(',', ';')?.map { it.trim() }
-                                ?.firstOrNull { it.matches(Regex("""(?:[01]\d|2[0-3]):[0-5]\d""")) }
+                            val availableTimes = medicine?.time?.split(',', ';', '\n')?.map { it.trim() }
+                                ?.filter { it.matches(Regex("""(?:[01]\d|2[0-3]):[0-5]\d""")) }.orEmpty()
+                            val scheduledTime = item.scheduledTime.takeIf { it in availableTimes }
+                                ?: availableTimes.minByOrNull { time ->
+                                    val parts = time.split(':').map { it.toInt() }
+                                    val eventTime = SimpleDateFormat("HH:mm", Locale.US).format(java.util.Date(item.timestamp))
+                                    val eventParts = eventTime.split(':').map { it.toInt() }
+                                    val scheduledMinutes = parts[0] * 60 + parts[1]
+                                    val eventMinutes = eventParts[0] * 60 + eventParts[1]
+                                    val difference = kotlin.math.abs(scheduledMinutes - eventMinutes)
+                                    minOf(difference, 1440 - difference)
+                                }
                             if (medicine == null || scheduledTime == null) {
                                 runOnUiThread {
                                     Toast.makeText(this@MainActivity, tr("Ubat atau waktu tidak dapat dipadankan. Sila semak senarai ubat.", "Could not match medicine or scheduled time. Check the medicine list."), Toast.LENGTH_LONG).show()
@@ -1362,6 +1387,24 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                     "Ujian alarm dijadualkan. Tunggu kira-kira 10 saat.",
                     "Test alarm scheduled. Wait about 10 seconds."
                 ), Toast.LENGTH_LONG).show()
+            }
+        }
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            val alarmManager = getSystemService(ALARM_SERVICE) as android.app.AlarmManager
+            val exactAllowed = alarmManager.canScheduleExactAlarms()
+            label(tr("KETEPATAN PERINGATAN UBAT", "MEDICATION ALARM PRECISION"))
+            card(if (exactAllowed)
+                tr("Akses alarm tepat dibenarkan.", "Exact-alarm access is allowed.")
+            else
+                tr("Akses alarm tepat belum dibenarkan. Android mungkin melengahkan peringatan ketika mod jimat bateri.",
+                    "Exact-alarm access is not allowed. Android may defer reminders while battery-saving modes are active."))
+            if (!exactAllowed) button(tr("Benarkan Alarm Tepat", "Allow Exact Alarms")) {
+                runCatching {
+                    startActivity(Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                        Uri.parse("package:$packageName")))
+                }.onFailure {
+                    Toast.makeText(this, tr("Tetapan alarm tepat tidak dapat dibuka.", "Could not open exact-alarm settings."), Toast.LENGTH_LONG).show()
+                }
             }
         }
         label(tr("SUARA PERINGATAN", "VOICE REMINDERS"))
@@ -1508,8 +1551,6 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     private fun availableAiProviders(): List<AiProvider> {
         val providers = listOf(
             AiProvider("local", "MYMEDIVIA Smart Parser (luar talian)"),
-            AiProvider("chatgpt", "ChatGPT", "com.openai.chatgpt"),
-            AiProvider("gemini", "Google Gemini", "com.google.android.apps.bard"),
             AiProvider("copilot", "Microsoft Copilot", "com.microsoft.copilot"),
             AiProvider("claude", "Claude", "com.anthropic.claude"),
             AiProvider("perplexity", "Perplexity", "ai.perplexity.app.android")
@@ -3621,14 +3662,23 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             background = rounded(Color.WHITE, dp(16).toFloat())
         }
         body.addView(stepCounterView, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
-        if (android.os.Build.VERSION.SDK_INT >= 29 && ContextCompat.checkSelfPermission(this, Manifest.permission.ACTIVITY_RECOGNITION) != PackageManager.PERMISSION_GRANTED) {
+        val activityPermissionGranted = android.os.Build.VERSION.SDK_INT < 29 ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED
+        if (!activityPermissionGranted) {
             button("Benarkan akses aktiviti") {
                 ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.ACTIVITY_RECOGNITION), 745)
             }
+        } else if (getSharedPreferences("medi_reminder_steps", MODE_PRIVATE)
+                .getBoolean(StepTrackingService.KEY_TRACKING_ENABLED, false)) {
+            card("Pemantauan langkah sedang aktif di latar belakang.")
         } else {
-            startStepTracking()
+            button(tr("Mula Pemantauan Langkah", "Start Step Tracking")) { startStepTracking() }
         }
-        button("Hentikan pemantauan langkah") { stopStepTracking(); refreshStepCountDisplay() }
+        button("Hentikan pemantauan langkah") {
+            stopStepTracking()
+            refreshStepCountDisplay()
+            showActivity()
+        }
         button("Kembali") { stepCounterView = null; goBack() }
     }
 
@@ -3754,6 +3804,30 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         button("Kembali") { goBack() }
     }
 
+    private fun parsePrescribedQuantity(dose: String): Double {
+        val value = dose.trim().lowercase(Locale.ROOT)
+        val mixed = Regex("""^(\\d+)\\s+(\\d+)\\s*/\\s*(\\d+)""").find(value)
+        if (mixed != null) {
+            val whole = mixed.groupValues[1].toDouble()
+            val numerator = mixed.groupValues[2].toDouble()
+            val denominator = mixed.groupValues[3].toDouble()
+            if (denominator > 0.0) return whole + numerator / denominator
+        }
+        val fraction = Regex("""^(\\d+)\\s*/\\s*(\\d+)""").find(value)
+        if (fraction != null) {
+            val numerator = fraction.groupValues[1].toDouble()
+            val denominator = fraction.groupValues[2].toDouble()
+            if (denominator > 0.0) return numerator / denominator
+        }
+        when {
+            value.startsWith("½") -> return 0.5
+            value.startsWith("¼") -> return 0.25
+            value.startsWith("¾") -> return 0.75
+        }
+        return Regex("""^\\s*(\\d+(?:[.,]\\d+)?)""").find(value)
+            ?.groupValues?.getOrNull(1)?.replace(',', '.')?.toDoubleOrNull() ?: 1.0
+    }
+
     private fun confirmMedicineIntake(medicine: Medicine, scheduledTime: String, onSaved: () -> Unit) {
         val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
         val key = "${medicine.id}_${today}_${scheduledTime}"
@@ -3765,9 +3839,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 }
                 return@launch
             }
-            val prescribedQuantity = Regex("""^\s*(\d+(?:[.,]\d+)?)""")
-                .find(medicine.dose)?.groupValues?.getOrNull(1)?.replace(',', '.')?.toDoubleOrNull()
-                ?: 1.0
+            val prescribedQuantity = parsePrescribedQuantity(medicine.dose)
             val now = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(java.util.Date())
             runCatching {
                 db.dao().addIntakeLog(MedicationIntakeLog(
@@ -4374,6 +4446,13 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             }
             return
         }
+        if (requestCode == CREATE_BACKUP || requestCode == RESTORE_BACKUP) {
+            if (resultCode != RESULT_OK || data?.data == null) {
+                pendingBackupPassword?.fill(0.toChar())
+                pendingBackupPassword = null
+                return
+            }
+        }
         if (resultCode != RESULT_OK) return
         val uri: Uri? = data?.data
         val safeUri = uri ?: return
@@ -4392,7 +4471,9 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 if (requestCode == CREATE_BACKUP) {
                     val password = pendingBackupPassword ?: error("Kata laluan backup tiada.")
                     try {
-                        BackupRestore.export(this@MainActivity, safeUri, db, password)
+                        withContext(Dispatchers.IO) {
+                            BackupRestore.export(this@MainActivity, safeUri, db, password)
+                        }
                     } finally {
                         password.fill(0.toChar())
                         pendingBackupPassword = null
@@ -4401,7 +4482,9 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 } else if (requestCode == RESTORE_BACKUP) {
                     val password = pendingBackupPassword ?: error("Kata laluan backup tiada.")
                     try {
-                        BackupRestore.restore(this@MainActivity, safeUri, db, password)
+                        withContext(Dispatchers.IO) {
+                            BackupRestore.restore(this@MainActivity, safeUri, db, password)
+                        }
                     } finally {
                         password.fill(0.toChar())
                         pendingBackupPassword = null

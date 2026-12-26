@@ -26,6 +26,10 @@ class ReminderReceiver : BroadcastReceiver() {
         val title = intent.getStringExtra("title") ?: "MEDI-REMINDER"
         val message = intent.getStringExtra("message") ?: "Peringatan anda"
         val patientId = intent.getLongExtra("patientId", 0L)
+        if (title.startsWith("Peringatan ubat:", ignoreCase = true) &&
+            intent.getBooleanExtra("daily", false)) {
+            ReminderScheduler.scheduleNextMedicineAlarm(context.applicationContext, intent)
+        }
         if (title.startsWith("Peringatan ubat:", ignoreCase = true)) {
             val startDate = intent.getStringExtra("medicineStartDate").orEmpty()
             val intervalDays = intent.getIntExtra("medicineIntervalDays", 1).coerceIn(1, 30)
@@ -37,7 +41,10 @@ class ReminderReceiver : BroadcastReceiver() {
             title.contains("kesihatan", ignoreCase = true) || title.contains("health", ignoreCase = true) -> "KESIHATAN"
             else -> "SISTEM"
         }
-        NotificationHistory.add(context, patientId, title, message, category)
+        NotificationHistory.add(
+            context, patientId, title, message, category,
+            intent.getStringExtra("scheduledTime").orEmpty()
+        )
         val language = context.getSharedPreferences("medi_reminder", Context.MODE_PRIVATE)
             .getString("app_language", "ms") ?: "ms"
         val localizedTitle = when {
