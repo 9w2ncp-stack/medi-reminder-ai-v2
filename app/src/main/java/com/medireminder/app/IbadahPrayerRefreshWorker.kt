@@ -74,10 +74,21 @@ class IbadahPrayerRefreshWorker(
             }
         }
         val data = todayData ?: throw IOException("No exact-date prayer data for " + today)
-        val prayerKeys = listOf("fajr", "dhuhr", "asr", "maghrib", "isha")
-        val parsed = prayerKeys.associateWith { key -> parseTime(data.optString(key), malaysia) }
+        fun firstTime(vararg keys: String): Pair<Int, Int>? {
+            for (key in keys) {
+                if (data.has(key)) parseTime(data.optString(key), malaysia)?.let { return it }
+            }
+            return null
+        }
+        val parsed = mapOf(
+            "fajr" to firstTime("fajr", "subuh"),
+            "dhuhr" to firstTime("dhuhr", "zohor"),
+            "asr" to firstTime("asr"),
+            "maghrib" to firstTime("maghrib"),
+            "isha" to firstTime("isha", "isyak")
+        )
         if (parsed.values.any { it == null }) throw IOException("Incomplete or invalid prayer data")
-        val imsak = parseTime(data.optString("imsak"), malaysia)
+        val imsak = firstTime("imsak")
         prefs.edit()
             .putString("prayer_cache_zone", zone)
             .putString("prayer_cache_date", today)
@@ -110,6 +121,34 @@ class IbadahPrayerRefreshWorker(
                     timeValue.first, timeValue.second
                 )
             }
+        }
+
+        val dailyReminders = listOf(
+            Triple(3, 1403, "Peringatan Doa Pagi") to (7 to 0),
+            Triple(4, 1404, "Peringatan Doa Petang") to (18 to 0),
+            Triple(5, 1405, "Peringatan Doa Sebelum Tidur") to (21 to 0)
+        )
+        dailyReminders.forEach { (reminder, time) ->
+            val (preferenceIndex, id, title) = reminder
+            IbadahReminderReceiver.cancel(applicationContext, id)
+            if (prefs.getBoolean("reminder_" + preferenceIndex, false)) {
+                IbadahReminderReceiver.schedule(
+                    applicationContext, id, title,
+                    when (preferenceIndex) {
+                        3 -> "Luangkan masa untuk membaca doa pagi."
+                        4 -> "Luangkan masa untuk membaca doa petang."
+                        else -> "Baca doa sebelum tidur."
+                    }, time.first, time.second
+                )
+            }
+        }
+        IbadahReminderReceiver.cancel(applicationContext, 1406)
+        if (prefs.getBoolean("reminder_6", false)) {
+            IbadahReminderReceiver.scheduleWeekly(
+                applicationContext, 1406, "Peringatan Hari Jumaat",
+                "Jangan lupa membaca Surah Al-Kahfi dan memperbanyak selawat.",
+                Calendar.FRIDAY, 8, 0
+            )
         }
     }
 
