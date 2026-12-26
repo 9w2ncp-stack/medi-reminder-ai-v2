@@ -4515,10 +4515,17 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                     val prefs = getSharedPreferences("medi_reminder", MODE_PRIVATE)
                     val currentUid = activeAccountUid?.takeIf { it.isNotBlank() }
                         ?: prefs.getString("owner_uid_lock", null)?.takeIf { it.isNotBlank() }
+                    val backupHasOwnerUid = restoredProfiles.any { it.ownerUid.isNotBlank() }
                     val restoredUid = currentUid?.takeIf { uid -> restoredProfiles.any { it.ownerUid == uid } }
                         ?: restoredProfiles.firstOrNull { it.ownerUid.isNotBlank() }?.ownerUid
-                        ?: error("Profil dipulihkan tetapi ID pemilik tiada. Sila hubungi sokongan sebelum mendaftar profil baharu.")
-                    val ownerProfiles = restoredProfiles.filter { it.ownerUid == restoredUid && !it.archived }
+                        ?: if (!backupHasOwnerUid) "local_" + UUID.randomUUID().toString()
+                           else error("ID pemilik backup tidak dapat dikenal pasti.")
+                    if (!backupHasOwnerUid) {
+                        restoredProfiles.forEach { profile ->
+                            db.dao().updatePatient(profile.copy(ownerUid = restoredUid))
+                        }
+                    }
+                    val ownerProfiles = db.dao().allPatients().filter { it.ownerUid == restoredUid && !it.archived }
                     if (ownerProfiles.isEmpty()) error("Tiada profil aktif ditemui dalam backup untuk pemilik ini.")
                     val selected = ownerProfiles.firstOrNull { it.id == selectedPatientId }
                         ?: ownerProfiles.first()
