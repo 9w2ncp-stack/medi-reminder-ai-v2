@@ -49,6 +49,7 @@ import android.widget.LinearLayout.LayoutParams
 import android.view.Gravity
 import android.widget.*
 import androidx.fragment.app.FragmentActivity
+import androidx.health.connect.client.PermissionController
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
@@ -3124,6 +3125,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         if (!requirePatient()) return
         base(tr("Fitness & Aktiviti", "Fitness & Activity"))
         card(tr("Rekod kecergasan disimpan mengikut profil keluarga yang dipilih. Kiraan langkah dibaca daripada sensor telefon; GPS memerlukan kebenaran lokasi dan boleh menggunakan bateri tambahan.", "Fitness records are saved under the selected family profile. Step counts come from the phone sensor; GPS requires location permission and may use additional battery."))
+        menuButton("⌚", tr("Sambungan Jam Pintar", "Smart Watch Connection"), tr("FitCloudPro melalui Health Connect", "FitCloudPro through Health Connect")) { showWearableIntegration() }
 
         lifecycleScope.launch {
             val sessions = db.fitnessDao().sessionsForProfile(selectedPatientId).first()
