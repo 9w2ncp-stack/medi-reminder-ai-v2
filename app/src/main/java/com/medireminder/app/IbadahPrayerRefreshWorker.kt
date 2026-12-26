@@ -96,6 +96,7 @@ class IbadahPrayerRefreshWorker(
             .putString("prayer_cache_json", data.toString())
             .apply()
         val prayerNames = listOf("Subuh", "Zohor", "Asar", "Maghrib", "Isyak")
+        val prayerKeys = listOf("fajr", "dhuhr", "asr", "maghrib", "isha")
         prayerKeys.forEachIndexed { index, key ->
             val id = 1200 + index
             IbadahReminderReceiver.cancel(applicationContext, id)
