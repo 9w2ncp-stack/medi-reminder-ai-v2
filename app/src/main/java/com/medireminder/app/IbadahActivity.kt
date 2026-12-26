@@ -81,6 +81,7 @@ class IbadahActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        IbadahPrayerRefreshWorker.enqueue(this)
         if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) { requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 741) }
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(ibadahSoft) }
         val head = TextView(this).apply { text = "☾  MYMEDIVIA IBADAH\n"+itxt("Panduan ibadah harian","Daily worship guide"); textSize = 22f; setTextColor(Color.WHITE); setPadding(22,24,22,24); setBackgroundColor(ibadahDark) }
@@ -90,7 +91,7 @@ class IbadahActivity : Activity() {
         scroll.addView(body)
         root.addView(scroll, LinearLayout.LayoutParams(-1,0,1f))
         val backFooter = TextView(this).apply {
-            text = "KEMBALI"
+            text = itxt("KEMBALI", "BACK")
             gravity = Gravity.CENTER
             textSize = 15f
             setTypeface(null, android.graphics.Typeface.BOLD)
@@ -105,12 +106,19 @@ class IbadahActivity : Activity() {
             leftMargin = 16; rightMargin = 16; topMargin = 6
         })
         root.setOnApplyWindowInsetsListener { view, insets ->
+            val topInset = if (android.os.Build.VERSION.SDK_INT >= 30) {
+                insets.getInsets(android.view.WindowInsets.Type.statusBars()).top
+            } else {
+                @Suppress("DEPRECATION")
+                insets.systemWindowInsetTop
+            }
             val bottomInset = if (android.os.Build.VERSION.SDK_INT >= 30) {
                 insets.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom
             } else {
                 @Suppress("DEPRECATION")
                 insets.systemWindowInsetBottom
             }
+            view.setPadding(0, topInset, 0, 0)
             backFooter.setPadding(14, 14, 14, 14 + bottomInset)
             insets
         }
@@ -119,33 +127,33 @@ class IbadahActivity : Activity() {
         zoneAdapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, zones.map { it.first + " — " + it.second })
         zone = Spinner(this).apply { adapter = zoneAdapter; setSelection(zones.indexOfFirst { it.first == prefs.getString("zone","PRK02") }.coerceAtLeast(0)) }
         body.addView(zone)
-        status = TextView(this).apply { text = "Pilih zon dan kemas kini data."; setTextColor(Color.DKGRAY); setPadding(0,10,0,10) }; body.addView(status)
-        button("KESAN LOKASI & CADANG ZON SOLAT") { detectPrayerZone() }
+        status = TextView(this).apply { text = itxt("Pilih zon dan kemas kini data.", "Select a zone and refresh the data."); setTextColor(Color.DKGRAY); setPadding(0,10,0,10) }; body.addView(status)
+        button(itxt("KESAN LOKASI & CADANG ZON SOLAT", "DETECT LOCATION & SUGGEST PRAYER ZONE")) { detectPrayerZone() }
         loadAllZones { requestAutomaticLocationDetection() }
         button(itxt("KEMAS KINI WAKTU SOLAT","REFRESH PRAYER TIMES")) { loadTimes() }
         times = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }; body.addView(times)
         label(itxt("KEMUDAHAN IBADAH","WORSHIP FACILITIES"))
-        button("ARAH KIBLAT · KOMPAS") {
+        button(itxt("ARAH KIBLAT · KOMPAS", "QIBLA DIRECTION · COMPASS")) {
             if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 742) else showCompass()
         }
-        button("MASJID & SURAU BERDEKATAN") { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/search/masjid+surau+near+me"))) }
-        button("JADUAL RASMI JAKIM") { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.e-solat.gov.my/"))) }
+        button(itxt("MASJID & SURAU BERDEKATAN", "NEARBY MOSQUES & PRAYER ROOMS")) { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/search/masjid+surau+near+me"))) }
+        button(itxt("JADUAL RASMI JAKIM", "OFFICIAL JAKIM SCHEDULE")) { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.e-solat.gov.my/"))) }
         label(itxt("PERINGATAN IBADAH · ON / OFF","WORSHIP REMINDERS · ON / OFF"))
-        listOf("Waktu solat","Imsak","Berbuka puasa","Doa pagi · 07:00","Doa petang · 18:00","Doa sebelum tidur · 21:00","Peringatan Jumaat · 08:00").forEachIndexed { i, name ->
+        listOf(itxt("Waktu solat","Prayer times"),itxt("Imsak","Imsak"),itxt("Berbuka puasa","Breaking the fast"),itxt("Doa pagi · 07:00","Morning dua · 07:00"),itxt("Doa petang · 18:00","Evening dua · 18:00"),itxt("Doa sebelum tidur · 21:00","Bedtime dua · 21:00"),itxt("Peringatan Jumaat · 08:00","Friday reminder · 08:00")).forEachIndexed { i, name ->
             val row = LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL; setPadding(4,8,4,8) }
             row.addView(TextView(this).apply { text=name; textSize=15f; setTextColor(Color.DKGRAY) }, LinearLayout.LayoutParams(0,-2,1f))
             row.addView(Switch(this).apply { isChecked=prefs.getBoolean("reminder_"+i,i<4); setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean("reminder_"+i,checked).apply(); updatePrayerAlarms() } })
             body.addView(row)
         }
         label(itxt("AZAN AUTOMATIK","AUTOMATIC AZAN"))
-        cardText("Pilih audio azan biasa dan audio azan Subuh secara berasingan. Fail disimpan dalam telefon untuk kegunaan luar talian.")
+        cardText(itxt("Pilih audio azan biasa dan audio azan Subuh secara berasingan. Fail disimpan dalam telefon untuk kegunaan luar talian.","Choose separate regular and Fajr azan audio. Files are stored on this phone for offline use."))
         button(itxt("Pilih audio azan biasa","Choose regular azan audio")) { chooseAzanAudio(PICK_AZAN_NORMAL) }
         button(itxt("Pilih audio azan Subuh","Choose Fajr azan audio")) { chooseAzanAudio(PICK_AZAN_FAJR) }
         button(itxt("Uji audio azan biasa","Test regular azan")) { previewAzan("azan_normal_path") }
         button(itxt("Uji audio azan Subuh","Test Fajr azan")) { previewAzan("azan_fajr_path") }
         button(itxt("Hentikan ujian audio azan","Stop azan test")) { stopPreviewAzan() }
         label(itxt("PUSAT ISLAM & KALENDAR HIJRAH","ISLAMIC CENTRE & HIJRI CALENDAR"))
-        cardText("Himpunan panduan Ramadan, doa, amalan, kalendar Hijrah dan peristiwa penting Islam dalam satu ruangan.")
+        cardText(itxt("Himpunan panduan Ramadan, doa, amalan, kalendar Hijrah dan peristiwa penting Islam dalam satu ruangan.","A collection of Ramadan guidance, duas, worship practices, the Hijri calendar and important Islamic events."))
         button(itxt("☾  BUKA PUSAT ISLAM","☾  OPEN ISLAMIC CENTRE")) { showIslamicCenter() }
         label(itxt("DOA HARIAN","DAILY DUAS"))
         cardText(itxt("Himpunan doa dipilih secara rawak dan bertukar setiap 20 saat. Tekan butang untuk melihat doa seterusnya.","A collection of duas is shown randomly and changes every 20 seconds. Tap the button to see another dua."))
@@ -185,7 +193,7 @@ class IbadahActivity : Activity() {
     private fun previewAzan(key: String) {
         val path = prefs.getString(key, null)
         if (path.isNullOrBlank() || !java.io.File(path).isFile) {
-            Toast.makeText(this, "Pilih fail audio dahulu.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, itxt("Pilih fail audio dahulu.", "Choose an audio file first."), Toast.LENGTH_LONG).show()
             return
         }
         stopPreviewAzan()
@@ -204,15 +212,15 @@ class IbadahActivity : Activity() {
             player.setOnErrorListener { failed, _, _ ->
                 if (previewPlayer === failed) previewPlayer = null
                 runCatching { failed.release() }
-                Toast.makeText(this, "Ralat semasa memainkan audio azan.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, itxt("Ralat semasa memainkan audio azan.", "Error playing Azan audio."), Toast.LENGTH_LONG).show()
                 true
             }
             player.setDataSource(path)
             player.prepareAsync()
-            Toast.makeText(this, "Ujian audio azan bermula.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, itxt("Ujian audio azan bermula.", "Azan audio test started."), Toast.LENGTH_SHORT).show()
         }.onFailure {
             stopPreviewAzan()
-            Toast.makeText(this, "Audio tidak dapat dimainkan.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, itxt("Audio tidak dapat dimainkan.", "Audio could not be played."), Toast.LENGTH_LONG).show()
         }
     }
 
@@ -224,7 +232,7 @@ class IbadahActivity : Activity() {
             runCatching { player.reset() }
             runCatching { player.release() }
         }
-        if (showMessage) Toast.makeText(this, "Ujian audio dihentikan.", Toast.LENGTH_SHORT).show()
+        if (showMessage) Toast.makeText(this, itxt("Ujian audio dihentikan.", "Audio test stopped."), Toast.LENGTH_SHORT).show()
     }
 
     private fun showIslamicCenter() {
@@ -234,7 +242,7 @@ class IbadahActivity : Activity() {
             setBackgroundColor(Color.rgb(241, 247, 244))
         }
         val intro = TextView(this).apply {
-            text = "PUSAT ISLAM & KALENDAR HIJRAH\\nPanduan dan rujukan ibadah harian"
+            text = itxt("PUSAT ISLAM & KALENDAR HIJRAH\\nPanduan dan rujukan ibadah harian", "ISLAMIC CENTRE & HIJRI CALENDAR\\nDaily worship guidance and references")
             textSize = 16f
             setTypeface(null, android.graphics.Typeface.BOLD)
             setTextColor(Color.rgb(16, 60, 54))
@@ -248,7 +256,7 @@ class IbadahActivity : Activity() {
             setBackgroundColor(Color.WHITE)
         }
         ramadanRow.addView(TextView(this).apply {
-            text = "Mod Ramadan"
+            text = itxt("Mod Ramadan", "Ramadan mode")
             textSize = 15f
             setTextColor(Color.rgb(45, 55, 52))
         }, LinearLayout.LayoutParams(0, -2, 1f))
@@ -289,19 +297,19 @@ class IbadahActivity : Activity() {
             params.topMargin = 7
             panel.addView(item, params)
         }
-        menuButton("Papan Pemuka Ramadan", "Imsak, berbuka, doa dan amalan Ramadan") { showRamadanDashboard() }
-        menuButton("Panduan Ramadan & doa berbuka", "Panduan puasa, doa berbuka dan persediaan Ramadan") { showRamadanGuide() }
-        menuButton("Peristiwa dan perayaan Islam", "Senarai tarikh penting dalam kalendar Hijrah") { showIslamicEvents() }
-        menuButton("Panduan berpuasa", "Niat, perkara yang membatalkan puasa dan adab berpuasa") { showIbadahInfo("Panduan berpuasa", "Niat puasa hendaklah dibuat dengan ikhlas.\n\nJaga adab, pertuturan dan amalan sepanjang berpuasa.\n\nUntuk hukum terperinci dan keadaan khusus, rujuk pejabat mufti atau pihak berkuasa agama negeri.") }
-        menuButton("Amalan sunat Ramadan", "Cadangan amalan harian sepanjang Ramadan") { showIbadahInfo("Amalan sunat Ramadan", "• Membaca dan memahami al-Quran\n• Memperbanyak doa dan zikir\n• Bersedekah dan membantu orang lain\n• Menjaga solat fardu dan menghidupkan solat sunat\n• Bersahur dan menyegerakan berbuka apabila masuk waktunya") }
-        menuButton("Doa harian Ramadan", "Doa berbuka dan doa memohon keampunan") { showRamadanGuide() }
-        menuButton("Kalendar Hijrah & semakan tarikh", "Semak tarikh rasmi berdasarkan pengumuman pihak berkuasa") { showIbadahInfo("Kalendar Hijrah", "Tarikh Hijrah dan tarikh perayaan di Malaysia boleh berbeza mengikut pengisytiharan rasmi. Sila semak pengumuman Penyimpan Mohor Besar Raja-Raja dan pihak berkuasa agama negeri.") }
-        menuButton("Zakat fitrah", "Maklumat dan kadar rasmi mengikut negeri") { showIbadahInfo("Zakat fitrah", "Kadar zakat fitrah berbeza mengikut negeri dan tahun. Semak kadar terkini dengan Majlis Agama Islam atau pusat zakat negeri sebelum membuat bayaran.") }
+        menuButton(itxt("Papan Pemuka Ramadan", "Ramadan Dashboard"), itxt("Imsak, berbuka, doa dan amalan Ramadan", "Imsak, iftar, duas and Ramadan practices")) { showRamadanDashboard() }
+        menuButton(itxt("Panduan Ramadan & doa berbuka", "Ramadan Guide & Iftar Dua"), itxt("Panduan puasa, doa berbuka dan persediaan Ramadan", "Fasting guidance, iftar dua and Ramadan preparation")) { showRamadanGuide() }
+        menuButton(itxt("Peristiwa dan perayaan Islam", "Islamic Events & Celebrations"), itxt("Senarai tarikh penting dalam kalendar Hijrah", "Important dates in the Hijri calendar")) { showIslamicEvents() }
+        menuButton(itxt("Panduan berpuasa", "Fasting Guide"), itxt("Niat, perkara yang membatalkan puasa dan adab berpuasa", "Intention, invalidators and fasting etiquette")) { showIbadahInfo("Panduan berpuasa", "Niat puasa hendaklah dibuat dengan ikhlas.\n\nJaga adab, pertuturan dan amalan sepanjang berpuasa.\n\nUntuk hukum terperinci dan keadaan khusus, rujuk pejabat mufti atau pihak berkuasa agama negeri.") }
+        menuButton(itxt("Amalan sunat Ramadan", "Recommended Ramadan Practices"), itxt("Cadangan amalan harian sepanjang Ramadan", "Suggested daily practices during Ramadan")) { showIbadahInfo("Amalan sunat Ramadan", "• Membaca dan memahami al-Quran\n• Memperbanyak doa dan zikir\n• Bersedekah dan membantu orang lain\n• Menjaga solat fardu dan menghidupkan solat sunat\n• Bersahur dan menyegerakan berbuka apabila masuk waktunya") }
+        menuButton(itxt("Doa harian Ramadan", "Daily Ramadan Duas"), itxt("Doa berbuka dan doa memohon keampunan", "Iftar dua and prayers for forgiveness")) { showRamadanGuide() }
+        menuButton(itxt("Kalendar Hijrah & semakan tarikh", "Hijri Calendar & Date Check"), itxt("Semak tarikh rasmi berdasarkan pengumuman pihak berkuasa", "Check official dates against authority announcements")) { showIbadahInfo("Kalendar Hijrah", "Tarikh Hijrah dan tarikh perayaan di Malaysia boleh berbeza mengikut pengisytiharan rasmi. Sila semak pengumuman Penyimpan Mohor Besar Raja-Raja dan pihak berkuasa agama negeri.") }
+        menuButton(itxt("Zakat fitrah", "Zakat Fitrah"), itxt("Maklumat dan kadar rasmi mengikut negeri", "Official information and rates by state")) { showIbadahInfo("Zakat fitrah", "Kadar zakat fitrah berbeza mengikut negeri dan tahun. Semak kadar terkini dengan Majlis Agama Islam atau pusat zakat negeri sebelum membuat bayaran.") }
         val scroll = ScrollView(this).apply { addView(panel) }
         android.app.AlertDialog.Builder(this)
-            .setTitle("PUSAT ISLAM")
+            .setTitle(itxt("PUSAT ISLAM", "ISLAMIC CENTRE"))
             .setView(scroll)
-            .setNegativeButton("Tutup", null)
+            .setNegativeButton(itxt("Tutup", "Close"), null)
             .show()
     }
 
@@ -309,7 +317,7 @@ class IbadahActivity : Activity() {
         android.app.AlertDialog.Builder(this)
             .setTitle(title)
             .setMessage(message)
-            .setPositiveButton("Tutup", null)
+            .setPositiveButton(itxt("Tutup", "Close"), null)
             .show()
     }
 
@@ -375,16 +383,16 @@ class IbadahActivity : Activity() {
             append("\\nZahabaz-zama'u wabtallatil-'uruqu wa thabatal-ajru insya-Allah.")
         }
         android.app.AlertDialog.Builder(this)
-            .setTitle("Papan Pemuka Ramadan")
+            .setTitle(itxt("Papan Pemuka Ramadan", "Ramadan Dashboard"))
             .setMessage(message)
-            .setPositiveButton("Kemas kini waktu") { _, _ -> loadTimes() }
-            .setNegativeButton("Tutup", null)
+            .setPositiveButton(itxt("Kemas kini waktu", "Refresh prayer times")) { _, _ -> loadTimes() }
+            .setNegativeButton(itxt("Tutup", "Close"), null)
             .show()
     }
 
     private fun showRamadanGuide() {
         val message = "DOA BERBUKA PUASA\\nذَهَبَ الظَّمَأُ وَابْتَلَّتِ الْعُرُوقُ وَثَبَتَ الْأَجْرُ إِنْ شَاءَ اللَّهُ\\nZahabaz-zama'u wabtallatil-'uruqu wa thabatal-ajru insya-Allah.\\n\\nPanduan: semak waktu imsak dan berbuka mengikut zon rasmi, serta rujuk pengumuman pihak berkuasa agama bagi tarikh Ramadan dan Syawal."
-        android.app.AlertDialog.Builder(this).setTitle("Panduan Ramadan").setMessage(message).setPositiveButton("Tutup", null).show()
+        android.app.AlertDialog.Builder(this).setTitle(itxt("Panduan Ramadan", "Ramadan Guide")).setMessage(message).setPositiveButton(itxt("Tutup", "Close"), null).show()
     }
 
     private fun showIslamicEvents() {
@@ -399,8 +407,8 @@ class IbadahActivity : Activity() {
             "10 Zulhijjah — Hari Raya Aidiladha",
             "9 Zulhijjah — Hari Arafah"
         )
-        android.app.AlertDialog.Builder(this).setTitle("Peristiwa & perayaan Islam")
-            .setItems(items, null).setPositiveButton("Tutup", null).show()
+        android.app.AlertDialog.Builder(this).setTitle(itxt("Peristiwa & perayaan Islam", "Islamic Events & Celebrations"))
+            .setItems(items, null).setPositiveButton(itxt("Tutup", "Close"), null).show()
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -417,10 +425,10 @@ class IbadahActivity : Activity() {
             target.absolutePath
         }.getOrNull()
         if (savedPath == null) {
-            Toast.makeText(this, "Gagal menyimpan audio azan.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, itxt("Gagal menyimpan audio azan.", "Failed to save Azan audio."), Toast.LENGTH_LONG).show()
         } else {
             prefs.edit().putString(key, savedPath).apply()
-            Toast.makeText(this, "Audio azan disimpan untuk kegunaan luar talian.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, itxt("Audio azan disimpan untuk kegunaan luar talian.", "Azan audio saved for offline use."), Toast.LENGTH_LONG).show()
         }
     }
 
@@ -430,7 +438,7 @@ class IbadahActivity : Activity() {
 
     private fun requestAutomaticLocationDetection() {
         if (!hasLocationPermission()) {
-            status.text = "Benarkan akses lokasi supaya zon solat dapat dikesan secara automatik."
+            status.text = itxt("Benarkan akses lokasi supaya zon solat dapat dikesan secara automatik.", "Allow location access to detect the prayer zone automatically.")
             requestPermissions(
                 arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
                 743
@@ -445,7 +453,7 @@ class IbadahActivity : Activity() {
             requestAutomaticLocationDetection()
             return
         }
-        status.text = "Mendapatkan lokasi semasa untuk menentukan zon solat…"
+        status.text = itxt("Mendapatkan lokasi semasa untuk menentukan zon solat…", "Getting your current location to determine the prayer zone…")
         val request = CurrentLocationRequest.Builder()
             .setPriority(Priority.PRIORITY_HIGH_ACCURACY)
             .setMaxUpdateAgeMillis(0)
@@ -455,66 +463,54 @@ class IbadahActivity : Activity() {
         LocationServices.getFusedLocationProviderClient(this)
             .getCurrentLocation(request, token.token)
             .addOnSuccessListener { here ->
-                if (here == null || here.accuracy > 1000f ||
+                if (here == null || here.accuracy > 150f ||
                     System.currentTimeMillis() - here.time > 60000L) {
-                    status.text = "Lokasi GPS semasa belum cukup tepat. Pastikan Location/GPS dihidupkan dan cuba sekali lagi."
+                    status.text = itxt("Lokasi GPS semasa belum cukup tepat (sasaran ketepatan 150 m). Pastikan GPS dihidupkan dan cuba lagi.", "Current GPS fix is not accurate enough (150 m accuracy required). Turn on GPS and try again.")
                     return@addOnSuccessListener
                 }
                 thread {
                     try {
-                        if (!android.location.Geocoder.isPresent()) throw IOException("Geocoder peranti tidak tersedia.")
-                        val addresses = android.location.Geocoder(this, Locale("ms", "MY"))
-                            .getFromLocation(here.latitude, here.longitude, 5).orEmpty()
-                        val fields = addresses.flatMap {
-                            listOfNotNull(it.locality, it.subAdminArea, it.adminArea, it.subLocality, it.featureName)
+                        val endpoint = URL("https://api.waktusolat.app/zones/${here.latitude}/${here.longitude}")
+                        val connection = (endpoint.openConnection() as HttpURLConnection).apply {
+                            requestMethod = "GET"
+                            connectTimeout = 12000
+                            readTimeout = 15000
+                            setRequestProperty("Accept", "application/json")
+                            setRequestProperty("Cache-Control", "no-cache")
+                            setRequestProperty("User-Agent", "MYMEDIVIA/IBADAH")
                         }
-                        val place = fields.joinToString(" ").lowercase(Locale.ROOT)
-                        val state = addresses.firstOrNull()?.adminArea.orEmpty().lowercase(Locale.ROOT)
-                        val wanted = when {
-                            state.contains("penang") || state.contains("pulau pinang") ||
-                                place.contains("george town") || place.contains("georgetown") -> "PNG01"
-                            state.contains("perak") && listOf(
-                                "selama", "taiping", "bagan serai", "parit buntar",
-                                "kamunting", "kuala sepetang"
-                            ).any { place.contains(it) } -> "PRK06"
-                            state.contains("perak") && listOf(
-                                "bidor", "tapah", "slim river", "tanjung malim"
-                            ).any { place.contains(it) } -> "PRK01"
-                            state.contains("perak") && listOf(
-                                "manjung", "pangkor", "lumut"
-                            ).any { place.contains(it) } -> "PRK05"
-                            state.contains("perak") && listOf(
-                                "ipoh", "kampar", "batu gajah", "kuala kangsar"
-                            ).any { place.contains(it) } -> "PRK02"
-                            state.contains("selangor") -> "SGR01"
-                            state.contains("kuala lumpur") || state.contains("putrajaya") -> "WLY01"
-                            else -> ""
-                        }
-                        val suggestion = zones.firstOrNull { it.first == wanted }
+                        val responseCode = connection.responseCode
+                        if (responseCode !in 200..299) throw IOException("Perkhidmatan zon GPS membalas HTTP " + responseCode)
+                        val responseText = connection.inputStream.bufferedReader().use { it.readText() }
+                        connection.disconnect()
+                        val result = JSONObject(responseText)
+                        val detectedCode = result.optString("zone", result.optString("jakimCode", result.optString("code", ""))).trim().uppercase(Locale.ROOT)
+                        if (!detectedCode.matches(Regex("[A-Z]{3}[0-9]{2}"))) throw IOException("Kod zon GPS tidak sah atau tidak dikenali")
+                        val district = result.optString("district", result.optString("daerah", result.optString("location", ""))).trim()
+                        val stateName = result.optString("state", result.optString("negeri", "")).trim()
+                        val suggestion = zones.firstOrNull { it.first == detectedCode }
+                            ?: throw IOException("Zon " + detectedCode + " tiada dalam senarai zon yang dimuatkan")
                         runOnUiThread {
-                            if (suggestion == null) {
-                                status.text = "Lokasi berjaya diperoleh tetapi zon JAKIM tidak dapat dipastikan. Sila pilih zon secara manual."
-                            } else {
-                                zone.setSelection(zones.indexOfFirst { it.first == suggestion.first })
-                                prefs.edit().putString("zone", suggestion.first).apply()
-                                status.text = "Lokasi dikesan: " + fields.firstOrNull().orEmpty() +
-                                    " · Zon " + suggestion.first + ". Mengemas kini waktu solat…"
-                                loadTimes()
-                            }
+                            zone.setSelection(zones.indexOfFirst { it.first == suggestion.first })
+                            prefs.edit().putString("zone", suggestion.first).apply()
+                            val placeLabel = listOf(district, stateName).filter { it.isNotBlank() }.distinct().joinToString(", ")
+                            status.text = itxt("Zon dikesan melalui GPS: ", "GPS-detected zone: ") + suggestion.first + if (placeLabel.isBlank()) "" else " · " + placeLabel
+                            loadTimes()
                         }
                     } catch (e: Exception) {
-                        runOnUiThread { status.text = "Lokasi diperoleh tetapi kawasan tidak dapat dikenal pasti: " +
-                            (e.message ?: e.javaClass.simpleName) }
+                        runOnUiThread {
+                            status.text = itxt("Zon automatik tidak dapat disahkan. Sila pilih zon JAKIM secara manual. Butiran: ", "Automatic zone could not be verified. Please select the JAKIM zone manually. Details: ") + (e.message ?: e.javaClass.simpleName)
+                        }
                     }
                 }
             }
             .addOnFailureListener { error ->
-                status.text = "Gagal mendapatkan lokasi semasa: " + (error.message ?: "Semak tetapan GPS dan kebenaran lokasi.")
+                status.text = itxt("Gagal mendapatkan lokasi semasa: ", "Could not get current location: ") + (error.message ?: itxt("Semak tetapan GPS dan kebenaran lokasi.", "Check GPS settings and location permission."))
             }
     }
 
     private fun loadAllZones(onComplete: () -> Unit = {}) {
-        status.text = "Memuatkan semua zon waktu solat Malaysia…"
+        status.text = itxt("Memuatkan semua zon waktu solat Malaysia…", "Loading all Malaysian prayer zones…")
         thread {
             try {
                 val conn = (URL("https://api.waktusolat.app/zones").openConnection() as HttpURLConnection).apply {
@@ -550,12 +546,12 @@ class IbadahActivity : Activity() {
                     zoneAdapter.addAll(zones.map { it.first + " — " + it.second })
                     zoneAdapter.notifyDataSetChanged()
                     zone.setSelection(zones.indexOfFirst { it.first == saved }.coerceAtLeast(0))
-                    status.text = "Senarai lengkap zon Malaysia dimuatkan: " + zones.size + " zon."
+                    status.text = itxt("Senarai zon Malaysia dimuatkan: ", "Malaysian zone list loaded: ") + zones.size + itxt(" zon.", " zones.")
                     onComplete()
                 }
             } catch (e: Exception) {
                 runOnUiThread {
-                    status.text = "Tidak dapat memuatkan senarai zon. Semak internet. Butiran: " + (e.message ?: e.javaClass.simpleName)
+                    status.text = itxt("Tidak dapat memuatkan senarai zon. Semak internet. Butiran: ", "Could not load the zone list. Check your internet. Details: ") + (e.message ?: e.javaClass.simpleName)
                     onComplete()
                 }
             }
@@ -565,7 +561,7 @@ class IbadahActivity : Activity() {
     private fun loadTimes() {
         val selected = zones.getOrElse(zone.selectedItemPosition) { zones.firstOrNull { it.first == "PRK02" } ?: zones[0] }
         prefs.edit().putString("zone",selected.first).apply()
-        status.text = "Sedang mengemas kini untuk " + selected.second
+        status.text = itxt("Sedang mengemas kini untuk ", "Updating for ") + selected.second
         thread {
             try {
                 
@@ -732,6 +728,11 @@ class IbadahActivity : Activity() {
                     "Pelayan tidak memulangkan data tepat untuk " + today + " bagi zon " + selected.first +
                     ". Tiada waktu daripada tarikh lain digunakan. Sila cuba lagi kemudian."
                 )
+                val requiredPrayerKeys = listOf("fajr", "dhuhr", "asr", "maghrib", "isha")
+                val missingPrayer = requiredPrayerKeys.firstOrNull { prayerHourMinute(exactData, it) == null }
+                if (missingPrayer != null) {
+                    throw IOException("Data waktu solat tidak lengkap atau format masa tidak sah: " + missingPrayer)
+                }
                 latestPrayerData=exactData
                 prefs.edit()
                     .putString("prayer_cache_zone", selected.first)
@@ -750,18 +751,18 @@ class IbadahActivity : Activity() {
                             val lp=LinearLayout.LayoutParams(-1,-2); lp.bottomMargin=4; times.addView(line,lp)
                         }
                     }
-                    status.text="Data waktu solat dikemas kini: "+today+" · "+selected.first
+                    status.text=itxt("Data waktu solat dikemas kini: ", "Prayer times updated: ")+today+" · "+selected.first
                     updatePrayerAlarms()
                 }
             
             } catch (e: java.net.UnknownHostException) {
-                runOnUiThread { status.text = "Tiada sambungan internet. Hidupkan Wi-Fi/data mudah alih dan cuba lagi." }
+                showSameDayPrayerCache(selected.first, "Tiada sambungan internet. Menggunakan cache hari ini jika tersedia.")
             } catch (e: java.net.SocketTimeoutException) {
-                runOnUiThread { status.text = "Sambungan ke pelayan mengambil masa terlalu lama. Cuba lagi sebentar." }
+                showSameDayPrayerCache(selected.first, "Sambungan pelayan tamat masa. Menggunakan cache hari ini jika tersedia.")
             } catch (e: IOException) {
-                runOnUiThread { status.text = "Gagal mengambil data waktu solat: " + (e.message ?: "ralat rangkaian") }
+                showSameDayPrayerCache(selected.first, "Gagal mengesahkan data waktu solat: " + (e.message ?: "ralat rangkaian"))
             } catch (e: Exception) {
-                runOnUiThread { status.text = "Data waktu solat tidak dapat dibaca: " + (e.message ?: e.javaClass.simpleName) }
+                showSameDayPrayerCache(selected.first, "Data waktu solat tidak dapat dibaca: " + (e.message ?: e.javaClass.simpleName))
             }
         }
     }
@@ -770,7 +771,9 @@ class IbadahActivity : Activity() {
         val raw = data.optString(key)
         val epoch = raw.toLongOrNull()
         if (epoch != null) {
-            val calendar = Calendar.getInstance().apply { timeInMillis = epoch * 1000L }
+            val calendar = Calendar.getInstance(TimeZone.getTimeZone("Asia/Kuala_Lumpur")).apply {
+                timeInMillis = epoch * 1000L
+            }
             return calendar.get(Calendar.HOUR_OF_DAY) to calendar.get(Calendar.MINUTE)
         }
         val parts = raw.split(":")
@@ -892,7 +895,7 @@ class IbadahActivity : Activity() {
             )
             return
         }
-        status.text = "Mendapatkan lokasi semasa untuk kompas kiblat…"
+        status.text = itxt("Mendapatkan lokasi semasa untuk kompas kiblat…", "Getting current location for the Qibla compass…")
         val request = CurrentLocationRequest.Builder()
             .setPriority(Priority.PRIORITY_HIGH_ACCURACY)
             .setMaxUpdateAgeMillis(0)
@@ -904,13 +907,13 @@ class IbadahActivity : Activity() {
             .addOnSuccessListener { here ->
                 if (here == null || here.accuracy > 100f ||
                     System.currentTimeMillis() - here.time > 60000L) {
-                    Toast.makeText(this, "Lokasi semasa belum cukup tepat untuk kompas kiblat. Hidupkan GPS dan cuba lagi.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, itxt("Lokasi semasa belum cukup tepat untuk kompas kiblat. Hidupkan GPS dan cuba lagi.", "Current location is not accurate enough for Qibla. Turn on GPS and try again."), Toast.LENGTH_LONG).show()
                 } else {
                     showCompassAtLocation(here)
                 }
             }
             .addOnFailureListener {
-                Toast.makeText(this, "Tidak dapat mendapatkan lokasi semasa. Semak GPS dan kebenaran lokasi.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, itxt("Tidak dapat mendapatkan lokasi semasa. Semak GPS dan kebenaran lokasi.", "Could not get current location. Check GPS and location permission."), Toast.LENGTH_LONG).show()
             }
     }
 
@@ -918,7 +921,7 @@ class IbadahActivity : Activity() {
         val manager = getSystemService(SENSOR_SERVICE) as SensorManager
         val sensor = manager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
         if (sensor == null) {
-            Toast.makeText(this, "Sensor kompas peranti tidak tersedia.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, itxt("Sensor kompas peranti tidak tersedia.", "Device compass sensor is unavailable."), Toast.LENGTH_LONG).show()
             return
         }
 
@@ -942,7 +945,7 @@ class IbadahActivity : Activity() {
             setPadding(18, 12, 18, 12)
         }
         val kaabaHeader = TextView(this).apply {
-            text = "🕋\nKAABAH"
+            text = "🕋\n" + itxt("KAABAH", "THE KAABA")
             textSize = 24f
             gravity = Gravity.CENTER
             setTypeface(null, android.graphics.Typeface.BOLD)
@@ -962,7 +965,7 @@ class IbadahActivity : Activity() {
         val dialog = android.app.AlertDialog.Builder(this)
             .setTitle(itxt("KOMPAS ARAH KIBLAT","QIBLA COMPASS"))
             .setView(panel)
-            .setPositiveButton("Tutup", null)
+            .setPositiveButton(itxt("Tutup", "Close"), null)
             .create()
 
         var sensorReliable = false
@@ -970,7 +973,7 @@ class IbadahActivity : Activity() {
             override fun onAccuracyChanged(s: Sensor?, accuracy: Int) {
                 sensorReliable = accuracy == SensorManager.SENSOR_STATUS_ACCURACY_HIGH || accuracy == SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM
                 if (!sensorReliable) {
-                    details.text = "AMARAN: Bacaan kompas tidak stabil. Jauhkan telefon daripada magnet, casing bermagnet dan peralatan elektronik. Kalibrasi kompas sebelum digunakan."
+                    details.text = itxt("AMARAN: Bacaan kompas tidak stabil. Jauhkan telefon daripada magnet, casing bermagnet dan peralatan elektronik. Kalibrasi kompas sebelum digunakan.", "WARNING: Compass reading is unstable. Keep the phone away from magnets, magnetic cases and electronics. Calibrate the compass before use.")
                 }
             }
 
