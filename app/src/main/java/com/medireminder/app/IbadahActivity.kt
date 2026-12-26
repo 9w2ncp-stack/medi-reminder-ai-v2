@@ -105,21 +105,17 @@ class IbadahActivity : Activity() {
             leftMargin = 16; rightMargin = 16; topMargin = 6
         })
         root.setOnApplyWindowInsetsListener { view, insets ->
-            val topInset: Int
-            val bottomInset: Int
-            if (android.os.Build.VERSION.SDK_INT >= 30) {
-                val bars = insets.getInsets(
-                    android.view.WindowInsets.Type.statusBars() or
-                        android.view.WindowInsets.Type.navigationBars()
-                )
-                topInset = bars.top
-                bottomInset = bars.bottom
+            val topInset = if (android.os.Build.VERSION.SDK_INT >= 30) {
+                insets.getInsets(android.view.WindowInsets.Type.statusBars()).top
             } else {
                 @Suppress("DEPRECATION")
-                run {
-                    topInset = insets.systemWindowInsetTop
-                    bottomInset = insets.systemWindowInsetBottom
-                }
+                insets.systemWindowInsetTop
+            }
+            val bottomInset = if (android.os.Build.VERSION.SDK_INT >= 30) {
+                insets.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom
+            } else {
+                @Suppress("DEPRECATION")
+                insets.systemWindowInsetBottom
             }
             view.setPadding(0, topInset, 0, 0)
             backFooter.setPadding(14, 14, 14, 14 + bottomInset)
