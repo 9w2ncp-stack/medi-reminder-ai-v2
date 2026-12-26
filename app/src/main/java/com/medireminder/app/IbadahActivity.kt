@@ -81,6 +81,7 @@ class IbadahActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        IbadahPrayerRefreshWorker.enqueue(this)
         if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) { requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 741) }
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(ibadahSoft) }
         val head = TextView(this).apply { text = "☾  MYMEDIVIA IBADAH\n"+itxt("Panduan ibadah harian","Daily worship guide"); textSize = 22f; setTextColor(Color.WHITE); setPadding(22,24,22,24); setBackgroundColor(ibadahDark) }
