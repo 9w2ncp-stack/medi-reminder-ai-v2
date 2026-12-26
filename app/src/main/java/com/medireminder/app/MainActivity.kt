@@ -3227,7 +3227,12 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                                         val calories = snapshot.caloriesKcal?.let { String.format(Locale.US, "%.0f kcal", it) } ?: tr("Tiada data kalori", "No calorie data")
                                         val distance = snapshot.distanceKm?.let { String.format(Locale.US, "%.2f km", it) } ?: tr("Tiada data jarak", "No distance data")
                                         val sleep = snapshot.lastSleepMinutes?.let { (it / 60).toString() + " jam " + (it % 60) + " minit" } ?: tr("Tiada rekod tidur", "No sleep record")
-                                        card(listOf("Langkah: " + snapshot.steps, "Denyutan jantung: " + heart, "Oksigen darah: " + oxygen, "Kalori: " + calories, "Jarak: " + distance, "Tidur: " + sleep).joinToString("\n"))
+                                        val sourceSummary = if (snapshot.stepsBySource.isEmpty()) {
+                                            tr("Sumber langkah: belum dikenal pasti", "Step source: not identified")
+                                        } else {
+                                            tr("Sumber langkah: ", "Step sources: ") + snapshot.stepsBySource.entries.joinToString { (source, count) -> "$source ($count)" }
+                                        }
+                                        card(listOf("Langkah: " + snapshot.steps, "Denyutan jantung: " + heart, "Oksigen darah: " + oxygen, "Kalori: " + calories, "Jarak: " + distance, "Tidur: " + sleep, sourceSummary).joinToString("\n"))
                                         if (snapshot.missingPermissions.isNotEmpty()) {
                                             card(tr("Kebenaran belum lengkap untuk " + snapshot.missingPermissions.size + " kategori data. Tekan BENARKAN SEMULA dan pilih Steps (Langkah) serta kategori lain yang diperlukan dalam Health Connect.", "Permissions are missing for " + snapshot.missingPermissions.size + " data categories. Tap GRANT AGAIN and select Steps and any other required categories in Health Connect."))
                                             button(tr("BENARKAN SEMULA KEBENARAN", "GRANT PERMISSIONS AGAIN")) {
