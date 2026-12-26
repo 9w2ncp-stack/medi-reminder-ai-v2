@@ -24,7 +24,8 @@ data class HealthConnectSnapshot(
     val latestOxygenPercent: Double?,
     val lastSleepMinutes: Long?,
     val lastSyncedAt: Instant,
-    val missingPermissions: Set<String> = emptySet()
+    val missingPermissions: Set<String> = emptySet(),
+    val stepsBySource: Map<String, Long> = emptyMap()
 )
 
 object HealthConnectManager {
@@ -82,6 +83,25 @@ object HealthConnectManager {
                 0L
             }
         } else 0L
+
+        // Read step records as well as the aggregate so the sync report can show
+        // which connected app actually contributed data to Health Connect.
+        val stepsBySource = if (stepsPermission in grantedAtSyncStart) {
+            try {
+                healthClient.readRecords(
+                    ReadRecordsRequest(
+                        recordType = StepsRecord::class,
+                        timeRangeFilter = TimeRangeFilter.between(startOfDay, now),
+                        pageSize = 1000
+                    )
+                ).records.groupBy { it.metadata.dataOrigin.packageName }
+                    .mapValues { (_, records) -> records.sumOf { it.count } }
+            } catch (_: SecurityException) {
+                missing.add(stepsPermission)
+                emptyMap()
+            }
+        } else emptyMap()
+        val stepsFromRecords = stepsBySource.values.sum()
 
         val caloriesPermission = HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class)
         val calories = if (hasPermission(caloriesPermission)) {
@@ -163,14 +183,15 @@ object HealthConnectManager {
         } else null
 
         return HealthConnectSnapshot(
-            steps = steps,
+            steps = if (steps > 0L) steps else stepsFromRecords,
             caloriesKcal = calories,
             distanceKm = distance,
             latestHeartRateBpm = heartRate,
             latestOxygenPercent = oxygen,
             lastSleepMinutes = sleep,
             lastSyncedAt = now,
-            missingPermissions = missing
+            missingPermissions = missing,
+            stepsBySource = stepsBySource
         )
     }
 }
