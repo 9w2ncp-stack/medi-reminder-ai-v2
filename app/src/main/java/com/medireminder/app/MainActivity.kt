@@ -3139,7 +3139,8 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         base(tr("Sambungan Jam Pintar", "Smart Watch Connection"))
         card(tr("MYMEDIVIA menggunakan Health Connect sebagai pusat data. FitCloudPro dan Google Fit boleh menjadi sumber data; aktifkan penyegerakan dalam setiap aplikasi dahulu, kemudian benarkan akses MYMEDIVIA.", "MYMEDIVIA uses Health Connect as the data hub. FitCloudPro and Google Fit can both provide data; enable sync in each app first, then grant MYMEDIVIA access."))
         card(tr("LANGKAH 1 — FITCLOUDPRO: Buka FitCloudPro, pastikan jam dipautkan dan penyegerakan data kesihatan dihidupkan. LANGKAH 2 — GOOGLE FIT: Buka Google Fit > Profil > Tetapan > Sync Fit with Health Connect, kemudian hidupkan. LANGKAH 3 — HEALTH CONNECT: Buka App permissions dan benarkan FitCloudPro, Google Fit serta MYMEDIVIA untuk kategori data yang diperlukan.", "STEP 1 — FITCLOUDPRO: Open FitCloudPro, make sure the watch is paired and health data sync is enabled. STEP 2 — GOOGLE FIT: Open Google Fit > Profile > Settings > Sync Fit with Health Connect, then turn it on. STEP 3 — HEALTH CONNECT: Open App permissions and allow FitCloudPro, Google Fit and MYMEDIVIA for the required data categories."))
-        button(tr("BUKA GOOGLE FIT", "OPEN GOOGLE FIT")) { openWearableApp("com.google.android.apps.fitness", tr("Google Fit belum dipasang.", "Google Fit is not installed.")) }
+        button(tr("BUKA FITCLOUDPRO", "OPEN FITCLOUDPRO")) { openWearableApp("com.topstep.fitcloudpro", tr("FitCloudPro belum dipasang.", "FitCloudPro is not installed.")) }
+        button(tr("BUKA GOOGLE FIT", "OPEN GOOGLE FIT")) { openWearableApp("com.google.android.apps.fitness", tr("Google Fit belum dipasang atau tidak dapat dibuka.", "Google Fit is not installed or cannot be opened.")) }
         button(tr("BUKA TETAPAN HEALTH CONNECT", "OPEN HEALTH CONNECT SETTINGS")) {
             try {
                 startActivity(Intent(androidx.health.connect.client.HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS))
@@ -3179,7 +3180,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                             }
                         }
                     } else {
-                        card(tr("Sambungan aktif. Kebenaran membaca data telah diberikan.", "Connection active. Read permissions have been granted."))
+                        card(tr("Health Connect tersedia. " + granted.size + " daripada " + HealthConnectManager.readPermissions.size + " kebenaran kategori data telah diberikan.", "Health Connect is available. " + granted.size + " of " + HealthConnectManager.readPermissions.size + " data-category permissions are granted."))
                         button(tr("SEGERAKAN SEKARANG", "SYNC NOW")) {
                             val profileId = selectedPatientId
                             card(tr("Sedang membaca data daripada Health Connect...", "Reading data from Health Connect..."))
@@ -3230,7 +3231,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                                         if (snapshot.missingPermissions.isNotEmpty()) {
                                             card(tr("Kebenaran belum lengkap untuk " + snapshot.missingPermissions.size + " kategori data. Tekan BENARKAN SEMULA dan pilih Steps (Langkah) serta kategori lain yang diperlukan dalam Health Connect.", "Permissions are missing for " + snapshot.missingPermissions.size + " data categories. Tap GRANT AGAIN and select Steps and any other required categories in Health Connect."))
                                             button(tr("BENARKAN SEMULA KEBENARAN", "GRANT PERMISSIONS AGAIN")) {
-                                                healthConnectPermissionLauncher.launch(HealthConnectManager.readPermissions)
+                                                healthConnectPermissionLauncher.launch(snapshot.missingPermissions.ifEmpty { HealthConnectManager.readPermissions })
                                             }
                                         }
                                         val synced = java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(java.util.Date.from(snapshot.lastSyncedAt))
