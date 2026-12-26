@@ -44,6 +44,9 @@ object HealthConnectManager {
     fun client(context: Context): HealthConnectClient =
         HealthConnectClient.getOrCreate(context)
 
+    suspend fun grantedPermissions(context: Context): Set<String> =
+        client(context).permissionController.getGrantedPermissions()
+
     suspend fun readToday(context: Context): HealthConnectSnapshot {
         val client = client(context)
         val now = Instant.now()
