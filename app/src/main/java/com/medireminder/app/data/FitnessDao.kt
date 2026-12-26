@@ -46,6 +46,12 @@ interface FitnessDao {
     @Insert
     suspend fun addMetric(metric: FitnessMetric): Long
 
+    @Query("SELECT * FROM fitness_metrics WHERE patientId = :patientId AND source = 'HEALTH_CONNECT' AND notes = :importKey LIMIT 1")
+    suspend fun findHealthConnectMetric(patientId: Long, importKey: String): FitnessMetric?
+
+    @Update
+    suspend fun updateMetric(metric: FitnessMetric)
+
     @Query("SELECT * FROM fitness_goals WHERE patientId = :patientId AND active = 1 ORDER BY goalType")
     fun activeGoalsForProfile(patientId: Long): Flow<List<FitnessGoal>>
 
