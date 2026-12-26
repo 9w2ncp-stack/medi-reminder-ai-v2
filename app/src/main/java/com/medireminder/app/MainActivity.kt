@@ -3180,7 +3180,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                             }
                         }
                     } else {
-                        card(tr("Health Connect tersedia. " + granted.size + " daripada " + HealthConnectManager.readPermissions.size + " kebenaran kategori data telah diberikan.", "Health Connect is available. " + granted.size + " of " + HealthConnectManager.readPermissions.size + " data-category permissions are granted."))
+                        card(tr("Health Connect tersedia. Kebenaran membaca: " + granted.size + "/" + HealthConnectManager.readPermissions.size + ". Ini hanya status kebenaran, bukan bukti jam sudah menghantar data. Tekan SEGERAKAN SEKARANG untuk menguji rekod sebenar.", "Health Connect is available. Read permissions: " + granted.size + "/" + HealthConnectManager.readPermissions.size + ". This is permission status only, not proof that the watch has sent data. Tap SYNC NOW to test actual records."))
                         button(tr("SEGERAKAN SEKARANG", "SYNC NOW")) {
                             val profileId = selectedPatientId
                             card(tr("Sedang membaca data daripada Health Connect...", "Reading data from Health Connect..."))
