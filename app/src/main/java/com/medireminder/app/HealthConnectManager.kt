@@ -56,10 +56,12 @@ object HealthConnectManager {
         val last24Hours = now.minus(24, ChronoUnit.HOURS)
         val last7Days = now.minus(7, ChronoUnit.DAYS)
         val missing = linkedSetOf<String>()
+        // Read the permission snapshot once per sync. Health Connect permissions can
+        // change between screens; each read below still handles a SecurityException.
+        val grantedAtSyncStart = healthClient.permissionController.getGrantedPermissions()
 
-        suspend fun hasPermission(recordPermission: String): Boolean {
-            val currentlyGranted = healthClient.permissionController.getGrantedPermissions()
-            if (recordPermission !in currentlyGranted) {
+        fun hasPermission(recordPermission: String): Boolean {
+            if (recordPermission !in grantedAtSyncStart) {
                 missing.add(recordPermission)
                 return false
             }
