@@ -16,6 +16,7 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <queries>
         <package android:name="com.microsoft.copilot" />
         <package android:name="com.anthropic.claude" />
         <package android:name="ai.perplexity.app.android" />
