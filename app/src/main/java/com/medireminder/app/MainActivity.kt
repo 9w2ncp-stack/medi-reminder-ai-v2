@@ -3181,22 +3181,64 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                     } else {
                         card(tr("Sambungan aktif. Kebenaran membaca data telah diberikan.", "Connection active. Read permissions have been granted."))
                         button(tr("SEGERAKAN SEKARANG", "SYNC NOW")) {
+                            val profileId = selectedPatientId
+                            card(tr("Sedang membaca data daripada Health Connect...", "Reading data from Health Connect..."))
                             lifecycleScope.launch {
                                 try {
                                     val snapshot = HealthConnectManager.readToday(this@MainActivity)
-                                    runOnUiThread {
+                                    val todayKey = java.time.LocalDate.now().toString()
+                                    val recordedAt = java.time.Instant.now().toString()
+                                    val imports = listOfNotNull(
+                                        if (snapshot.steps > 0L) Triple("Steps", snapshot.steps.toDouble(), "steps") else null,
+                                        snapshot.caloriesKcal?.takeIf { it > 0.0 }?.let { Triple("Calories", it, "kcal") },
+                                        snapshot.distanceKm?.takeIf { it > 0.0 }?.let { Triple("Distance", it, "km") },
+                                        snapshot.latestHeartRateBpm?.takeIf { it > 0L }?.let { Triple("Heart Rate", it.toDouble(), "bpm") },
+                                        snapshot.latestOxygenPercent?.takeIf { it > 0.0 }?.let { Triple("SpO2", it, "%") },
+                                        snapshot.lastSleepMinutes?.takeIf { it > 0L }?.let { Triple("Sleep", it.toDouble(), "minutes") }
+                                    )
+                                    var savedCount = 0
+                                    for ((metricType, value, unit) in imports) {
+                                        val importKey = "HC_IMPORT:$todayKey:$metricType"
+                                        val existing = db.fitnessDao().findHealthConnectMetric(profileId, importKey)
+                                        if (existing == null) {
+                                            db.fitnessDao().addMetric(
+                                                FitnessMetric(
+                                                    patientId = profileId,
+                                                    metricType = metricType,
+                                                    value = value,
+                                                    unit = unit,
+                                                    recordedAt = recordedAt,
+                                                    source = "HEALTH_CONNECT",
+                                                    notes = importKey
+                                                )
+                                            )
+                                        } else {
+                                            db.fitnessDao().updateMetric(
+                                                existing.copy(value = value, unit = unit, recordedAt = recordedAt)
+                                            )
+                                        }
+                                        savedCount++
+                                    }
+                                    withContext(Dispatchers.Main) {
                                         label(tr("DATA JAM TANGAN HARI INI", "TODAY'S WATCH DATA"))
-                                        val heart = snapshot.latestHeartRateBpm?.toString()?.plus(" bpm") ?: "Tiada bacaan nadi"
-                                        val oxygen = snapshot.latestOxygenPercent?.let { String.format(Locale.US, "%.1f%%", it) } ?: "Tiada bacaan SpO2"
-                                        val calories = snapshot.caloriesKcal?.let { String.format(Locale.US, "%.0f kcal", it) } ?: "Tiada data kalori"
-                                        val distance = snapshot.distanceKm?.let { String.format(Locale.US, "%.2f km", it) } ?: "Tiada data jarak"
-                                        val sleep = snapshot.lastSleepMinutes?.let { (it / 60).toString() + " jam " + (it % 60) + " minit" } ?: "Tiada rekod tidur"
+                                        val heart = snapshot.latestHeartRateBpm?.toString()?.plus(" bpm") ?: tr("Tiada bacaan nadi", "No heart-rate reading")
+                                        val oxygen = snapshot.latestOxygenPercent?.let { String.format(Locale.US, "%.1f%%", it) } ?: tr("Tiada bacaan SpO2", "No SpO2 reading")
+                                        val calories = snapshot.caloriesKcal?.let { String.format(Locale.US, "%.0f kcal", it) } ?: tr("Tiada data kalori", "No calorie data")
+                                        val distance = snapshot.distanceKm?.let { String.format(Locale.US, "%.2f km", it) } ?: tr("Tiada data jarak", "No distance data")
+                                        val sleep = snapshot.lastSleepMinutes?.let { (it / 60).toString() + " jam " + (it % 60) + " minit" } ?: tr("Tiada rekod tidur", "No sleep record")
                                         card(listOf("Langkah: " + snapshot.steps, "Denyutan jantung: " + heart, "Oksigen darah: " + oxygen, "Kalori: " + calories, "Jarak: " + distance, "Tidur: " + sleep).joinToString("\n"))
                                         val synced = java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(java.util.Date.from(snapshot.lastSyncedAt))
-                                        card(tr("Masa semakan: " + synced + "\nSumber: Health Connect. Data boleh datang daripada FitCloudPro, Google Fit atau aplikasi lain yang diberi kebenaran.", "Checked: " + synced + "\nSource: Health Connect. Data may come from FitCloudPro, Google Fit or other apps you have authorized."))
+                                        if (savedCount > 0) {
+                                            card(tr("$savedCount kategori data berjaya disimpan ke rekod Fitness & Activity profil ini. Semakan: $synced. Sumber: Health Connect.", "$savedCount data categories saved to this profile's Fitness & Activity records. Checked: $synced. Source: Health Connect."))
+                                        } else {
+                                            card(tr("Tiada bacaan baharu diterima daripada Health Connect. Pastikan FitCloudPro sudah selesai sync dan kebenaran kategori data telah diberi. MYMEDIVIA belum menerima data jam untuk hari ini.", "No readings were received from Health Connect. Make sure FitCloudPro has completed sync and the data-category permissions are granted. MYMEDIVIA has not received watch data for today."))
+                                        }
                                     }
                                 } catch (e: Exception) {
-                                    runOnUiThread { card(tr("Penyegerakan gagal: " + e.message, "Sync failed: " + e.message)) }
+                                    withContext(Dispatchers.Main) {
+                                        card(tr("Penyegerakan gagal: " + (e.message ?: "Ralat tidak diketahui"), "Sync failed: " + (e.message ?: "Unknown error")))
+                                        Toast.makeText(this@MainActivity, tr("Penyegerakan Health Connect gagal.", "Health Connect sync failed."), Toast.LENGTH_LONG).show()
+                                    }
                                 }
                             }
                         }
