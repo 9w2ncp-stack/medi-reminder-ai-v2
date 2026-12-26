@@ -48,7 +48,7 @@
 
 ### 6. Alarm receiver security and recovery
 
-- The manifest declares the internal Ibadah alarm receiver with `android:exported="true"` and system broadcast filters. Review whether it can be non-exported while still receiving protected system broadcasts.
+- The internal Ibadah alarm receiver is now declared `android:exported="false"`; verify boot/time/time-zone broadcasts are still delivered on supported Android versions during device acceptance tests.
 - Boot/time/time-zone recovery currently restores persisted fixed-time schedules. It must be tested against the next-day prayer-time refresh requirement.
 - Verify exact-alarm permission behavior and fallback behavior across supported Android versions.
 
@@ -89,3 +89,5 @@ This document records the first source-backed findings and work plan. It does no
 - Still not complete: automatic mapping for all Malaysian zones, background daily prayer-time refresh and alarm rollover, full nested-screen localization, dynamic Hijri date and complete Ramadan/dua verification, and physical-device tests.
 
 Do not mark any phase complete until its automated checks and the TECNO POVA 6 Pro 5G acceptance tests pass.
+- Follow-up prayer-data hardening: validate that all five required prayer values parse successfully before caching/scheduling; interpret epoch prayer times explicitly in `Asia/Kuala_Lumpur`; on network, timeout or response errors, display only a cache matching the current Malaysia date and selected zone.
+- CI #722 was observed building the earlier audit commit; it was still running at the last check. The subsequent prayer-data hardening commit requires its own CI result before acceptance.
