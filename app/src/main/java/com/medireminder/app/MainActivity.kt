@@ -1412,6 +1412,23 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 }
             }
         }
+        label(tr("KEKALKAN ALARM SEMASA STANDBY", "KEEP ALARMS ACTIVE IN STANDBY"))
+        val powerManager = getSystemService(POWER_SERVICE) as android.os.PowerManager
+        val batteryExempt = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.M ||
+            powerManager.isIgnoringBatteryOptimizations(packageName)
+        card(if (batteryExempt)
+            tr("MYMEDIVIA dikecualikan daripada pengoptimuman bateri Android. Semak juga tetapan pengurusan bateri/Auto-start HiOS.",
+                "MYMEDIVIA is exempt from Android battery optimization. Also check HiOS battery management/Auto-start settings.")
+        else
+            tr("Pengoptimuman bateri masih boleh mengehadkan kerja latar belakang pada sesetengah telefon. Untuk kebolehpercayaan terbaik, benarkan MYMEDIVIA berjalan tanpa sekatan bateri dan aktifkan Auto-start jika tersedia.",
+                "Battery optimization may restrict background work on some phones. For best reliability, allow MYMEDIVIA unrestricted battery use and enable Auto-start if available."))
+        button(tr("Buka Tetapan Pengoptimuman Bateri", "Open Battery Optimization Settings")) {
+            runCatching {
+                startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+            }.onFailure {
+                Toast.makeText(this, tr("Tetapan bateri tidak dapat dibuka.", "Could not open battery settings."), Toast.LENGTH_LONG).show()
+            }
+        }
         label(tr("SUARA PERINGATAN", "VOICE REMINDERS"))
         val voiceEnabled = securityPrefs.getBoolean("voice_reminders_enabled", false)
         card(if (voiceEnabled) tr("Suara peringatan diaktifkan. Peringatan akan dibacakan mengikut bahasa pilihan.", "Voice reminders are enabled. Reminders will be spoken in the selected language.") else tr("Suara peringatan dimatikan. Anda masih menerima notifikasi biasa.", "Voice reminders are disabled. You will still receive regular notifications."))
