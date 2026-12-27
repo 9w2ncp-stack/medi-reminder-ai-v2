@@ -88,14 +88,24 @@ object HealthConnectManager {
         // which connected app actually contributed data to Health Connect.
         val stepsBySource = if (stepsPermission in grantedAtSyncStart) {
             try {
-                healthClient.readRecords(
-                    ReadRecordsRequest(
-                        recordType = StepsRecord::class,
-                        timeRangeFilter = TimeRangeFilter.between(startOfDay, now),
-                        pageSize = 1000
+                val totals = linkedMapOf<String, Long>()
+                var pageToken: String? = null
+                do {
+                    val page = healthClient.readRecords(
+                        ReadRecordsRequest(
+                            recordType = StepsRecord::class,
+                            timeRangeFilter = TimeRangeFilter.between(startOfDay, now),
+                            pageSize = 1000,
+                            pageToken = pageToken
+                        )
                     )
-                ).records.groupBy { it.metadata.dataOrigin.packageName }
-                    .mapValues { (_, records) -> records.sumOf { it.count } }
+                    page.records.forEach { record ->
+                        val source = record.metadata.dataOrigin.packageName
+                        totals[source] = (totals[source] ?: 0L) + record.count
+                    }
+                    pageToken = page.pageToken
+                } while (pageToken != null)
+                totals
             } catch (_: SecurityException) {
                 missing.add(stepsPermission)
                 emptyMap()
@@ -136,13 +146,21 @@ object HealthConnectManager {
         val heartPermission = HealthPermission.getReadPermission(HeartRateRecord::class)
         val heartRate = if (hasPermission(heartPermission)) {
             try {
-                healthClient.readRecords(
-                    ReadRecordsRequest(
-                        recordType = HeartRateRecord::class,
-                        timeRangeFilter = TimeRangeFilter.between(last24Hours, now),
-                        pageSize = 1000
+                val samples = mutableListOf<HeartRateRecord.Sample>()
+                var pageToken: String? = null
+                do {
+                    val page = healthClient.readRecords(
+                        ReadRecordsRequest(
+                            recordType = HeartRateRecord::class,
+                            timeRangeFilter = TimeRangeFilter.between(last24Hours, now),
+                            pageSize = 1000,
+                            pageToken = pageToken
+                        )
                     )
-                ).records.flatMap { it.samples }.maxByOrNull { it.time }?.beatsPerMinute
+                    page.records.forEach { samples.addAll(it.samples) }
+                    pageToken = page.pageToken
+                } while (pageToken != null)
+                samples.maxByOrNull { it.time }?.beatsPerMinute
             } catch (_: SecurityException) {
                 missing.add(heartPermission)
                 null
@@ -152,13 +170,21 @@ object HealthConnectManager {
         val oxygenPermission = HealthPermission.getReadPermission(OxygenSaturationRecord::class)
         val oxygen = if (hasPermission(oxygenPermission)) {
             try {
-                healthClient.readRecords(
-                    ReadRecordsRequest(
-                        recordType = OxygenSaturationRecord::class,
-                        timeRangeFilter = TimeRangeFilter.between(last24Hours, now),
-                        pageSize = 100
+                val records = mutableListOf<OxygenSaturationRecord>()
+                var pageToken: String? = null
+                do {
+                    val page = healthClient.readRecords(
+                        ReadRecordsRequest(
+                            recordType = OxygenSaturationRecord::class,
+                            timeRangeFilter = TimeRangeFilter.between(last24Hours, now),
+                            pageSize = 1000,
+                            pageToken = pageToken
+                        )
                     )
-                ).records.maxByOrNull { it.time }?.percentage?.value
+                    records.addAll(page.records)
+                    pageToken = page.pageToken
+                } while (pageToken != null)
+                records.maxByOrNull { it.time }?.percentage?.value
             } catch (_: SecurityException) {
                 missing.add(oxygenPermission)
                 null
@@ -168,13 +194,21 @@ object HealthConnectManager {
         val sleepPermission = HealthPermission.getReadPermission(SleepSessionRecord::class)
         val sleep = if (hasPermission(sleepPermission)) {
             try {
-                healthClient.readRecords(
-                    ReadRecordsRequest(
-                        recordType = SleepSessionRecord::class,
-                        timeRangeFilter = TimeRangeFilter.between(last7Days, now),
-                        pageSize = 100
+                val records = mutableListOf<SleepSessionRecord>()
+                var pageToken: String? = null
+                do {
+                    val page = healthClient.readRecords(
+                        ReadRecordsRequest(
+                            recordType = SleepSessionRecord::class,
+                            timeRangeFilter = TimeRangeFilter.between(last7Days, now),
+                            pageSize = 1000,
+                            pageToken = pageToken
+                        )
                     )
-                ).records.maxByOrNull { it.endTime }
+                    records.addAll(page.records)
+                    pageToken = page.pageToken
+                } while (pageToken != null)
+                records.maxByOrNull { it.endTime }
                     ?.let { Duration.between(it.startTime, it.endTime).toMinutes() }
             } catch (_: SecurityException) {
                 missing.add(sleepPermission)
