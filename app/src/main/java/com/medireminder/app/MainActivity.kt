@@ -3123,6 +3123,19 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         }
     }
 
+    private fun openWearableApp(packageName: String, unavailableMessage: String) {
+        val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
+        if (launchIntent == null) {
+            Toast.makeText(this, unavailableMessage, Toast.LENGTH_LONG).show()
+            return
+        }
+        try {
+            startActivity(launchIntent)
+        } catch (e: Exception) {
+            Toast.makeText(this, unavailableMessage, Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun showWearableIntegration() {
         if (!requirePatient()) return
         base(tr("Sambungan Jam Pintar", "Smart Watch Connection"))
