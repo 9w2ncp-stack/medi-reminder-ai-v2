@@ -97,10 +97,13 @@ object ReminderScheduler {
                 try {
                     alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, first.timeInMillis, pi)
                 } catch (_: SecurityException) {
-                    alarm.setInexactRepeating(AlarmManager.RTC_WAKEUP, first.timeInMillis, AlarmManager.INTERVAL_DAY, pi)
+                    // Retain a one-shot idle-allowed alarm; the receiver re-arms the next dose.
+                    alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, first.timeInMillis, pi)
                 }
             } else {
-                alarm.setInexactRepeating(AlarmManager.RTC_WAKEUP, first.timeInMillis, AlarmManager.INTERVAL_DAY, pi)
+                // Exact-alarm access is a separate user permission on Android 12+.
+                // This fallback may be deferred, but remains eligible to run during Doze.
+                alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, first.timeInMillis, pi)
             }
         }
     }
@@ -134,10 +137,10 @@ object ReminderScheduler {
             try {
                 alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.timeInMillis, pending)
             } catch (_: SecurityException) {
-                alarm.setInexactRepeating(AlarmManager.RTC_WAKEUP, next.timeInMillis, AlarmManager.INTERVAL_DAY, pending)
+                alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.timeInMillis, pending)
             }
         } else {
-            alarm.setInexactRepeating(AlarmManager.RTC_WAKEUP, next.timeInMillis, AlarmManager.INTERVAL_DAY, pending)
+            alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.timeInMillis, pending)
         }
     }
 
