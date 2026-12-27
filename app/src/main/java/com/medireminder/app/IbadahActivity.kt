@@ -422,71 +422,109 @@ class IbadahActivity : Activity() {
             requestAutomaticLocationDetection()
             return
         }
-        status.text = "Mendapatkan lokasi semasa untuk menentukan zon solat…"
+        status.text = "Mendapatkan koordinat GPS untuk menentukan zon JAKIM…"
         val request = CurrentLocationRequest.Builder()
             .setPriority(Priority.PRIORITY_HIGH_ACCURACY)
             .setMaxUpdateAgeMillis(0)
-            .setDurationMillis(25000)
+            .setDurationMillis(30000)
             .build()
         val token = CancellationTokenSource()
         LocationServices.getFusedLocationProviderClient(this)
             .getCurrentLocation(request, token.token)
             .addOnSuccessListener { here ->
-                if (here == null || here.accuracy > 1000f ||
-                    System.currentTimeMillis() - here.time > 60000L) {
-                    status.text = "Lokasi GPS semasa belum cukup tepat. Pastikan Location/GPS dihidupkan dan cuba sekali lagi."
+                if (here == null || here.accuracy > 500f ||
+                    System.currentTimeMillis() - here.time > 30000L) {
+                    status.text = "Ketepatan GPS belum mencukupi (sasaran 500 meter atau lebih baik). Hidupkan GPS dan cuba di kawasan terbuka."
                     return@addOnSuccessListener
                 }
                 thread {
+                    var connection: HttpURLConnection? = null
                     try {
-                        if (!android.location.Geocoder.isPresent()) throw IOException("Geocoder peranti tidak tersedia.")
-                        val addresses = android.location.Geocoder(this, Locale("ms", "MY"))
-                            .getFromLocation(here.latitude, here.longitude, 5).orEmpty()
-                        val fields = addresses.flatMap {
-                            listOfNotNull(it.locality, it.subAdminArea, it.adminArea, it.subLocality, it.featureName)
+                        // Use the prayer-time provider's coordinate-to-JAKIM-zone lookup.
+                        // Reverse geocoding city/state names is unreliable near district and zone borders.
+                        val lat = String.format(Locale.US, "%.6f", here.latitude)
+                        val lon = String.format(Locale.US, "%.6f", here.longitude)
+                        val lookupUrl = "https://api.waktusolat.app/zones/" + lat + "/" + lon
+                        connection = (URL(lookupUrl).openConnection() as HttpURLConnection).apply {
+                            requestMethod = "GET"
+                            connectTimeout = 15000
+                            readTimeout = 15000
+                            setRequestProperty("Accept", "application/json")
+                            setRequestProperty("Cache-Control", "no-cache")
+                            setRequestProperty("User-Agent", "MYMEDIVIA/2.2.5")
                         }
-                        val place = fields.joinToString(" ").lowercase(Locale.ROOT)
-                        val state = addresses.firstOrNull()?.adminArea.orEmpty().lowercase(Locale.ROOT)
-                        val wanted = when {
-                            state.contains("penang") || state.contains("pulau pinang") ||
-                                place.contains("george town") || place.contains("georgetown") -> "PNG01"
-                            state.contains("perak") && listOf(
-                                "selama", "taiping", "bagan serai", "parit buntar",
-                                "kamunting", "kuala sepetang"
-                            ).any { place.contains(it) } -> "PRK06"
-                            state.contains("perak") && listOf(
-                                "bidor", "tapah", "slim river", "tanjung malim"
-                            ).any { place.contains(it) } -> "PRK01"
-                            state.contains("perak") && listOf(
-                                "manjung", "pangkor", "lumut"
-                            ).any { place.contains(it) } -> "PRK05"
-                            state.contains("perak") && listOf(
-                                "ipoh", "kampar", "batu gajah", "kuala kangsar"
-                            ).any { place.contains(it) } -> "PRK02"
-                            state.contains("selangor") -> "SGR01"
-                            state.contains("kuala lumpur") || state.contains("putrajaya") -> "WLY01"
-                            else -> ""
+                        val code = connection.responseCode
+                        if (code !in 200..299) throw IOException("Semakan zon GPS gagal (HTTP " + code + ")")
+                        val response = connection.inputStream.bufferedReader().use { it.readText() }
+                        val root = org.json.JSONTokener(response).nextValue()
+
+                        fun zoneCode(value: JSONObject?): String {
+                            if (value == null) return ""
+                            val keys = listOf("jakimCode", "zoneCode", "zone", "code", "zon", "jakim_code")
+                            for (key in keys) {
+                                val candidate = value.optString(key, "").trim().uppercase(Locale.ROOT)
+                                if (candidate.matches(Regex("[A-Z]{3}[0-9]{2}"))) return candidate
+                            }
+                            return ""
                         }
-                        val suggestion = zones.firstOrNull { it.first == wanted }
-                        runOnUiThread {
-                            if (suggestion == null) {
-                                status.text = "Lokasi berjaya diperoleh tetapi zon JAKIM tidak dapat dipastikan. Sila pilih zon secara manual."
-                            } else {
-                                zone.setSelection(zones.indexOfFirst { it.first == suggestion.first })
-                                prefs.edit().putString("zone", suggestion.first).apply()
-                                status.text = "Lokasi dikesan: " + fields.firstOrNull().orEmpty() +
-                                    " · Zon " + suggestion.first + ". Mengemas kini waktu solat…"
-                                loadTimes()
+                        val candidates = mutableListOf<JSONObject>()
+                        when (root) {
+                            is JSONObject -> {
+                                candidates.add(root)
+                                listOf("data", "zone", "result", "location").forEach { key ->
+                                    root.optJSONObject(key)?.let { candidates.add(it) }
+                                }
+                                listOf("zones", "results", "data").forEach { key ->
+                                    root.optJSONArray(key)?.let { array ->
+                                        for (i in 0 until array.length()) array.optJSONObject(i)?.let { candidates.add(it) }
+                                    }
+                                }
+                            }
+                            is org.json.JSONArray -> {
+                                for (i in 0 until root.length()) root.optJSONObject(i)?.let { candidates.add(it) }
                             }
                         }
+                        val detectedCode = candidates.asSequence().map { zoneCode(it) }
+                            .firstOrNull { it.isNotBlank() }.orEmpty()
+                        val details = candidates.firstOrNull { zoneCode(it) == detectedCode }
+                        val area = listOf(
+                            details?.optString("negeri", "").orEmpty(),
+                            details?.optString("daerah", "").orEmpty(),
+                            details?.optString("district", "").orEmpty(),
+                            details?.optString("location", "").orEmpty()
+                        ).filter { it.isNotBlank() && it != "null" }.distinct().joinToString(" · ")
+                        if (detectedCode.isBlank()) throw IOException("Pelayan tidak memulangkan kod zon JAKIM yang sah.")
+                        runOnUiThread {
+                            val index = zones.indexOfFirst { it.first == detectedCode }
+                            if (index < 0) {
+                                status.text = "GPS mengesan zon " + detectedCode +
+                                    " tetapi zon itu tiada dalam senarai aplikasi. Muat semula senarai zon atau pilih secara manual."
+                                return@runOnUiThread
+                            }
+                            zone.setSelection(index)
+                            prefs.edit().putString("zone", detectedCode)
+                                .putString("gps_zone_lat", lat)
+                                .putString("gps_zone_lon", lon)
+                                .putFloat("gps_zone_accuracy", here.accuracy)
+                                .apply()
+                            status.text = "Zon GPS disahkan: " + detectedCode +
+                                (if (area.isNotBlank()) " · " + area else "") +
+                                " · ketepatan ±" + here.accuracy.toInt() + " m. Mengemas kini jadual JAKIM…"
+                            loadTimes()
+                        }
                     } catch (e: Exception) {
-                        runOnUiThread { status.text = "Lokasi diperoleh tetapi kawasan tidak dapat dikenal pasti: " +
-                            (e.message ?: e.javaClass.simpleName) }
+                        runOnUiThread {
+                            status.text = "Zon solat tidak dapat disahkan melalui koordinat GPS. Sila cuba lagi atau pilih zon JAKIM secara manual. Butiran: " +
+                                (e.message ?: e.javaClass.simpleName)
+                        }
+                    } finally {
+                        connection?.disconnect()
                     }
                 }
             }
             .addOnFailureListener { error ->
-                status.text = "Gagal mendapatkan lokasi semasa: " + (error.message ?: "Semak tetapan GPS dan kebenaran lokasi.")
+                status.text = "Gagal mendapatkan lokasi semasa: " +
+                    (error.message ?: "Semak tetapan GPS dan kebenaran lokasi.")
             }
     }
 
