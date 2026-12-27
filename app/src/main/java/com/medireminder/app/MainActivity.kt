@@ -3297,18 +3297,25 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 val today = java.time.LocalDate.now()
                 val weekStart = today.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
                 val monthStart = today.withDayOfMonth(1)
-                fun stepsOn(date: java.time.LocalDate): Long =
+                fun fitnessDate(value: String): java.time.LocalDate? =
+                    runCatching { java.time.Instant.parse(value).atZone(java.time.ZoneId.systemDefault()).toLocalDate() }.getOrNull()
+                        ?: runCatching { java.time.LocalDateTime.parse(value).toLocalDate() }.getOrNull()
+                        ?: runCatching { java.time.LocalDate.parse(value.take(10)) }.getOrNull()
+                fun phoneStepsOn(date: java.time.LocalDate): Long =
                     stepPrefs.getLong(StepTrackingService.stepsKey(selectedPatientId, date.toString()), 0L).coerceAtLeast(0L)
-                val phoneStepsToday = stepsOn(today)
-                val watchStepsToday = metrics
+                // Health Connect imports one daily aggregate per profile/date. Prefer that
+                // total for a date when present; otherwise fall back to the phone sensor.
+                // This keeps daily, weekly, monthly and chart totals on the same basis.
+                fun watchStepsOn(date: java.time.LocalDate): Long? = metrics
+                    .asSequence()
                     .filter { it.metricType.equals("Steps", ignoreCase = true) && it.source == "HEALTH_CONNECT" }
-                    .filter { metric ->
-                        runCatching { java.time.Instant.parse(metric.recordedAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate() == today }
-                            .getOrDefault(false)
-                    }
+                    .filter { fitnessDate(it.recordedAt) == date }
                     .maxByOrNull { it.recordedAt }
                     ?.value?.toLong()?.coerceAtLeast(0L)
-                val stepsToday = watchStepsToday?.takeIf { it > 0L } ?: phoneStepsToday
+                fun stepsOn(date: java.time.LocalDate): Long =
+                    watchStepsOn(date)?.takeIf { it > 0L } ?: phoneStepsOn(date)
+                val watchStepsToday = watchStepsOn(today)
+                val stepsToday = stepsOn(today)
                 val stepsTodaySource = if (watchStepsToday != null && watchStepsToday > 0L) {
                     tr("Sumber: Jam / Health Connect", "Source: Watch / Health Connect")
                 } else {
@@ -3429,12 +3436,8 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                     setBackgroundColor(Color.WHITE)
                 }
                 body.addView(chart, LayoutParams(-1, dp(205)))
-                card(tr("Nombor di bawah graf ialah tarikh bulan. Data sejarah bermula daripada hari yang direkodkan oleh sensor telefon.", "Numbers below the graph are calendar dates. Historical data starts from days recorded by the phone sensor."))
+                card(tr("Nombor di bawah graf ialah tarikh bulan. Data menggabungkan jumlah harian Health Connect (jika tersedia) atau sensor telefon bagi setiap tarikh, tanpa menjumlahkan kedua-dua sumber untuk hari yang sama.", "Numbers below the graph are calendar dates. Data uses the daily Health Connect total when available, otherwise the phone sensor, without adding both sources for the same date."))
 
-                fun fitnessDate(value: String): java.time.LocalDate? =
-                    runCatching { java.time.Instant.parse(value).atZone(java.time.ZoneId.systemDefault()).toLocalDate() }.getOrNull()
-                        ?: runCatching { java.time.LocalDateTime.parse(value).toLocalDate() }.getOrNull()
-                        ?: runCatching { java.time.LocalDate.parse(value.take(10)) }.getOrNull()
                 val thisWeek = sessions.filter { fitnessDate(it.startedAt)?.let { d -> !d.isBefore(weekStart) && !d.isAfter(today) } == true }
                 val thisMonth = sessions.filter { fitnessDate(it.startedAt)?.let { d -> !d.isBefore(monthStart) && !d.isAfter(today) } == true }
                 val weekKm = thisWeek.sumOf { it.distanceMeters } / 1000.0
