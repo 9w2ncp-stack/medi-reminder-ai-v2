@@ -49,6 +49,7 @@ import android.widget.LinearLayout.LayoutParams
 import android.view.Gravity
 import android.widget.*
 import androidx.fragment.app.FragmentActivity
+import androidx.health.connect.client.PermissionController
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
@@ -69,6 +70,7 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import java.util.concurrent.Executor
 
 class MainActivity : FragmentActivity(), SensorEventListener {
+    private lateinit var healthConnectPermissionLauncher: androidx.activity.result.ActivityResultLauncher<Set<String>>
 
     private lateinit var db: AppDatabase
     private lateinit var body: LinearLayout
@@ -142,6 +144,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        healthConnectPermissionLauncher = registerForActivityResult(PermissionController.createRequestPermissionResultContract()) { showWearableIntegration() }
         FirebaseApp.initializeApp(this)
         runCatching {
             FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
@@ -3120,10 +3123,158 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         }
     }
 
+    private fun openWearableApp(packageName: String, unavailableMessage: String) {
+        val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
+        if (launchIntent == null) {
+            Toast.makeText(this, unavailableMessage, Toast.LENGTH_LONG).show()
+            return
+        }
+        try {
+            startActivity(launchIntent)
+        } catch (e: Exception) {
+            Toast.makeText(this, unavailableMessage, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun showWearableIntegration() {
+        if (!requirePatient()) return
+        base(tr("Sambungan Jam Pintar", "Smart Watch Connection"))
+        card(tr("MYMEDIVIA menggunakan Health Connect sebagai pusat data. FitCloudPro dan Google Fit boleh menjadi sumber data; aktifkan penyegerakan dalam setiap aplikasi dahulu, kemudian benarkan akses MYMEDIVIA.", "MYMEDIVIA uses Health Connect as the data hub. FitCloudPro and Google Fit can both provide data; enable sync in each app first, then grant MYMEDIVIA access."))
+        card(tr("LANGKAH 1 — FITCLOUDPRO: Buka FitCloudPro, pastikan jam dipautkan dan penyegerakan data kesihatan dihidupkan. LANGKAH 2 — GOOGLE FIT: Buka Google Fit > Profil > Tetapan > Sync Fit with Health Connect, kemudian hidupkan. LANGKAH 3 — HEALTH CONNECT: Buka App permissions dan benarkan FitCloudPro, Google Fit serta MYMEDIVIA untuk kategori data yang diperlukan.", "STEP 1 — FITCLOUDPRO: Open FitCloudPro, make sure the watch is paired and health data sync is enabled. STEP 2 — GOOGLE FIT: Open Google Fit > Profile > Settings > Sync Fit with Health Connect, then turn it on. STEP 3 — HEALTH CONNECT: Open App permissions and allow FitCloudPro, Google Fit and MYMEDIVIA for the required data categories."))
+        button(tr("BUKA FITCLOUDPRO", "OPEN FITCLOUDPRO")) { openWearableApp("com.topstep.fitcloudpro", tr("FitCloudPro belum dipasang.", "FitCloudPro is not installed.")) }
+        button(tr("BUKA GOOGLE FIT", "OPEN GOOGLE FIT")) { openWearableApp("com.google.android.apps.fitness", tr("Google Fit belum dipasang atau tidak dapat dibuka.", "Google Fit is not installed or cannot be opened.")) }
+        button(tr("BUKA TETAPAN HEALTH CONNECT", "OPEN HEALTH CONNECT SETTINGS")) {
+            try {
+                startActivity(Intent(androidx.health.connect.client.HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS))
+            } catch (e: Exception) {
+                Toast.makeText(this, tr("Tidak dapat membuka Health Connect. Buka melalui Tetapan telefon.", "Unable to open Health Connect. Open it from phone Settings."), Toast.LENGTH_LONG).show()
+            }
+        }
+        when (HealthConnectManager.sdkStatus(this)) {
+            androidx.health.connect.client.HealthConnectClient.SDK_UNAVAILABLE -> {
+                card(tr("Health Connect tidak tersedia. Pasang atau aktifkan Health Connect dahulu.", "Health Connect is unavailable. Install or enable Health Connect first."))
+                button(tr("Kembali", "Back")) { showFitness() }
+                return
+            }
+            androidx.health.connect.client.HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED -> {
+                card(tr("Health Connect perlu dikemas kini melalui Google Play.", "Health Connect needs an update through Google Play."))
+                button(tr("Kembali", "Back")) { showFitness() }
+                return
+            }
+        }
+        lifecycleScope.launch {
+            try {
+                val granted = HealthConnectManager.grantedPermissions(this@MainActivity)
+                val missing = HealthConnectManager.readPermissions - granted
+                runOnUiThread {
+                    if (missing.isNotEmpty()) {
+                        card(tr("Pilih kategori data yang anda mahu benarkan pada skrin Health Connect.", "Select the data categories you want to allow on the Health Connect screen."))
+                        button(tr("SAMBUNG / BENARKAN AKSES", "CONNECT / ALLOW ACCESS")) {
+                            try {
+                                healthConnectPermissionLauncher.launch(HealthConnectManager.readPermissions)
+                            } catch (e: Exception) {
+                                Toast.makeText(this@MainActivity, tr("Tidak dapat membuka kebenaran Health Connect: " + e.message, "Could not open Health Connect permissions: " + e.message), Toast.LENGTH_LONG).show()
+                                try {
+                                    startActivity(Intent(androidx.health.connect.client.HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS))
+                                } catch (_: Exception) {
+                                    Toast.makeText(this@MainActivity, tr("Sila buka Tetapan telefon > Health Connect secara manual.", "Please open Phone Settings > Health Connect manually."), Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        }
+                    } else {
+                        card(tr("Health Connect tersedia. Kebenaran membaca: " + granted.size + "/" + HealthConnectManager.readPermissions.size + ". Ini hanya status kebenaran, bukan bukti jam sudah menghantar data. Tekan SEGERAKAN SEKARANG untuk menguji rekod sebenar.", "Health Connect is available. Read permissions: " + granted.size + "/" + HealthConnectManager.readPermissions.size + ". This is permission status only, not proof that the watch has sent data. Tap SYNC NOW to test actual records."))
+                        button(tr("SEGERAKAN SEKARANG", "SYNC NOW")) {
+                            val profileId = selectedPatientId
+                            card(tr("Sedang membaca data daripada Health Connect...", "Reading data from Health Connect..."))
+                            lifecycleScope.launch {
+                                try {
+                                    val snapshot = HealthConnectManager.readToday(this@MainActivity)
+                                    val todayKey = java.time.LocalDate.now().toString()
+                                    val recordedAt = java.time.Instant.now().toString()
+                                    val imports = listOfNotNull(
+                                        if (snapshot.steps > 0L) Triple("Steps", snapshot.steps.toDouble(), "steps") else null,
+                                        snapshot.caloriesKcal?.takeIf { it > 0.0 }?.let { Triple("Calories", it, "kcal") },
+                                        snapshot.distanceKm?.takeIf { it > 0.0 }?.let { Triple("Distance", it, "km") },
+                                        snapshot.latestHeartRateBpm?.takeIf { it > 0L }?.let { Triple("Heart Rate", it.toDouble(), "bpm") },
+                                        snapshot.latestOxygenPercent?.takeIf { it > 0.0 }?.let { Triple("SpO2", it, "%") },
+                                        snapshot.lastSleepMinutes?.takeIf { it > 0L }?.let { Triple("Sleep", it.toDouble(), "minutes") }
+                                    )
+                                    var savedCount = 0
+                                    for ((metricType, value, unit) in imports) {
+                                        val importKey = "HC_IMPORT:$todayKey:$metricType"
+                                        val existing = db.fitnessDao().findHealthConnectMetric(profileId, importKey)
+                                        if (existing == null) {
+                                            db.fitnessDao().addMetric(
+                                                FitnessMetric(
+                                                    patientId = profileId,
+                                                    metricType = metricType,
+                                                    value = value,
+                                                    unit = unit,
+                                                    recordedAt = recordedAt,
+                                                    source = "HEALTH_CONNECT",
+                                                    notes = importKey
+                                                )
+                                            )
+                                        } else {
+                                            db.fitnessDao().updateMetric(
+                                                existing.copy(value = value, unit = unit, recordedAt = recordedAt)
+                                            )
+                                        }
+                                        savedCount++
+                                    }
+                                    withContext(Dispatchers.Main) {
+                                        label(tr("DATA JAM TANGAN HARI INI", "TODAY'S WATCH DATA"))
+                                        val heart = snapshot.latestHeartRateBpm?.toString()?.plus(" bpm") ?: tr("Tiada bacaan nadi", "No heart-rate reading")
+                                        val oxygen = snapshot.latestOxygenPercent?.let { String.format(Locale.US, "%.1f%%", it) } ?: tr("Tiada bacaan SpO2", "No SpO2 reading")
+                                        val calories = snapshot.caloriesKcal?.let { String.format(Locale.US, "%.0f kcal", it) } ?: tr("Tiada data kalori", "No calorie data")
+                                        val distance = snapshot.distanceKm?.let { String.format(Locale.US, "%.2f km", it) } ?: tr("Tiada data jarak", "No distance data")
+                                        val sleep = snapshot.lastSleepMinutes?.let { (it / 60).toString() + " jam " + (it % 60) + " minit" } ?: tr("Tiada rekod tidur", "No sleep record")
+                                        val sourceSummary = if (snapshot.stepsBySource.isEmpty()) {
+                                            tr("Sumber langkah: belum dikenal pasti", "Step source: not identified")
+                                        } else {
+                                            tr("Sumber langkah: ", "Step sources: ") + snapshot.stepsBySource.entries.joinToString { (source, count) -> "$source ($count)" }
+                                        }
+                                        card(listOf("Langkah: " + snapshot.steps, "Denyutan jantung: " + heart, "Oksigen darah: " + oxygen, "Kalori: " + calories, "Jarak: " + distance, "Tidur: " + sleep, sourceSummary).joinToString("\n"))
+                                        if (snapshot.missingPermissions.isNotEmpty()) {
+                                            card(tr("Kebenaran belum lengkap untuk " + snapshot.missingPermissions.size + " kategori data. Tekan BENARKAN SEMULA dan pilih Steps (Langkah) serta kategori lain yang diperlukan dalam Health Connect.", "Permissions are missing for " + snapshot.missingPermissions.size + " data categories. Tap GRANT AGAIN and select Steps and any other required categories in Health Connect."))
+                                            button(tr("BENARKAN SEMULA KEBENARAN", "GRANT PERMISSIONS AGAIN")) {
+                                                healthConnectPermissionLauncher.launch(snapshot.missingPermissions.ifEmpty { HealthConnectManager.readPermissions })
+                                            }
+                                        }
+                                        val synced = java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(java.util.Date.from(snapshot.lastSyncedAt))
+                                        if (savedCount > 0) {
+                                            card(tr("$savedCount kategori data berjaya disimpan ke rekod Fitness & Activity profil ini. Semakan: $synced. Sumber: Health Connect.", "$savedCount data categories saved to this profile's Fitness & Activity records. Checked: $synced. Source: Health Connect."))
+                                        } else {
+                                            card(tr("Tiada bacaan baharu diterima daripada Health Connect. Pastikan FitCloudPro sudah selesai sync dan kebenaran kategori data telah diberi. MYMEDIVIA belum menerima data jam untuk hari ini.", "No readings were received from Health Connect. Make sure FitCloudPro has completed sync and the data-category permissions are granted. MYMEDIVIA has not received watch data for today."))
+                                        }
+                                    }
+                                } catch (e: Exception) {
+                                    withContext(Dispatchers.Main) {
+                                        card(tr("Penyegerakan gagal: " + (e.message ?: "Ralat tidak diketahui"), "Sync failed: " + (e.message ?: "Unknown error")))
+                                        Toast.makeText(this@MainActivity, tr("Penyegerakan Health Connect gagal.", "Health Connect sync failed."), Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            }
+                        }
+                        button(tr("URUS KEBENARAN", "MANAGE PERMISSIONS")) {
+                            healthConnectPermissionLauncher.launch(HealthConnectManager.readPermissions)
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                runOnUiThread { card(tr("Tidak dapat membaca status Health Connect: " + e.message, "Unable to read Health Connect status: " + e.message)) }
+            }
+        }
+        card(tr("Nota: Bacaan jam tangan ialah anggaran peranti, bukan pengganti alat perubatan atau penilaian doktor. Penyegerakan latar belakang belum diaktifkan; tekan SEGERAKAN SEKARANG untuk mengambil bacaan terkini.", "Note: Watch readings are device estimates, not a substitute for medical devices or clinical assessment. Background sync is not enabled yet; tap SYNC NOW to fetch the latest readings."))
+        button(tr("Kembali ke Kecergasan", "Back to Fitness")) { showFitness() }
+    }
+
+
     private fun showFitness() {
         if (!requirePatient()) return
         base(tr("Fitness & Aktiviti", "Fitness & Activity"))
         card(tr("Rekod kecergasan disimpan mengikut profil keluarga yang dipilih. Kiraan langkah dibaca daripada sensor telefon; GPS memerlukan kebenaran lokasi dan boleh menggunakan bateri tambahan.", "Fitness records are saved under the selected family profile. Step counts come from the phone sensor; GPS requires location permission and may use additional battery."))
+        menuButton("⌚", tr("Sambungan Jam Pintar", "Smart Watch Connection"), tr("FitCloudPro melalui Health Connect", "FitCloudPro through Health Connect")) { showWearableIntegration() }
 
         lifecycleScope.launch {
             val sessions = db.fitnessDao().sessionsForProfile(selectedPatientId).first()
