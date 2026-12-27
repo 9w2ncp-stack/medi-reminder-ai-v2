@@ -3768,6 +3768,29 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 }
                 report.append("\n")
             }
+            if (session == null) {
+                val stepPrefs = getSharedPreferences("medi_reminder_steps", MODE_PRIVATE)
+                report.append("STATISTIK LANGKAH HARIAN\\n")
+                var reportStepTotal = 0L
+                val firstDate = periodStart ?: today
+                var date = firstDate
+                while (!date.isAfter(today)) {
+                    val dayKey = date.toString()
+                    val watchMetric = metrics.lastOrNull { metric ->
+                        metric.metricType.equals("Steps", true) &&
+                            metric.source == "HEALTH_CONNECT" &&
+                            metric.notes == "HC_IMPORT:$dayKey:Steps"
+                    }
+                    val dailySteps = watchMetric?.value?.toLong()?.coerceAtLeast(0L)
+                        ?: stepPrefs.getLong(StepTrackingService.stepsKey(reportPatientId, dayKey), 0L).coerceAtLeast(0L)
+                    if (dailySteps > 0L) {
+                        report.append(dayKey).append(": ").append(dailySteps).append(" langkah\\n")
+                        reportStepTotal += dailySteps
+                    }
+                    date = date.plusDays(1)
+                }
+                report.append("Jumlah langkah (tempoh): ").append(reportStepTotal).append("\\n\\n")
+            }
             if (goals.isNotEmpty()) {
                 report.append("SASARAN AKTIF\n")
                 goals.forEach { goal ->
