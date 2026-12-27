@@ -3512,7 +3512,9 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                         else -> 0.0
                     }
                 }
-                val metSessions = sessions.mapNotNull { session ->
+                val metSessions = sessions.filter { session ->
+                    fitnessDate(session.startedAt)?.let { date -> !date.isBefore(rangeStart) && !date.isAfter(rangeEnd) } == true
+                }.mapNotNull { session ->
                     val met = metFor(session)
                     if (met > 0.0 && session.durationSeconds > 0L) met to session.durationSeconds / 60.0 else null
                 }
@@ -3766,6 +3768,29 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 }
                 report.append("\n")
             }
+            if (session == null) {
+                val stepPrefs = getSharedPreferences("medi_reminder_steps", MODE_PRIVATE)
+                report.append("STATISTIK LANGKAH HARIAN\\n")
+                var reportStepTotal = 0L
+                val firstDate = periodStart ?: today
+                var date = firstDate
+                while (!date.isAfter(today)) {
+                    val dayKey = date.toString()
+                    val watchMetric = metrics.lastOrNull { metric ->
+                        metric.metricType.equals("Steps", true) &&
+                            metric.source == "HEALTH_CONNECT" &&
+                            metric.notes == "HC_IMPORT:$dayKey:Steps"
+                    }
+                    val dailySteps = watchMetric?.value?.toLong()?.coerceAtLeast(0L)
+                        ?: stepPrefs.getLong(StepTrackingService.stepsKey(reportPatientId, dayKey), 0L).coerceAtLeast(0L)
+                    if (dailySteps > 0L) {
+                        report.append(dayKey).append(": ").append(dailySteps).append(" langkah\\n")
+                        reportStepTotal += dailySteps
+                    }
+                    date = date.plusDays(1)
+                }
+                report.append("Jumlah langkah (tempoh): ").append(reportStepTotal).append("\\n\\n")
+            }
             if (goals.isNotEmpty()) {
                 report.append("SASARAN AKTIF\n")
                 goals.forEach { goal ->
@@ -3796,7 +3821,12 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 8, 24, 0); addView(type); addView(duration); addView(notes) }
         AlertDialog.Builder(this).setTitle("Rekod senaman").setView(layout).setNegativeButton("Batal", null).setPositiveButton("Simpan") { _, _ ->
             val minutes = duration.text.toString().toLongOrNull() ?: 0L
-            if (type.text.isNotBlank() && minutes > 0) lifecycleScope.launch {
+            if (type.text.isBlank() || minutes !in 1L..1440L) {
+                Toast.makeText(this, "Masukkan jenis aktiviti dan tempoh antara 1 hingga 1440 minit.", Toast.LENGTH_LONG).show()
+                return@setPositiveButton
+            }
+            if (selectedPatientId <= 0L) return@setPositiveButton
+            lifecycleScope.launch {
                 db.fitnessDao().addSession(FitnessSession(patientId=selectedPatientId, activityType=type.text.toString().trim(), startedAt=java.time.Instant.now().toString(), durationSeconds=minutes*60, notes=notes.text.toString()))
                 runOnUiThread { showFitness() }
             }
@@ -3807,7 +3837,12 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         val value = EditText(this).apply { hint = "Nilai ($unit)"; inputType = 8194 }
         AlertDialog.Builder(this).setTitle("Rekod $metricType").setView(value).setNegativeButton("Batal", null).setPositiveButton("Simpan") { _, _ ->
             val number = value.text.toString().replace(',', '.').toDoubleOrNull()
-            if (number != null && number > 0) lifecycleScope.launch {
+            if (number == null || !number.isFinite() || number <= 0.0 || number > 100000.0) {
+                Toast.makeText(this, "Masukkan bacaan nombor yang sah dan lebih besar daripada sifar.", Toast.LENGTH_LONG).show()
+                return@setPositiveButton
+            }
+            if (selectedPatientId <= 0L) return@setPositiveButton
+            lifecycleScope.launch {
                 db.fitnessDao().addMetric(FitnessMetric(patientId=selectedPatientId, metricType=metricType, value=number, unit=unit, recordedAt=java.time.Instant.now().toString()))
                 runOnUiThread { showFitness() }
             }
@@ -3822,8 +3857,16 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 8, 24, 0); addView(type); addView(target); addView(unit); addView(period) }
         AlertDialog.Builder(this).setTitle("Sasaran kecergasan").setView(layout).setNegativeButton("Batal", null).setPositiveButton("Simpan") { _, _ ->
             val amount = target.text.toString().replace(',', '.').toDoubleOrNull()
-            if (type.text.isNotBlank() && amount != null && unit.text.isNotBlank()) lifecycleScope.launch {
-                db.fitnessDao().addGoal(FitnessGoal(patientId=selectedPatientId, goalType=type.text.toString().trim(), targetValue=amount, unit=unit.text.toString().trim(), period=period.text.toString().ifBlank { "Harian" }, startDate=java.time.LocalDate.now().toString()))
+            val periodValue = period.text.toString().trim().ifBlank { "Harian" }
+            if (type.text.isBlank() || amount == null || !amount.isFinite() || amount <= 0.0 ||
+                amount > 100000000.0 || unit.text.isBlank() ||
+                periodValue.lowercase(Locale.ROOT) !in setOf("harian", "mingguan", "bulanan", "daily", "weekly", "monthly")) {
+                Toast.makeText(this, "Semak jenis, nilai sasaran, unit dan tempoh (Harian/Mingguan/Bulanan).", Toast.LENGTH_LONG).show()
+                return@setPositiveButton
+            }
+            if (selectedPatientId <= 0L) return@setPositiveButton
+            lifecycleScope.launch {
+                db.fitnessDao().addGoal(FitnessGoal(patientId=selectedPatientId, goalType=type.text.toString().trim(), targetValue=amount, unit=unit.text.toString().trim(), period=periodValue, startDate=java.time.LocalDate.now().toString()))
                 runOnUiThread { showFitness() }
             }
         }.show()

@@ -63,6 +63,7 @@ class FitnessTrackingService : Service() {
                 if (location.accuracy <= 50f) {
                     route.add(location)
                     lastLocation = location
+                    persistCheckpoint()
                 }
                 updateNotification()
             }
@@ -76,12 +77,19 @@ class FitnessTrackingService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_START -> {
+                // A running session owns its original profile and activity type.
+                // Ignore duplicate START commands rather than mutating its owner.
+                if (tracking) {
+                    updateNotification()
+                    return START_NOT_STICKY
+                }
                 patientId = intent.getLongExtra(EXTRA_PATIENT_ID, 0L)
                 activityType = intent.getStringExtra(EXTRA_ACTIVITY_TYPE) ?: "Walking"
                 if (patientId <= 0L) {
                     stopSelf()
                     return START_NOT_STICKY
                 }
+                restoreCheckpoint()
                 beginTracking()
             }
         }
@@ -97,7 +105,7 @@ class FitnessTrackingService : Service() {
             return
         }
         createNotificationChannel()
-        startedAtMillis = System.currentTimeMillis()
+        if (startedAtMillis <= 0L) startedAtMillis = System.currentTimeMillis()
         startForeground(NOTIFICATION_ID, buildNotification())
         val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 5000L)
             .setMinUpdateDistanceMeters(5f)
@@ -178,12 +186,81 @@ class FitnessTrackingService : Service() {
                         notes = META_PREFIX + metadata
                     )
                 )
+                clearCheckpoint()
             } finally {
                 database?.close()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
             }
         }
+    }
+
+    private fun checkpointPrefs() =
+        getSharedPreferences("mymedivia_fitness_gps_checkpoint", MODE_PRIVATE)
+
+    private fun checkpointKey(suffix: String) = "profile_${patientId}_${suffix}"
+
+    private fun persistCheckpoint() {
+        if (patientId <= 0L || startedAtMillis <= 0L) return
+        val points = JSONArray().apply {
+            route.forEach { point ->
+                put(JSONObject()
+                    .put("lat", point.latitude)
+                    .put("lon", point.longitude)
+                    .put("accuracy", point.accuracy)
+                    .put("altitudeMeters", if (point.hasAltitude()) point.altitude else JSONObject.NULL)
+                    .put("speedMps", if (point.hasSpeed()) point.speed else JSONObject.NULL)
+                    .put("timestampMillis", point.time))
+            }
+        }
+        checkpointPrefs().edit()
+            .putString(checkpointKey("activity"), activityType)
+            .putLong(checkpointKey("started"), startedAtMillis)
+            .putString(checkpointKey("route"), points.toString())
+            .putFloat(checkpointKey("distance"), totalDistanceMeters.toFloat())
+            .apply()
+    }
+
+    private fun restoreCheckpoint() {
+        val prefs = checkpointPrefs()
+        val savedStart = prefs.getLong(checkpointKey("started"), 0L)
+        if (savedStart <= 0L) return
+        val savedActivity = prefs.getString(checkpointKey("activity"), null) ?: return
+        if (!savedActivity.equals(activityType, ignoreCase = true)) return
+        val savedRoute = runCatching {
+            JSONArray(prefs.getString(checkpointKey("route"), "[]") ?: "[]")
+        }.getOrNull() ?: return
+        route.clear()
+        for (index in 0 until savedRoute.length()) {
+            val item = savedRoute.optJSONObject(index) ?: continue
+            val lat = item.optDouble("lat", Double.NaN)
+            val lon = item.optDouble("lon", Double.NaN)
+            if (!lat.isFinite() || !lon.isFinite()) continue
+            route.add(Location("mymedivia-checkpoint").apply {
+                latitude = lat
+                longitude = lon
+                accuracy = item.optDouble("accuracy", 0.0).toFloat()
+                if (item.has("altitudeMeters") && !item.isNull("altitudeMeters")) {
+                    altitude = item.optDouble("altitudeMeters")
+                }
+                if (item.has("speedMps") && !item.isNull("speedMps")) {
+                    speed = item.optDouble("speedMps").toFloat()
+                }
+                time = item.optLong("timestampMillis", savedStart)
+            })
+        }
+        startedAtMillis = savedStart
+        totalDistanceMeters = prefs.getFloat(checkpointKey("distance"), 0f).toDouble().coerceAtLeast(0.0)
+        lastLocation = route.lastOrNull()
+    }
+
+    private fun clearCheckpoint() {
+        checkpointPrefs().edit()
+            .remove(checkpointKey("activity"))
+            .remove(checkpointKey("started"))
+            .remove(checkpointKey("route"))
+            .remove(checkpointKey("distance"))
+            .apply()
     }
 
     @Suppress("DEPRECATION")
