@@ -373,19 +373,52 @@ class IbadahActivity : Activity() {
         val imsak = data?.optString("imsak").orEmpty().takeIf { it.isNotBlank() && it != "null" } ?: "Belum tersedia"
         val berbuka = data?.optString("maghrib").orEmpty().takeIf { it.isNotBlank() && it != "null" } ?: "Belum tersedia"
         val zoneName = zones.getOrNull(zone.selectedItemPosition)?.let { it.first + " — " + it.second } ?: "Zon belum dipilih"
-        val message = buildString {
-            append("Zon: ").append(zoneName).append("\\n")
-            append("Imsak: ").append(imsak).append("\\n")
-            append("Berbuka: ").append(berbuka).append("\\n\\n")
-            append("Semak jadual rasmi JAKIM sebelum membuat keputusan waktu ibadah. Data dipaparkan berdasarkan kemas kini terakhir aplikasi.")
-            append("\\n\\nDoa berbuka:\\n")
-            append("ذَهَبَ الظَّمَأُ وَابْتَلَّتِ الْعُرُوقُ وَثَبَتَ الْأَجْرُ إِنْ شَاءَ اللَّهُ")
-            append("\\nZahabaz-zama'u wabtallatil-'uruqu wa thabatal-ajru insya-Allah.")
+        val malaysia = java.time.ZoneId.of("Asia/Kuala_Lumpur")
+        val today = java.time.LocalDate.now(malaysia).toString()
+        val prefs = getSharedPreferences("mymedivia_ibadah", MODE_PRIVATE)
+        val fastKey = "ramadan_fast_day_$today"
+        val fastDays = prefs.all.entries.count { it.key.startsWith("ramadan_fast_day_") && it.value == true }
+        val fastingToday = prefs.getBoolean(fastKey, false)
+        val modeEnabled = prefs.getBoolean("ramadan_mode", false)
+
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(24, 12, 24, 8)
         }
+        fun addLine(value: String, bold: Boolean = false) {
+            layout.addView(TextView(this).apply {
+                text = value
+                textSize = 15f
+                setTextColor(Color.rgb(32, 64, 52))
+                setPadding(0, 7, 0, 7)
+                if (bold) setTypeface(null, android.graphics.Typeface.BOLD)
+            })
+        }
+        addLine("Tarikh: $today  ·  Zon: $zoneName", true)
+        addLine("Imsak: $imsak")
+        addLine("Berbuka (Maghrib): $berbuka")
+        addLine("Rekod hari berpuasa: $fastDays hari")
+        addLine("Mod Ramadan: " + if (modeEnabled) "Aktif" else "Tidak aktif")
+        addLine("Waktu dipaparkan berdasarkan data solat terkini yang tersedia. Sahkan dengan jadual rasmi JAKIM.")
+        val fastingCheck = android.widget.CheckBox(this).apply {
+            text = "Saya berpuasa hari ini"
+            isChecked = fastingToday
+            textSize = 15f
+        }
+        layout.addView(fastingCheck)
+        addLine("Doa berbuka:")
+        addLine("ذَهَبَ الظَّمَأُ وَابْتَلَّتِ الْعُرُوقُ وَثَبَتَ الْأَجْرُ إِنْ شَاءَ اللَّهُ")
+        addLine("Zahabaz-zama'u wabtallatil-'uruqu wa thabatal-ajru insya-Allah.")
         android.app.AlertDialog.Builder(this)
             .setTitle(itxt("Papan Pemuka Ramadan", "Ramadan Dashboard"))
-            .setMessage(message)
-            .setPositiveButton(itxt("Kemas kini waktu", "Refresh prayer times")) { _, _ -> loadTimes() }
+            .setView(layout)
+            .setPositiveButton(itxt("Simpan rekod", "Save fasting log")) { _, _ ->
+                prefs.edit().putBoolean(fastKey, fastingCheck.isChecked).apply()
+                Toast.makeText(this,
+                    if (fastingCheck.isChecked) "Rekod puasa hari ini disimpan." else "Rekod puasa hari ini dikemas kini.",
+                    Toast.LENGTH_SHORT).show()
+            }
+            .setNeutralButton(itxt("Kemas kini waktu", "Refresh prayer times")) { _, _ -> loadTimes() }
             .setNegativeButton(itxt("Tutup", "Close"), null)
             .show()
     }
