@@ -8,6 +8,8 @@ import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.OxygenSaturationRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
+import androidx.health.connect.client.records.metadata.Device
+import androidx.health.connect.client.records.metadata.Metadata
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
 import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
@@ -15,6 +17,7 @@ import androidx.health.connect.client.time.TimeRangeFilter
 import java.time.Duration
 import java.time.Instant
 import java.time.temporal.ChronoUnit
+import java.time.ZoneId
 
 data class HealthConnectSnapshot(
     val steps: Long,
@@ -30,6 +33,8 @@ data class HealthConnectSnapshot(
 
 object HealthConnectManager {
     const val PROVIDER_PACKAGE = "com.google.android.apps.healthdata"
+
+    val writeStepsPermission: String = HealthPermission.getWritePermission(StepsRecord::class)
 
     val readPermissions: Set<String> = setOf(
         HealthPermission.getReadPermission(StepsRecord::class),
@@ -48,6 +53,40 @@ object HealthConnectManager {
 
     suspend fun grantedPermissions(context: Context): Set<String> =
         client(context).permissionController.getGrantedPermissions()
+
+    suspend fun writeTodaySteps(context: Context, profileId: String, steps: Long): Int {
+        require(steps >= 0L) { "Step count cannot be negative" }
+        if (steps == 0L) return 0
+        val healthClient = client(context)
+        val granted = healthClient.permissionController.getGrantedPermissions()
+        if (writeStepsPermission !in granted) {
+            throw SecurityException("Health Connect write permission for steps has not been granted")
+        }
+
+        val zone = ZoneId.systemDefault()
+        val today = java.time.LocalDate.now(zone)
+        val start = today.atStartOfDay(zone).toInstant()
+        val end = Instant.now().coerceAtLeast(start.plusSeconds(1))
+        val profileToken = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(profileId.toByteArray())
+            .take(8)
+            .joinToString("") { "%02x".format(it) }
+        val clientRecordId = "com.medireminder.app.steps.$profileToken.$today"
+        val record = StepsRecord(
+            count = steps,
+            startTime = start,
+            startZoneOffset = zone.rules.getOffset(start),
+            endTime = end,
+            endZoneOffset = zone.rules.getOffset(end),
+            metadata = Metadata.autoRecorded(
+                clientRecordId = clientRecordId,
+                clientRecordVersion = steps.coerceAtLeast(1L),
+                device = Device(type = Device.TYPE_PHONE)
+            )
+        )
+        healthClient.insertRecords(listOf(record))
+        return 1
+    }
 
     suspend fun readToday(context: Context): HealthConnectSnapshot {
         val healthClient = client(context)
