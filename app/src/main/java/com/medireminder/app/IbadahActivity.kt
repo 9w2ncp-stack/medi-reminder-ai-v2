@@ -470,8 +470,14 @@ class IbadahActivity : Activity() {
 
     private fun showHijriCalendarInfo() {
         val date = java.time.format.DateTimeFormatter.ofPattern("d MMMM uuuu", if (ibadahLanguage == "en") Locale.ENGLISH else Locale("ms", "MY")).format(java.time.chrono.HijrahDate.now())
-        showIbadahInfo(itxt("Kalendar Hijrah", "Hijri Calendar"), itxt("Tarikh Hijrah anggaran peranti: ", "Device-calculated indicative Hijri date: ") + date + "\n\nTarikh rasmi Ramadan dan Syawal di Malaysia tertakluk kepada pengisytiharan rasmi. Ini bukan pengesahan rukyah atau takwim rasmi JAKIM. Sahkan dengan e-Solat/JAKIM dan pengumuman rasmi.", "Official Ramadan and Syawal dates in Malaysia are subject to official declaration. This is not an official moon-sighting confirmation or JAKIM calendar. Verify with e-Solat/JAKIM and official announcements."))
+        val note = if (ibadahLanguage == "en") {
+            "Official Ramadan and Syawal dates in Malaysia are subject to official declaration. This is not an official moon-sighting confirmation or JAKIM calendar. Verify with e-Solat/JAKIM and official announcements."
+        } else {
+            "Tarikh rasmi Ramadan dan Syawal di Malaysia tertakluk kepada pengisytiharan rasmi. Ini bukan pengesahan rukyah atau takwim rasmi JAKIM. Sahkan dengan e-Solat/JAKIM dan pengumuman rasmi."
+        }
+        showIbadahInfo(itxt("Kalendar Hijrah", "Hijri Calendar"), itxt("Tarikh Hijrah anggaran peranti: ", "Device-calculated indicative Hijri date: ") + date + "\n\n" + note)
     }
+
     private fun showRamadanGuide() {
         val message = "DOA BERBUKA PUASA\\nذَهَبَ الظَّمَأُ وَابْتَلَّتِ الْعُرُوقُ وَثَبَتَ الْأَجْرُ إِنْ شَاءَ اللَّهُ\\nZahabaz-zama'u wabtallatil-'uruqu wa thabatal-ajru insya-Allah.\\n\\nPanduan: semak waktu imsak dan berbuka mengikut zon rasmi, serta rujuk pengumuman pihak berkuasa agama bagi tarikh Ramadan dan Syawal."
         android.app.AlertDialog.Builder(this).setTitle(itxt("Panduan Ramadan", "Ramadan Guide")).setMessage(message).setPositiveButton(itxt("Tutup", "Close"), null).show()
