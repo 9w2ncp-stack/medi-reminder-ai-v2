@@ -99,7 +99,17 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         }
     }
     private var stepCounterView: TextView? = null
+    private var stepMeterView: ProgressBar? = null
+    private var stepMeterStatusView: TextView? = null
     private var headerStepsView: TextView? = null
+    private val stepUiHandler = Handler(Looper.getMainLooper())
+    private val stepUiTicker = object : Runnable {
+        override fun run() {
+            if (currentPageKey != "Aktiviti & Langkah" || stepCounterView == null) return
+            refreshStepCountDisplay()
+            stepUiHandler.postDelayed(this, 1_000L)
+        }
+    }
     private var unlockPromptShowing = false
     private var appUnlocked = false
     private var previewTts: TextToSpeech? = null
@@ -146,7 +156,9 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         super.onCreate(savedInstanceState)
         healthConnectPermissionLauncher = registerForActivityResult(
             PermissionController.createRequestPermissionResultContract()
-        ) { showWearableIntegration() }
+        ) {
+            if (currentPageKey == "Aktiviti & Langkah") showActivity() else showWearableIntegration()
+        }
         FirebaseApp.initializeApp(this)
         runCatching {
             FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
@@ -3227,9 +3239,35 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                                         snapshot.distanceKm?.takeIf { it > 0.0 }?.let { Triple("Distance", it, "km") },
                                         snapshot.latestHeartRateBpm?.takeIf { it > 0L }?.let { Triple("Heart Rate", it.toDouble(), "bpm") },
                                         snapshot.latestOxygenPercent?.takeIf { it > 0.0 }?.let { Triple("SpO2", it, "%") },
+                                        snapshot.latestSystolicMmhg?.takeIf { it > 0.0 }?.let { Triple("Blood Pressure Systolic", it, "mmHg") },
+                                        snapshot.latestDiastolicMmhg?.takeIf { it > 0.0 }?.let { Triple("Blood Pressure Diastolic", it, "mmHg") },
                                         snapshot.lastSleepMinutes?.takeIf { it > 0L }?.let { Triple("Sleep", it.toDouble(), "minutes") }
                                     )
                                     var savedCount = 0
+                                    for ((sourcePackage, sourceSteps) in snapshot.stepsBySource) {
+                                        if (sourceSteps <= 0L) continue
+                                        val metricType = "Steps ($sourcePackage)"
+                                        val importKey = "HC_IMPORT:$todayKey:Steps:$sourcePackage"
+                                        val existing = db.fitnessDao().findHealthConnectMetric(profileId, importKey)
+                                        if (existing == null) {
+                                            db.fitnessDao().addMetric(
+                                                FitnessMetric(
+                                                    patientId = profileId,
+                                                    metricType = metricType,
+                                                    value = sourceSteps.toDouble(),
+                                                    unit = "steps",
+                                                    recordedAt = recordedAt,
+                                                    source = "HEALTH_CONNECT",
+                                                    notes = importKey
+                                                )
+                                            )
+                                        } else {
+                                            db.fitnessDao().updateMetric(
+                                                existing.copy(value = sourceSteps.toDouble(), recordedAt = recordedAt)
+                                            )
+                                        }
+                                        savedCount++
+                                    }
                                     for ((metricType, value, unit) in imports) {
                                         val importKey = "HC_IMPORT:$todayKey:$metricType"
                                         val existing = db.fitnessDao().findHealthConnectMetric(profileId, importKey)
@@ -3256,6 +3294,9 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                                         label(tr("DATA JAM TANGAN HARI INI", "TODAY'S WATCH DATA"))
                                         val heart = snapshot.latestHeartRateBpm?.toString()?.plus(" bpm") ?: tr("Tiada bacaan nadi", "No heart-rate reading")
                                         val oxygen = snapshot.latestOxygenPercent?.let { String.format(Locale.US, "%.1f%%", it) } ?: tr("Tiada bacaan SpO2", "No SpO2 reading")
+                                        val bloodPressure = if (snapshot.latestSystolicMmhg != null && snapshot.latestDiastolicMmhg != null) {
+                                            String.format(Locale.US, "%.0f/%.0f mmHg", snapshot.latestSystolicMmhg, snapshot.latestDiastolicMmhg)
+                                        } else tr("Tiada bacaan tekanan darah", "No blood-pressure reading")
                                         val calories = snapshot.caloriesKcal?.let { String.format(Locale.US, "%.0f kcal", it) } ?: tr("Tiada data kalori", "No calorie data")
                                         val distance = snapshot.distanceKm?.let { String.format(Locale.US, "%.2f km", it) } ?: tr("Tiada data jarak", "No distance data")
                                         val sleep = snapshot.lastSleepMinutes?.let { (it / 60).toString() + " jam " + (it % 60) + " minit" } ?: tr("Tiada rekod tidur", "No sleep record")
@@ -3264,7 +3305,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                                         } else {
                                             tr("Sumber langkah: ", "Step sources: ") + snapshot.stepsBySource.entries.joinToString { (source, count) -> "$source ($count)" }
                                         }
-                                        card(listOf("Langkah: " + snapshot.steps, "Denyutan jantung: " + heart, "Oksigen darah: " + oxygen, "Kalori: " + calories, "Jarak: " + distance, "Tidur: " + sleep, sourceSummary).joinToString("\n"))
+                                        card(listOf("Langkah: " + snapshot.steps, "Denyutan jantung: " + heart, "Oksigen darah: " + oxygen, "Tekanan darah: " + bloodPressure, "Kalori: " + calories, "Jarak: " + distance, "Tidur: " + sleep, sourceSummary).joinToString("\n"))
                                         if (snapshot.missingPermissions.isNotEmpty()) {
                                             card(tr("Kebenaran belum lengkap untuk " + snapshot.missingPermissions.size + " kategori data. Tekan BENARKAN SEMULA dan pilih Steps (Langkah) serta kategori lain yang diperlukan dalam Health Connect.", "Permissions are missing for " + snapshot.missingPermissions.size + " data categories. Tap GRANT AGAIN and select Steps and any other required categories in Health Connect."))
                                             button(tr("BENARKAN SEMULA KEBENARAN", "GRANT PERMISSIONS AGAIN")) {
@@ -3891,26 +3932,74 @@ class MainActivity : FragmentActivity(), SensorEventListener {
 
     private fun showActivity() {
         if (!requirePatient()) return
+        stepUiHandler.removeCallbacks(stepUiTicker)
         base("Aktiviti & Langkah")
-        card("Pemantauan langkah berjalan melalui servis latar hadapan Android selepas anda mengaktifkannya. Ia memerlukan sensor langkah dan kebenaran aktiviti fizikal. Android atau pengeluar telefon masih boleh mengehadkan operasi latar belakang.")
+        card("Pemantauan langkah menggunakan sensor telefon melalui servis latar hadapan. Meter dikemas kini daripada bacaan sensor sebenar, bukan animasi simulasi.")
         stepCounterView = TextView(this).apply {
             text = ui("Sedang menunggu sensor langkah…")
             textSize = 22f
             gravity = Gravity.CENTER
             setTextColor(darkGreen)
-            setPadding(dp(16), dp(22), dp(16), dp(22))
+            setPadding(dp(16), dp(22), dp(16), dp(18))
             background = rounded(Color.WHITE, dp(16).toFloat())
         }
         body.addView(stepCounterView, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
+        stepMeterStatusView = TextView(this).apply {
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(muted)
+            setPadding(dp(12), dp(10), dp(12), dp(4))
+        }
+        body.addView(stepMeterStatusView, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
+        stepMeterView = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 10_000
+            progress = 0
+            progressTintList = android.content.res.ColorStateList.valueOf(green)
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(225, 231, 228))
+            scaleY = 2.2f
+        }
+        body.addView(stepMeterView, LayoutParams(-1, dp(18)).apply { setMargins(dp(24), dp(8), dp(24), dp(14)) })
+        button(tr("HANTAR LANGKAH KE HEALTH CONNECT", "SHARE STEPS TO HEALTH CONNECT")) {
+            lifecycleScope.launch {
+                try {
+                    val granted = HealthConnectManager.grantedPermissions(this@MainActivity)
+                    if (HealthConnectManager.writeStepsPermission !in granted) {
+                        healthConnectPermissionLauncher.launch(setOf(HealthConnectManager.writeStepsPermission))
+                        return@launch
+                    }
+                    val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
+                    val steps = getSharedPreferences("medi_reminder_steps", MODE_PRIVATE)
+                        .getLong(StepTrackingService.stepsKey(selectedPatientId, today), 0L)
+                    if (steps <= 0L) {
+                        Toast.makeText(this@MainActivity, tr("Tiada langkah untuk dihantar hari ini.", "There are no steps to share today."), Toast.LENGTH_LONG).show()
+                        return@launch
+                    }
+                    val written = HealthConnectManager.writeTodaySteps(this@MainActivity, selectedPatientId.toString(), steps)
+                    Toast.makeText(
+                        this@MainActivity,
+                        tr("$steps langkah MYMEDIVIA dihantar ke Health Connect.", "$steps MYMEDIVIA steps shared to Health Connect."),
+                        Toast.LENGTH_LONG
+                    ).show()
+                    stepMeterStatusView?.text = tr("$steps langkah dikongsi ke Health Connect.", "$steps steps shared to Health Connect.")
+                } catch (e: Exception) {
+                    Toast.makeText(
+                        this@MainActivity,
+                        tr("Gagal berkongsi langkah: " + (e.message ?: "Ralat"), "Could not share steps: " + (e.message ?: "Error")),
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
         val activityPermissionGranted = android.os.Build.VERSION.SDK_INT < 29 ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED
+        val trackingEnabled = getSharedPreferences("medi_reminder_steps", MODE_PRIVATE)
+            .getBoolean(StepTrackingService.KEY_TRACKING_ENABLED, false)
         if (!activityPermissionGranted) {
             button("Benarkan akses aktiviti") {
                 ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.ACTIVITY_RECOGNITION), 745)
             }
-        } else if (getSharedPreferences("medi_reminder_steps", MODE_PRIVATE)
-                .getBoolean(StepTrackingService.KEY_TRACKING_ENABLED, false)) {
-            card("Pemantauan langkah sedang aktif di latar belakang.")
+        } else if (trackingEnabled) {
+            card("Pemantauan langkah sedang aktif. Meter akan bergerak apabila sensor mengesan langkah baharu.")
         } else {
             button(tr("Mula Pemantauan Langkah", "Start Step Tracking")) { startStepTracking() }
         }
@@ -3919,7 +4008,15 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             refreshStepCountDisplay()
             showActivity()
         }
-        button("Kembali") { stepCounterView = null; goBack() }
+        button("Kembali") {
+            stepUiHandler.removeCallbacks(stepUiTicker)
+            stepCounterView = null
+            stepMeterView = null
+            stepMeterStatusView = null
+            goBack()
+        }
+        refreshStepCountDisplay()
+        if (trackingEnabled) stepUiHandler.post(stepUiTicker)
     }
 
     private fun startStepTracking() {
@@ -3939,7 +4036,9 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         try {
             if (android.os.Build.VERSION.SDK_INT >= 26) ContextCompat.startForegroundService(this, serviceIntent)
             else startService(serviceIntent)
-            stepCounterView?.text = ui("Pemantauan langkah latar belakang diaktifkan.")
+            stepCounterView?.text = ui("Pemantauan langkah latar belakang diaktifkan. Menunggu bacaan sensor…")
+            stepUiHandler.removeCallbacks(stepUiTicker)
+            stepUiHandler.post(stepUiTicker)
         } catch (error: Exception) {
             stepTrackingActive = false
             stepCounterView?.text = ui("Tidak dapat memulakan pemantauan. Semak kebenaran dan tetapan bateri.")
@@ -3951,13 +4050,28 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         stepTrackingActive = false
         getSharedPreferences("medi_reminder_steps", MODE_PRIVATE).edit().putBoolean(StepTrackingService.KEY_TRACKING_ENABLED, false).apply()
         stopService(Intent(this, StepTrackingService::class.java))
+        stepUiHandler.removeCallbacks(stepUiTicker)
         stepCounterView = null
+        stepMeterView = null
+        stepMeterStatusView = null
     }
 
     private fun refreshStepCountDisplay() {
         val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
         val steps = getSharedPreferences("medi_reminder_steps", MODE_PRIVATE).getLong(StepTrackingService.stepsKey(selectedPatientId, today), 0L)
-        stepCounterView?.text = "👟  $steps langkah hari ini"
+        stepCounterView?.text = "👟  $steps " + tr("langkah hari ini", "steps today")
+        val goal = 10_000L
+        val progress = ((steps.toDouble() / goal.toDouble()) * 10_000.0).toInt().coerceIn(0, 10_000)
+        stepMeterView?.setProgress(progress, true)
+        val percent = (steps.toDouble() / goal.toDouble() * 100.0).coerceAtMost(100.0)
+        val remaining = (goal - steps).coerceAtLeast(0L)
+        stepMeterStatusView?.text = String.format(
+            Locale.getDefault(),
+            "%.1f%%  ·  %s",
+            percent,
+            if (remaining > 0L) tr("$remaining langkah lagi ke sasaran 10,000", "$remaining steps to the 10,000 goal")
+            else tr("Sasaran 10,000 langkah dicapai!", "10,000-step goal reached!")
+        )
         headerStepsView?.text = "👟  $steps " + tr("langkah hari ini", "steps today")
     }
 

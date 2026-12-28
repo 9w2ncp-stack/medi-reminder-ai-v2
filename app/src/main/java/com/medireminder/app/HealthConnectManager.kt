@@ -3,11 +3,14 @@ package com.medireminder.app
 import android.content.Context
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
+import androidx.health.connect.client.records.BloodPressureRecord
 import androidx.health.connect.client.records.DistanceRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.OxygenSaturationRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
+import androidx.health.connect.client.records.metadata.Device
+import androidx.health.connect.client.records.metadata.Metadata
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
 import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
@@ -15,6 +18,7 @@ import androidx.health.connect.client.time.TimeRangeFilter
 import java.time.Duration
 import java.time.Instant
 import java.time.temporal.ChronoUnit
+import java.time.ZoneId
 
 data class HealthConnectSnapshot(
     val steps: Long,
@@ -22,6 +26,8 @@ data class HealthConnectSnapshot(
     val distanceKm: Double?,
     val latestHeartRateBpm: Long?,
     val latestOxygenPercent: Double?,
+    val latestSystolicMmhg: Double?,
+    val latestDiastolicMmhg: Double?,
     val lastSleepMinutes: Long?,
     val lastSyncedAt: Instant,
     val missingPermissions: Set<String> = emptySet(),
@@ -31,10 +37,13 @@ data class HealthConnectSnapshot(
 object HealthConnectManager {
     const val PROVIDER_PACKAGE = "com.google.android.apps.healthdata"
 
+    val writeStepsPermission: String = HealthPermission.getWritePermission(StepsRecord::class)
+
     val readPermissions: Set<String> = setOf(
         HealthPermission.getReadPermission(StepsRecord::class),
         HealthPermission.getReadPermission(HeartRateRecord::class),
         HealthPermission.getReadPermission(OxygenSaturationRecord::class),
+        HealthPermission.getReadPermission(BloodPressureRecord::class),
         HealthPermission.getReadPermission(SleepSessionRecord::class),
         HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class),
         HealthPermission.getReadPermission(DistanceRecord::class)
@@ -48,6 +57,40 @@ object HealthConnectManager {
 
     suspend fun grantedPermissions(context: Context): Set<String> =
         client(context).permissionController.getGrantedPermissions()
+
+    suspend fun writeTodaySteps(context: Context, profileId: String, steps: Long): Int {
+        require(steps >= 0L) { "Step count cannot be negative" }
+        if (steps == 0L) return 0
+        val healthClient = client(context)
+        val granted = healthClient.permissionController.getGrantedPermissions()
+        if (writeStepsPermission !in granted) {
+            throw SecurityException("Health Connect write permission for steps has not been granted")
+        }
+
+        val zone = ZoneId.systemDefault()
+        val today = java.time.LocalDate.now(zone)
+        val start = today.atStartOfDay(zone).toInstant()
+        val end = Instant.now().coerceAtLeast(start.plusSeconds(1))
+        val profileToken = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(profileId.toByteArray())
+            .take(8)
+            .joinToString("") { "%02x".format(it) }
+        val clientRecordId = "com.medireminder.app.steps.$profileToken.$today"
+        val record = StepsRecord(
+            count = steps,
+            startTime = start,
+            startZoneOffset = zone.rules.getOffset(start),
+            endTime = end,
+            endZoneOffset = zone.rules.getOffset(end),
+            metadata = Metadata.autoRecorded(
+                clientRecordId = clientRecordId,
+                clientRecordVersion = steps.coerceAtLeast(1L),
+                device = Device(type = Device.TYPE_PHONE)
+            )
+        )
+        healthClient.insertRecords(listOf(record))
+        return 1
+    }
 
     suspend fun readToday(context: Context): HealthConnectSnapshot {
         val healthClient = client(context)
@@ -111,8 +154,6 @@ object HealthConnectManager {
                 emptyMap()
             }
         } else emptyMap()
-        val stepsFromRecords = stepsBySource.values.sum()
-
         val caloriesPermission = HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class)
         val calories = if (hasPermission(caloriesPermission)) {
             try {
@@ -191,6 +232,31 @@ object HealthConnectManager {
             }
         } else null
 
+        val bloodPressurePermission = HealthPermission.getReadPermission(BloodPressureRecord::class)
+        val bloodPressure = if (hasPermission(bloodPressurePermission)) {
+            try {
+                var latest: BloodPressureRecord? = null
+                var pageToken: String? = null
+                do {
+                    val page = healthClient.readRecords(
+                        ReadRecordsRequest(
+                            recordType = BloodPressureRecord::class,
+                            timeRangeFilter = TimeRangeFilter.between(last7Days, now),
+                            pageSize = 1000,
+                            pageToken = pageToken
+                        )
+                    )
+                    latest = (latest?.let { listOf(it) } ?: emptyList()).plus(page.records)
+                        .maxByOrNull { it.time }
+                    pageToken = page.pageToken
+                } while (pageToken != null)
+                latest
+            } catch (_: SecurityException) {
+                missing.add(bloodPressurePermission)
+                null
+            }
+        } else null
+
         val sleepPermission = HealthPermission.getReadPermission(SleepSessionRecord::class)
         val sleep = if (hasPermission(sleepPermission)) {
             try {
@@ -208,8 +274,33 @@ object HealthConnectManager {
                     records.addAll(page.records)
                     pageToken = page.pageToken
                 } while (pageToken != null)
-                records.maxByOrNull { it.endTime }
-                    ?.let { Duration.between(it.startTime, it.endTime).toMinutes() }
+                // Sleep may be split into multiple adjacent stage/session records.
+                // Merge overlapping intervals so a fragmented night is not reduced
+                // to only its final short segment and overlapping records are not double-counted.
+                val intervals = records
+                    .map { it.startTime to it.endTime }
+                    .sortedBy { it.first }
+                var mergedStart: Instant? = null
+                var mergedEnd: Instant? = null
+                var totalMinutes = 0L
+                for ((sessionStart, sessionEnd) in intervals) {
+                    val currentStart = mergedStart
+                    val currentEnd = mergedEnd
+                    if (currentStart == null || currentEnd == null) {
+                        mergedStart = sessionStart
+                        mergedEnd = sessionEnd
+                    } else if (!sessionStart.isAfter(currentEnd)) {
+                        if (sessionEnd.isAfter(currentEnd)) mergedEnd = sessionEnd
+                    } else {
+                        totalMinutes += Duration.between(currentStart, currentEnd).toMinutes()
+                        mergedStart = sessionStart
+                        mergedEnd = sessionEnd
+                    }
+                }
+                if (mergedStart != null && mergedEnd != null) {
+                    totalMinutes += Duration.between(mergedStart, mergedEnd).toMinutes()
+                }
+                totalMinutes.takeIf { it > 0L }
             } catch (_: SecurityException) {
                 missing.add(sleepPermission)
                 null
@@ -217,11 +308,15 @@ object HealthConnectManager {
         } else null
 
         return HealthConnectSnapshot(
-            steps = if (steps > 0L) steps else stepsFromRecords,
+            // Use Health Connect's aggregate as the canonical total. Raw source rows
+            // can overlap across Google Fit/watch apps and must never be summed as a fallback.
+            steps = steps,
             caloriesKcal = calories,
             distanceKm = distance,
             latestHeartRateBpm = heartRate,
             latestOxygenPercent = oxygen,
+            latestSystolicMmhg = bloodPressure?.systolic?.inMillimetersOfMercury,
+            latestDiastolicMmhg = bloodPressure?.diastolic?.inMillimetersOfMercury,
             lastSleepMinutes = sleep,
             lastSyncedAt = now,
             missingPermissions = missing,
