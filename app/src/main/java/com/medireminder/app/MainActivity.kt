@@ -3901,26 +3901,43 @@ class MainActivity : FragmentActivity(), SensorEventListener {
 
     private fun showActivity() {
         if (!requirePatient()) return
+        stepUiHandler.removeCallbacks(stepUiTicker)
         base("Aktiviti & Langkah")
-        card("Pemantauan langkah berjalan melalui servis latar hadapan Android selepas anda mengaktifkannya. Ia memerlukan sensor langkah dan kebenaran aktiviti fizikal. Android atau pengeluar telefon masih boleh mengehadkan operasi latar belakang.")
+        card("Pemantauan langkah menggunakan sensor telefon melalui servis latar hadapan. Meter dikemas kini daripada bacaan sensor sebenar, bukan animasi simulasi.")
         stepCounterView = TextView(this).apply {
             text = ui("Sedang menunggu sensor langkah…")
             textSize = 22f
             gravity = Gravity.CENTER
             setTextColor(darkGreen)
-            setPadding(dp(16), dp(22), dp(16), dp(22))
+            setPadding(dp(16), dp(22), dp(16), dp(18))
             background = rounded(Color.WHITE, dp(16).toFloat())
         }
         body.addView(stepCounterView, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
+        stepMeterStatusView = TextView(this).apply {
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(muted)
+            setPadding(dp(12), dp(10), dp(12), dp(4))
+        }
+        body.addView(stepMeterStatusView, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
+        stepMeterView = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 10_000
+            progress = 0
+            progressTintList = android.content.res.ColorStateList.valueOf(green)
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(225, 231, 228))
+            scaleY = 2.2f
+        }
+        body.addView(stepMeterView, LayoutParams(-1, dp(18)).apply { setMargins(dp(24), dp(8), dp(24), dp(14)) })
         val activityPermissionGranted = android.os.Build.VERSION.SDK_INT < 29 ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED
+        val trackingEnabled = getSharedPreferences("medi_reminder_steps", MODE_PRIVATE)
+            .getBoolean(StepTrackingService.KEY_TRACKING_ENABLED, false)
         if (!activityPermissionGranted) {
             button("Benarkan akses aktiviti") {
                 ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.ACTIVITY_RECOGNITION), 745)
             }
-        } else if (getSharedPreferences("medi_reminder_steps", MODE_PRIVATE)
-                .getBoolean(StepTrackingService.KEY_TRACKING_ENABLED, false)) {
-            card("Pemantauan langkah sedang aktif di latar belakang.")
+        } else if (trackingEnabled) {
+            card("Pemantauan langkah sedang aktif. Meter akan bergerak apabila sensor mengesan langkah baharu.")
         } else {
             button(tr("Mula Pemantauan Langkah", "Start Step Tracking")) { startStepTracking() }
         }
@@ -3929,7 +3946,15 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             refreshStepCountDisplay()
             showActivity()
         }
-        button("Kembali") { stepCounterView = null; goBack() }
+        button("Kembali") {
+            stepUiHandler.removeCallbacks(stepUiTicker)
+            stepCounterView = null
+            stepMeterView = null
+            stepMeterStatusView = null
+            goBack()
+        }
+        refreshStepCountDisplay()
+        if (trackingEnabled) stepUiHandler.post(stepUiTicker)
     }
 
     private fun startStepTracking() {
