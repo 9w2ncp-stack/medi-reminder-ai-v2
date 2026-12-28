@@ -3974,7 +3974,9 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         try {
             if (android.os.Build.VERSION.SDK_INT >= 26) ContextCompat.startForegroundService(this, serviceIntent)
             else startService(serviceIntent)
-            stepCounterView?.text = ui("Pemantauan langkah latar belakang diaktifkan.")
+            stepCounterView?.text = ui("Pemantauan langkah latar belakang diaktifkan. Menunggu bacaan sensor…")
+            stepUiHandler.removeCallbacks(stepUiTicker)
+            stepUiHandler.post(stepUiTicker)
         } catch (error: Exception) {
             stepTrackingActive = false
             stepCounterView?.text = ui("Tidak dapat memulakan pemantauan. Semak kebenaran dan tetapan bateri.")
@@ -3986,13 +3988,28 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         stepTrackingActive = false
         getSharedPreferences("medi_reminder_steps", MODE_PRIVATE).edit().putBoolean(StepTrackingService.KEY_TRACKING_ENABLED, false).apply()
         stopService(Intent(this, StepTrackingService::class.java))
+        stepUiHandler.removeCallbacks(stepUiTicker)
         stepCounterView = null
+        stepMeterView = null
+        stepMeterStatusView = null
     }
 
     private fun refreshStepCountDisplay() {
         val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
         val steps = getSharedPreferences("medi_reminder_steps", MODE_PRIVATE).getLong(StepTrackingService.stepsKey(selectedPatientId, today), 0L)
-        stepCounterView?.text = "👟  $steps langkah hari ini"
+        stepCounterView?.text = "👟  $steps " + tr("langkah hari ini", "steps today")
+        val goal = 10_000L
+        val progress = ((steps.toDouble() / goal.toDouble()) * 10_000.0).toInt().coerceIn(0, 10_000)
+        stepMeterView?.setProgress(progress, true)
+        val percent = (steps.toDouble() / goal.toDouble() * 100.0).coerceAtMost(100.0)
+        val remaining = (goal - steps).coerceAtLeast(0L)
+        stepMeterStatusView?.text = String.format(
+            Locale.getDefault(),
+            "%.1f%%  ·  %s",
+            percent,
+            if (remaining > 0L) tr("$remaining langkah lagi ke sasaran 10,000", "$remaining steps to the 10,000 goal")
+            else tr("Sasaran 10,000 langkah dicapai!", "10,000-step goal reached!")
+        )
         headerStepsView?.text = "👟  $steps " + tr("langkah hari ini", "steps today")
     }
 
