@@ -17,7 +17,7 @@ object BackupRestore {
     private const val PAYLOAD_FORMAT = "MEDI-REMINDER-BACKUP"
     private const val PAYLOAD_VERSION = 2
 
-    suspend fun export(context: Context, uri: Uri, db: AppDatabase, password: CharArray) {
+    suspend fun export(context: Context, uri: Uri, db: AppDatabase) {
         val dao = db.dao()
         val root = JSONObject()
             .put("format", PAYLOAD_FORMAT)
@@ -138,21 +138,27 @@ object BackupRestore {
                     .put("reason", it.reason).put("changedAt", it.changedAt)) }
             })
 
-        val encrypted = BackupCrypto.encrypt(root.toString(), password)
-        context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(encrypted) }
+        // Password-free portable backup: JSON is intentionally unencrypted.
+        // The user is responsible for storing this file in a private, trusted location.
+        context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(root.toString(2)) }
             ?: error("Tidak dapat membuka fail untuk simpanan")
     }
 
-    suspend fun restore(context: Context, uri: Uri, db: AppDatabase, password: CharArray) {
+    suspend fun restore(context: Context, uri: Uri, db: AppDatabase, password: CharArray? = null) {
         val fileText = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
             ?: error("Tidak dapat membaca fail backup")
 
-        // Accept encrypted v2 backups and legacy unencrypted v1 backups.
-        val payload = if (fileText.trimStart().startsWith("{") &&
-            runCatching { JSONObject(fileText).optString("format") == "MEDI-REMINDER-BACKUP" }.getOrDefault(false)) {
-            fileText
-        } else {
-            BackupCrypto.decrypt(fileText, password)
+        // Accept password-free JSON backups (v1/v2). Legacy encrypted backups
+        // are detected explicitly; this no-password flow will not prompt for secrets.
+        val envelope = runCatching { JSONObject(fileText) }.getOrNull()
+        val payload = when (envelope?.optString("format")) {
+            PAYLOAD_FORMAT -> fileText
+            "MEDI-REMINDER-ENCRYPTED-BACKUP" -> {
+                val legacyPassword = password
+                    ?: error("Fail backup lama disulitkan dengan kata laluan. Eksport backup baharu tanpa password daripada peranti asal.")
+                BackupCrypto.decrypt(fileText, legacyPassword)
+            }
+            else -> error("Format fail bukan backup MYMEDIVIA yang sah.")
         }
         val root = JSONObject(payload)
         require(root.optString("format") == PAYLOAD_FORMAT) { "Format fail bukan backup MEDI-REMINDER." }
