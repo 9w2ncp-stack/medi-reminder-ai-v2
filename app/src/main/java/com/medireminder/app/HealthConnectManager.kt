@@ -274,8 +274,33 @@ object HealthConnectManager {
                     records.addAll(page.records)
                     pageToken = page.pageToken
                 } while (pageToken != null)
-                records.maxByOrNull { it.endTime }
-                    ?.let { Duration.between(it.startTime, it.endTime).toMinutes() }
+                // Sleep may be split into multiple adjacent stage/session records.
+                // Merge overlapping intervals so a fragmented night is not reduced
+                // to only its final short segment and overlapping records are not double-counted.
+                val intervals = records
+                    .map { it.startTime to it.endTime }
+                    .sortedBy { it.first }
+                var mergedStart: Instant? = null
+                var mergedEnd: Instant? = null
+                var totalMinutes = 0L
+                for ((sessionStart, sessionEnd) in intervals) {
+                    val currentStart = mergedStart
+                    val currentEnd = mergedEnd
+                    if (currentStart == null || currentEnd == null) {
+                        mergedStart = sessionStart
+                        mergedEnd = sessionEnd
+                    } else if (!sessionStart.isAfter(currentEnd)) {
+                        if (sessionEnd.isAfter(currentEnd)) mergedEnd = sessionEnd
+                    } else {
+                        totalMinutes += Duration.between(currentStart, currentEnd).toMinutes()
+                        mergedStart = sessionStart
+                        mergedEnd = sessionEnd
+                    }
+                }
+                if (mergedStart != null && mergedEnd != null) {
+                    totalMinutes += Duration.between(mergedStart, mergedEnd).toMinutes()
+                }
+                totalMinutes.takeIf { it > 0L }
             } catch (_: SecurityException) {
                 missing.add(sleepPermission)
                 null
