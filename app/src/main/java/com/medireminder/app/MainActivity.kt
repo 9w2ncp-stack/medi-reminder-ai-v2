@@ -3239,6 +3239,8 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                                         snapshot.distanceKm?.takeIf { it > 0.0 }?.let { Triple("Distance", it, "km") },
                                         snapshot.latestHeartRateBpm?.takeIf { it > 0L }?.let { Triple("Heart Rate", it.toDouble(), "bpm") },
                                         snapshot.latestOxygenPercent?.takeIf { it > 0.0 }?.let { Triple("SpO2", it, "%") },
+                                        snapshot.latestSystolicMmhg?.takeIf { it > 0.0 }?.let { Triple("Blood Pressure Systolic", it, "mmHg") },
+                                        snapshot.latestDiastolicMmhg?.takeIf { it > 0.0 }?.let { Triple("Blood Pressure Diastolic", it, "mmHg") },
                                         snapshot.lastSleepMinutes?.takeIf { it > 0L }?.let { Triple("Sleep", it.toDouble(), "minutes") }
                                     )
                                     var savedCount = 0
@@ -3268,6 +3270,9 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                                         label(tr("DATA JAM TANGAN HARI INI", "TODAY'S WATCH DATA"))
                                         val heart = snapshot.latestHeartRateBpm?.toString()?.plus(" bpm") ?: tr("Tiada bacaan nadi", "No heart-rate reading")
                                         val oxygen = snapshot.latestOxygenPercent?.let { String.format(Locale.US, "%.1f%%", it) } ?: tr("Tiada bacaan SpO2", "No SpO2 reading")
+                                        val bloodPressure = if (snapshot.latestSystolicMmhg != null && snapshot.latestDiastolicMmhg != null) {
+                                            String.format(Locale.US, "%.0f/%.0f mmHg", snapshot.latestSystolicMmhg, snapshot.latestDiastolicMmhg)
+                                        } else tr("Tiada bacaan tekanan darah", "No blood-pressure reading")
                                         val calories = snapshot.caloriesKcal?.let { String.format(Locale.US, "%.0f kcal", it) } ?: tr("Tiada data kalori", "No calorie data")
                                         val distance = snapshot.distanceKm?.let { String.format(Locale.US, "%.2f km", it) } ?: tr("Tiada data jarak", "No distance data")
                                         val sleep = snapshot.lastSleepMinutes?.let { (it / 60).toString() + " jam " + (it % 60) + " minit" } ?: tr("Tiada rekod tidur", "No sleep record")
@@ -3276,7 +3281,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                                         } else {
                                             tr("Sumber langkah: ", "Step sources: ") + snapshot.stepsBySource.entries.joinToString { (source, count) -> "$source ($count)" }
                                         }
-                                        card(listOf("Langkah: " + snapshot.steps, "Denyutan jantung: " + heart, "Oksigen darah: " + oxygen, "Kalori: " + calories, "Jarak: " + distance, "Tidur: " + sleep, sourceSummary).joinToString("\n"))
+                                        card(listOf("Langkah: " + snapshot.steps, "Denyutan jantung: " + heart, "Oksigen darah: " + oxygen, "Tekanan darah: " + bloodPressure, "Kalori: " + calories, "Jarak: " + distance, "Tidur: " + sleep, sourceSummary).joinToString("\n"))
                                         if (snapshot.missingPermissions.isNotEmpty()) {
                                             card(tr("Kebenaran belum lengkap untuk " + snapshot.missingPermissions.size + " kategori data. Tekan BENARKAN SEMULA dan pilih Steps (Langkah) serta kategori lain yang diperlukan dalam Health Connect.", "Permissions are missing for " + snapshot.missingPermissions.size + " data categories. Tap GRANT AGAIN and select Steps and any other required categories in Health Connect."))
                                             button(tr("BENARKAN SEMULA KEBENARAN", "GRANT PERMISSIONS AGAIN")) {
