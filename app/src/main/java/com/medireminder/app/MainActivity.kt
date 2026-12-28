@@ -156,7 +156,9 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         super.onCreate(savedInstanceState)
         healthConnectPermissionLauncher = registerForActivityResult(
             PermissionController.createRequestPermissionResultContract()
-        ) { showWearableIntegration() }
+        ) {
+            if (currentPageKey == "Aktiviti & Langkah") showActivity() else showWearableIntegration()
+        }
         FirebaseApp.initializeApp(this)
         runCatching {
             FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
@@ -3928,6 +3930,37 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             scaleY = 2.2f
         }
         body.addView(stepMeterView, LayoutParams(-1, dp(18)).apply { setMargins(dp(24), dp(8), dp(24), dp(14)) })
+        button(tr("HANTAR LANGKAH KE HEALTH CONNECT", "SHARE STEPS TO HEALTH CONNECT")) {
+            lifecycleScope.launch {
+                try {
+                    val granted = HealthConnectManager.grantedPermissions(this@MainActivity)
+                    if (HealthConnectManager.writeStepsPermission !in granted) {
+                        healthConnectPermissionLauncher.launch(setOf(HealthConnectManager.writeStepsPermission))
+                        return@launch
+                    }
+                    val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
+                    val steps = getSharedPreferences("medi_reminder_steps", MODE_PRIVATE)
+                        .getLong(StepTrackingService.stepsKey(selectedPatientId, today), 0L)
+                    if (steps <= 0L) {
+                        Toast.makeText(this@MainActivity, tr("Tiada langkah untuk dihantar hari ini.", "There are no steps to share today."), Toast.LENGTH_LONG).show()
+                        return@launch
+                    }
+                    val written = HealthConnectManager.writeTodaySteps(this@MainActivity, selectedPatientId, steps)
+                    Toast.makeText(
+                        this@MainActivity,
+                        tr("$steps langkah MYMEDIVIA dihantar ke Health Connect.", "$steps MYMEDIVIA steps shared to Health Connect."),
+                        Toast.LENGTH_LONG
+                    ).show()
+                    stepMeterStatusView?.text = tr("$steps langkah dikongsi ke Health Connect.", "$steps steps shared to Health Connect.")
+                } catch (e: Exception) {
+                    Toast.makeText(
+                        this@MainActivity,
+                        tr("Gagal berkongsi langkah: " + (e.message ?: "Ralat"), "Could not share steps: " + (e.message ?: "Error")),
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
         val activityPermissionGranted = android.os.Build.VERSION.SDK_INT < 29 ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED
         val trackingEnabled = getSharedPreferences("medi_reminder_steps", MODE_PRIVATE)
