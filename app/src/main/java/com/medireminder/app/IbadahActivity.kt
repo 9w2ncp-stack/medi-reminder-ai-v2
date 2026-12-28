@@ -458,7 +458,13 @@ class IbadahActivity : Activity() {
         val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(18, 8, 18, 8) }
         val checks = labels.mapIndexed { index, label -> CheckBox(this).apply { text = label; isChecked = prefs.getBoolean("ramadan_worship_" + date + "_" + index, false); setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean("ramadan_worship_" + date + "_" + index, checked).apply() } }.also { panel.addView(it) } }
         val qada = EditText(this).apply { hint = "Bilangan hari qada (pilihan)"; inputType = android.text.InputType.TYPE_CLASS_NUMBER; setText(prefs.getInt("ramadan_qada_days", 0).toString()) }; panel.addView(qada)
-        val summary = TextView(this).apply { setTextColor(ibadahDark); textSize = 14f }; fun updateSummary() { summary.text = "Amalan ditanda: " + checks.count { it.isChecked } + "/" + checks.size }; checks.forEach { it.setOnCheckedChangeListener { _, _ -> updateSummary() } }; updateSummary(); panel.addView(summary)
+        val summary = TextView(this).apply { setTextColor(ibadahDark); textSize = 14f }
+        fun updateSummary() { summary.text = "Amalan ditanda: " + checks.count { it.isChecked } + "/" + checks.size }
+        checks.forEachIndexed { index, check -> check.setOnCheckedChangeListener { _, checked ->
+            prefs.edit().putBoolean("ramadan_worship_" + date + "_" + index, checked).apply()
+            updateSummary()
+        } }
+        updateSummary(); panel.addView(summary)
         android.app.AlertDialog.Builder(this).setTitle(itxt("Amalan & Tarawih", "Worship & Tarawih")).setView(ScrollView(this).apply { addView(panel) }).setPositiveButton(itxt("Simpan", "Save")) { _, _ -> prefs.edit().putInt("ramadan_qada_days", qada.text.toString().toIntOrNull()?.coerceAtLeast(0) ?: 0).apply() }.setNegativeButton(itxt("Tutup", "Close"), null).show()
     }
 
