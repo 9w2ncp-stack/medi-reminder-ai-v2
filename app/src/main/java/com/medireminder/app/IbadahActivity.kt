@@ -297,14 +297,14 @@ class IbadahActivity : Activity() {
             params.topMargin = 7
             panel.addView(item, params)
         }
-        menuButton(itxt("Papan Pemuka Ramadan", "Ramadan Dashboard"), itxt("Imsak, berbuka, doa dan amalan Ramadan", "Imsak, iftar, duas and Ramadan practices")) { showRamadanDashboard() }
-        menuButton(itxt("Panduan Ramadan & doa berbuka", "Ramadan Guide & Iftar Dua"), itxt("Panduan puasa, doa berbuka dan persediaan Ramadan", "Fasting guidance, iftar dua and Ramadan preparation")) { showRamadanGuide() }
+        menuButton(itxt("Papan Pemuka Ramadan", "Ramadan Dashboard"), itxt("Imsak, berbuka dan rekod puasa", "Imsak, iftar and fasting log")) { showRamadanDashboard() }
+        menuButton(itxt("Jadual Sahur, Imsak & Berbuka", "Suhoor, Imsak & Iftar Schedule"), itxt("Waktu zon pilihan dan peringatan", "Selected-zone times and reminders")) { showRamadanSchedule() }
         menuButton(itxt("Peristiwa dan perayaan Islam", "Islamic Events & Celebrations"), itxt("Senarai tarikh penting dalam kalendar Hijrah", "Important dates in the Hijri calendar")) { showIslamicEvents() }
-        menuButton(itxt("Panduan berpuasa", "Fasting Guide"), itxt("Niat, perkara yang membatalkan puasa dan adab berpuasa", "Intention, invalidators and fasting etiquette")) { showIbadahInfo("Panduan berpuasa", "Niat puasa hendaklah dibuat dengan ikhlas.\n\nJaga adab, pertuturan dan amalan sepanjang berpuasa.\n\nUntuk hukum terperinci dan keadaan khusus, rujuk pejabat mufti atau pihak berkuasa agama negeri.") }
-        menuButton(itxt("Amalan sunat Ramadan", "Recommended Ramadan Practices"), itxt("Cadangan amalan harian sepanjang Ramadan", "Suggested daily practices during Ramadan")) { showIbadahInfo("Amalan sunat Ramadan", "• Membaca dan memahami al-Quran\n• Memperbanyak doa dan zikir\n• Bersedekah dan membantu orang lain\n• Menjaga solat fardu dan menghidupkan solat sunat\n• Bersahur dan menyegerakan berbuka apabila masuk waktunya") }
-        menuButton(itxt("Doa harian Ramadan", "Daily Ramadan Duas"), itxt("Doa berbuka dan doa memohon keampunan", "Iftar dua and prayers for forgiveness")) { showRamadanGuide() }
-        menuButton(itxt("Kalendar Hijrah & semakan tarikh", "Hijri Calendar & Date Check"), itxt("Semak tarikh rasmi berdasarkan pengumuman pihak berkuasa", "Check official dates against authority announcements")) { showIbadahInfo("Kalendar Hijrah", "Tarikh Hijrah dan tarikh perayaan di Malaysia boleh berbeza mengikut pengisytiharan rasmi. Sila semak pengumuman Penyimpan Mohor Besar Raja-Raja dan pihak berkuasa agama negeri.") }
-        menuButton(itxt("Zakat fitrah", "Zakat Fitrah"), itxt("Maklumat dan kadar rasmi mengikut negeri", "Official information and rates by state")) { showIbadahInfo("Zakat fitrah", "Kadar zakat fitrah berbeza mengikut negeri dan tahun. Semak kadar terkini dengan Majlis Agama Islam atau pusat zakat negeri sebelum membuat bayaran.") }
+        menuButton(itxt("Panduan Puasa & Niat", "Fasting Guide & Intention"), itxt("Niat, perkara membatalkan dan rukhsah", "Intention, invalidators and concessions")) { showRamadanFastingGuide() }
+        menuButton(itxt("Amalan & Tarawih", "Worship & Tarawih"), itxt("Rekod amalan harian Ramadan", "Daily Ramadan worship log")) { showRamadanWorshipLog() }
+        menuButton(itxt("Doa Ramadan", "Ramadan Duas"), itxt("Doa berbuka dan doa harian", "Iftar and daily duas")) { showRamadanDuas() }
+        menuButton(itxt("Kalendar Hijrah & Peristiwa", "Hijri Calendar & Events"), itxt("Tarikh anggaran dan pengesahan rasmi", "Indicative dates and official confirmation")) { showHijriCalendarInfo() }
+        menuButton(itxt("Zakat Fitrah", "Zakat Fitrah"), itxt("Kadar rasmi mengikut negeri", "Official rates by state")) { showIbadahInfo(itxt("Zakat Fitrah", "Zakat Fitrah"), itxt("Kadar berubah mengikut negeri dan tahun. Sila semak portal rasmi pusat zakat negeri.", "Rates vary by state and year. Check the official state zakat authority portal.")) }
         val scroll = ScrollView(this).apply { addView(panel) }
         android.app.AlertDialog.Builder(this)
             .setTitle(itxt("PUSAT ISLAM", "ISLAMIC CENTRE"))
