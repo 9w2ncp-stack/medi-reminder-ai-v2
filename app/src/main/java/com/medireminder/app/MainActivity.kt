@@ -3244,6 +3244,30 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                                         snapshot.lastSleepMinutes?.takeIf { it > 0L }?.let { Triple("Sleep", it.toDouble(), "minutes") }
                                     )
                                     var savedCount = 0
+                                    for ((sourcePackage, sourceSteps) in snapshot.stepsBySource) {
+                                        if (sourceSteps <= 0L) continue
+                                        val metricType = "Steps ($sourcePackage)"
+                                        val importKey = "HC_IMPORT:$todayKey:Steps:$sourcePackage"
+                                        val existing = db.fitnessDao().findHealthConnectMetric(profileId, importKey)
+                                        if (existing == null) {
+                                            db.fitnessDao().addMetric(
+                                                FitnessMetric(
+                                                    patientId = profileId,
+                                                    metricType = metricType,
+                                                    value = sourceSteps.toDouble(),
+                                                    unit = "steps",
+                                                    recordedAt = recordedAt,
+                                                    source = "HEALTH_CONNECT",
+                                                    notes = importKey
+                                                )
+                                            )
+                                        } else {
+                                            db.fitnessDao().updateMetric(
+                                                existing.copy(value = sourceSteps.toDouble(), recordedAt = recordedAt)
+                                            )
+                                        }
+                                        savedCount++
+                                    }
                                     for ((metricType, value, unit) in imports) {
                                         val importKey = "HC_IMPORT:$todayKey:$metricType"
                                         val existing = db.fitnessDao().findHealthConnectMetric(profileId, importKey)
