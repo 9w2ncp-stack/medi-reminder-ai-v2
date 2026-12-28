@@ -4566,25 +4566,6 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         } finally { document.close() }
     }
 
-    private fun requestBackupPassword(title: String, onAccepted: (CharArray) -> Unit) {
-        val input = EditText(this).apply {
-            hint = "Kata laluan backup (minimum 10 aksara)"
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setPadding(dp(16), dp(12), dp(16), dp(12))
-        }
-        AlertDialog.Builder(this)
-            .setTitle(title)
-            .setMessage("Gunakan kata laluan yang kuat dan simpan di tempat selamat. Kata laluan ini tidak boleh dipulihkan oleh aplikasi.")
-            .setView(input)
-            .setNegativeButton("Batal", null)
-            .setPositiveButton("Teruskan") { _, _ ->
-                val value = input.text.toString()
-                if (value.length < 10) {
-                    Toast.makeText(this, "Kata laluan mesti sekurang-kurangnya 10 aksara.", Toast.LENGTH_LONG).show()
-                } else onAccepted(value.toCharArray())
-            }.show()
-    }
-
     private fun backupInfo() {
         base("Backup & Pulihkan Data")
         card("Backup merangkumi profil keluarga, ubat, jadual, temu janji, rekod kesihatan, dokumen, stok dan data Fitness. Tiada kata laluan diperlukan. Pemulihan menggabungkan rekod dan tidak memadam data sedia ada.")
