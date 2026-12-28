@@ -92,6 +92,13 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     private var stepTrackingActive = false
     private var headerClockView: TextView? = null
     private val headerClockHandler = Handler(Looper.getMainLooper())
+    private val stepCountHandler = Handler(Looper.getMainLooper())
+    private val stepCountTicker = object : Runnable {
+        override fun run() {
+            refreshStepCountDisplay()
+            stepCountHandler.postDelayed(this, 1_000L)
+        }
+    }
     private val headerClockTicker = object : Runnable {
         override fun run() {
             headerClockView?.text = SimpleDateFormat("HH:mm  ·  EEE, dd MMM yyyy", displayLocale()).format(java.util.Date())
@@ -216,6 +223,8 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             showDeviceUnlockPrompt()
         }
         refreshStepCountDisplay()
+        stepCountHandler.removeCallbacks(stepCountTicker)
+        stepCountTicker.run()
         if (::db.isInitialized && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
             val alarmManager = getSystemService(ALARM_SERVICE) as android.app.AlarmManager
             val allowed = alarmManager.canScheduleExactAlarms()
@@ -231,6 +240,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     }
 
     override fun onPause() {
+        stepCountHandler.removeCallbacks(stepCountTicker)
         if (!unlockPromptShowing) appUnlocked = false
         super.onPause()
     }
