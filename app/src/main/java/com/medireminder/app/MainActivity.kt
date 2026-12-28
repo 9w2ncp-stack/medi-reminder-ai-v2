@@ -99,7 +99,17 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         }
     }
     private var stepCounterView: TextView? = null
+    private var stepMeterView: ProgressBar? = null
+    private var stepMeterStatusView: TextView? = null
     private var headerStepsView: TextView? = null
+    private val stepUiHandler = Handler(Looper.getMainLooper())
+    private val stepUiTicker = object : Runnable {
+        override fun run() {
+            if (currentPageKey != "Aktiviti & Langkah" || stepCounterView == null) return
+            refreshStepCountDisplay()
+            stepUiHandler.postDelayed(this, 1_000L)
+        }
+    }
     private var unlockPromptShowing = false
     private var appUnlocked = false
     private var previewTts: TextToSpeech? = null
