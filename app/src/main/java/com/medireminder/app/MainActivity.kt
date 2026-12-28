@@ -3945,7 +3945,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                         Toast.makeText(this@MainActivity, tr("Tiada langkah untuk dihantar hari ini.", "There are no steps to share today."), Toast.LENGTH_LONG).show()
                         return@launch
                     }
-                    val written = HealthConnectManager.writeTodaySteps(this@MainActivity, selectedPatientId, steps)
+                    val written = HealthConnectManager.writeTodaySteps(this@MainActivity, selectedPatientId.toString(), steps)
                     Toast.makeText(
                         this@MainActivity,
                         tr("$steps langkah MYMEDIVIA dihantar ke Health Connect.", "$steps MYMEDIVIA steps shared to Health Connect."),
