@@ -154,8 +154,6 @@ object HealthConnectManager {
                 emptyMap()
             }
         } else emptyMap()
-        val stepsFromRecords = stepsBySource.values.sum()
-
         val caloriesPermission = HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class)
         val calories = if (hasPermission(caloriesPermission)) {
             try {
