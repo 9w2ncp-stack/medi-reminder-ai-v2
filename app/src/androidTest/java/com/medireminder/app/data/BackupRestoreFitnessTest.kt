@@ -22,7 +22,6 @@ class BackupRestoreFitnessTest {
         val destination = inMemoryDatabase()
         val backup = File(context.cacheDir, "fitness-roundtrip-${System.nanoTime()}.backup")
         val uri = Uri.fromFile(backup)
-        val password = "Restore-Test-Password-2026".toCharArray()
 
         try {
             val patientId = 4101L
@@ -50,14 +49,15 @@ class BackupRestoreFitnessTest {
                 FitnessGoal(id = 5301L, patientId = patientId, goalType = "STEPS", targetValue = 6000.0, unit = "steps", period = "DAILY", startDate = "2026-12-19")
             )
 
-            BackupRestore.export(context, uri, source, password)
-            BackupRestore.restore(context, uri, destination, password)
-            BackupRestore.restore(context, uri, destination, password)
+            BackupRestore.export(context, uri, source)
+            BackupRestore.restore(context, uri, destination)
+            BackupRestore.restore(context, uri, destination)
 
             val sessions = destination.fitnessDao().allSessions()
             val metrics = destination.fitnessDao().allMetrics()
             val goals = destination.fitnessDao().allGoals()
 
+            assertTrue(backup.readText().trimStart().startsWith("{\"format\":\"MEDI-REMINDER-BACKUP\""))
             assertEquals(1, sessions.size)
             assertEquals(route, sessions.single().routePointsJson)
             assertEquals(108, sessions.single().averageHeartRateBpm)
