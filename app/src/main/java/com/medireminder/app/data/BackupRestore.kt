@@ -17,7 +17,7 @@ object BackupRestore {
     private const val PAYLOAD_FORMAT = "MEDI-REMINDER-BACKUP"
     private const val PAYLOAD_VERSION = 2
 
-    suspend fun export(context: Context, uri: Uri, db: AppDatabase, password: CharArray) {
+    suspend fun export(context: Context, uri: Uri, db: AppDatabase, password: CharArray? = null) {
         val dao = db.dao()
         val root = JSONObject()
             .put("format", PAYLOAD_FORMAT)
@@ -138,12 +138,14 @@ object BackupRestore {
                     .put("reason", it.reason).put("changedAt", it.changedAt)) }
             })
 
-        val encrypted = BackupCrypto.encrypt(root.toString(), password)
-        context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(encrypted) }
+        // Passwordless portable backup: plain JSON so it can be restored on another phone without a key.
+        // The user is warned in the UI that anyone holding this file may read its health data.
+        val output = if (password == null) root.toString(2) else BackupCrypto.encrypt(root.toString(), password)
+        context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(output) }
             ?: error("Tidak dapat membuka fail untuk simpanan")
     }
 
-    suspend fun restore(context: Context, uri: Uri, db: AppDatabase, password: CharArray) {
+    suspend fun restore(context: Context, uri: Uri, db: AppDatabase, password: CharArray? = null) {
         val fileText = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
             ?: error("Tidak dapat membaca fail backup")
 
@@ -152,7 +154,7 @@ object BackupRestore {
             runCatching { JSONObject(fileText).optString("format") == "MEDI-REMINDER-BACKUP" }.getOrDefault(false)) {
             fileText
         } else {
-            BackupCrypto.decrypt(fileText, password)
+            BackupCrypto.decrypt(fileText, password ?: charArrayOf())
         }
         val root = JSONObject(payload)
         require(root.optString("format") == PAYLOAD_FORMAT) { "Format fail bukan backup MEDI-REMINDER." }
