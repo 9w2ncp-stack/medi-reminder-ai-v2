@@ -392,11 +392,6 @@ class IbadahActivity : Activity() {
         super.onPause()
     }
 
-    override fun onDestroy() {
-        liveInfoHandler.removeCallbacksAndMessages(null)
-        super.onDestroy()
-    }
-
     private fun surfaceBackground(color: Int = Color.WHITE, radiusDp: Float = 16f, strokeColor: Int = Color.rgb(224, 234, 228)): GradientDrawable =
         GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
@@ -1160,6 +1155,7 @@ class IbadahActivity : Activity() {
     }
 
     override fun onDestroy() {
+        liveInfoHandler.removeCallbacksAndMessages(null)
         stopPreviewAzan(showMessage = false)
         super.onDestroy()
     }
@@ -1167,7 +1163,10 @@ class IbadahActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == 742 && grantResults.any { it == PackageManager.PERMISSION_GRANTED }) showCompass()
-        if (requestCode == 743 && grantResults.any { it == PackageManager.PERMISSION_GRANTED }) detectPrayerZone()
+        if (requestCode == 743 && grantResults.any { it == PackageManager.PERMISSION_GRANTED }) {
+            detectPrayerZone()
+            refreshLiveWeather()
+        }
     }
 
     private fun showCompass() {
