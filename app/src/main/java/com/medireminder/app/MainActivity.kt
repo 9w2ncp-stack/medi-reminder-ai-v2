@@ -3000,6 +3000,11 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         val averageSpeed = if (session.durationSeconds > 0) session.distanceMeters / session.durationSeconds * 3.6 else 0.0
         val pace = if (distanceKm > 0.0 && session.durationSeconds > 0) session.durationSeconds / 60.0 / distanceKm else 0.0
         val maxSpeed = meta.optDouble("maxSpeedKmh", 0.0)
+        val movingSeconds = meta.optLong("movingDurationSeconds", -1L)
+        val movingText = if (movingSeconds >= 0L) "${movingSeconds / 60} min ${movingSeconds % 60} saat" else "Tidak direkodkan (rekod lama)"
+        val elevationGain = meta.optDouble("elevationGainMeters", Double.NaN)
+        val elevationLoss = meta.optDouble("elevationLossMeters", Double.NaN)
+        val gpsAccuracy = meta.optDouble("bestGpsAccuracyMeters", Double.NaN)
         val dateFormatter = java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy, HH:mm", Locale.getDefault())
             .withZone(java.time.ZoneId.systemDefault())
         val startTime = runCatching { dateFormatter.format(java.time.Instant.parse(session.startedAt)) }.getOrDefault(session.startedAt)
@@ -3033,7 +3038,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
 
         base("Butiran Aktiviti · ${session.activityType}")
         label("RINGKASAN AKTIVITI")
-        card("Aktiviti: ${session.activityType}\nTarikh & masa mula: $startTime\nTarikh & masa tamat: $endTime\nTempoh: ${session.durationSeconds / 60} minit\nJarak: ${"%.2f".format(Locale.US, distanceKm)} km\nKelajuan purata: ${"%.2f".format(Locale.US, averageSpeed)} km/j\nKelajuan maksimum: ${"%.2f".format(Locale.US, maxSpeed)} km/j\nPace purata: ${if (pace > 0) "${"%.1f".format(Locale.US, pace)} min/km" else "Tidak tersedia"}\nKalori: $calorieText")
+        card("Aktiviti: ${session.activityType}\nTarikh & masa mula: $startTime\nTarikh & masa tamat: $endTime\nTempoh keseluruhan: ${session.durationSeconds / 60} minit\nTempoh bergerak: $movingText\nJarak: ${"%.2f".format(Locale.US, distanceKm)} km\nKelajuan purata: ${"%.2f".format(Locale.US, averageSpeed)} km/j\nKelajuan maksimum: ${"%.2f".format(Locale.US, maxSpeed)} km/j\nPace purata: ${if (pace > 0) "${"%.1f".format(Locale.US, pace)} min/km" else "Tidak tersedia"}\nElevasi naik: ${if (elevationGain.isFinite()) "%.0f m".format(Locale.US, elevationGain) else "Tiada data"}\nElevasi turun: ${if (elevationLoss.isFinite()) "%.0f m".format(Locale.US, elevationLoss) else "Tiada data"}\nKetepatan GPS terbaik: ${if (gpsAccuracy.isFinite()) "%.1f m".format(Locale.US, gpsAccuracy) else "Tiada data"}\nKalori: $calorieText")
         label("LOKASI & LALUAN")
         card("Mula: $startPlace\nTamat: $endPlace")
         if (hasRoute) {
