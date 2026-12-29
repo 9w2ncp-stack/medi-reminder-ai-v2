@@ -776,12 +776,17 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         editor.apply()
     }
 
-    private fun currentLanguage(): String =
-        getSharedPreferences("medi_reminder", MODE_PRIVATE).getString("app_language", "ms") ?: "ms"
+    private fun currentLanguage(): String {
+        val prefs = getSharedPreferences("medi_reminder", MODE_PRIVATE)
+        val stored = prefs.getString("app_language", "ms") ?: "ms"
+        val supported = if (stored == "en") "en" else "ms"
+        if (stored != supported) prefs.edit().putString("app_language", supported).apply()
+        return supported
+    }
 
-    private fun displayLocale(): Locale = if (currentLanguage() == "en") Locale.UK else Locale("ms", "MY") // Perak dialect uses Malaysian Malay locale for dates and numbers.
+    private fun displayLocale(): Locale = if (currentLanguage() == "en") Locale.UK else Locale("ms", "MY")
 
-    private val perakUi = mapOf(
+    private val englishUi = mapOf(
         "Selamat datang ke MYMEDIVIA" to "Haa, selamat datang ke MYMEDIVIA!",
         "Urus profil keluarga, ubat, peringatan, temu janji dan rekod kesihatan dalam satu aplikasi." to "Kome boleh urus profil keluarga, ubat, peringatan, temu janji dan rekod kesihatan dalam satu aplikasi.",
         "Pilih atau tambah profil ahli keluarga" to "Pilih atau tambah profil ahli keluarga kome",
@@ -825,29 +830,8 @@ class MainActivity : FragmentActivity(), SensorEventListener {
 "Sila semak tarikh dan masa temu janji." to "Cuba periksa tarikh dengan masa temu janji tu.",
     )
 
-    private fun tr(ms: String, en: String): String = when (currentLanguage()) {
-        "en" -> en
-        "ms_perak" -> perakUi[ms] ?: perakize(ms)
-        else -> ms
-    }
+    private fun tr(ms: String, en: String): String = if (currentLanguage() == "en") en else ms
 
-    private fun perakize(text: String): String {
-        var value = text
-        val replacements = listOf(
-            "Sila " to "Tolong ",
-            " dahulu" to " dulu",
-            " anda" to " kome",
-            " Anda" to " Kome",
-            " tidak " to " tak ",
-            "Tidak " to "Tak ",
-            "Lihat " to "Tengok ",
-            "Semak " to "Periksa ",
-            "Jangan lupa" to "Jangan dok lupa",
-            "Sudah tiba masa" to "Dah sampai masa"
-        )
-        for ((from, to) in replacements) value = value.replace(from, to)
-        return value
-    }
     private val englishUi = mapOf(
         "Pendaftaran Profil Pertama" to "First Profile Registration",
         "PROFIL PEMILIK" to "OWNER PROFILE",
@@ -1319,13 +1303,6 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             ReminderScheduler.scheduleDailyHealthTips(this)
             showSettings()
         }
-        button("Loghat Perak – Mod Ceria" + if (currentLanguage() == "ms_perak") " ✓" else "") {
-            getSharedPreferences("medi_reminder", MODE_PRIVATE).edit().putString("app_language", "ms_perak").apply()
-            pageHistory.clear()
-            currentRootView = null
-            ReminderScheduler.scheduleDailyHealthTips(this)
-            showSettings()
-        }
         label(tr("NASIHAT & INSPIRASI KESIHATAN", "HEALTH ADVICE & INSPIRATION"))
         val healthTipsEnabled = securityPrefs.getBoolean("health_tips_enabled", false)
         card(if (healthTipsEnabled) tr(
@@ -1412,19 +1389,16 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 languageStatus == TextToSpeech.LANG_NOT_SUPPORTED) {
                 Toast.makeText(this, if (languageCode == "en")
                     "English voice data is not available on this phone. Install English (UK) voice data in Text-to-Speech settings."
-                else if (currentLanguage() == "ms_perak")
-                    "Suara asas Bahasa Melayu digunakan untuk Loghat Perak. Pasang data suara Bahasa Melayu dalam tetapan Text-to-Speech."
                 else
                     "Suara Bahasa Melayu belum tersedia pada telefon ini. Pasang data suara Bahasa Melayu dalam tetapan Text-to-Speech.",
                     Toast.LENGTH_LONG).show()
                 return@TextToSpeech
             }
             engine.setSpeechRate(0.92f)
-            val phrase = when (currentLanguage()) {
-                "en" -> "Friendly reminder. It is time to take your medicine."
-                "ms_perak" -> "Hoi kome! Dah sampai masa makan ubat. Jangan dok tangguh pulak!"
-                else -> "Peringatan mesra. Sudah tiba masa untuk mengambil ubat anda."
-            }
+            val phrase = if (languageCode == "en")
+                "Friendly reminder. It is time to take your medicine."
+            else
+                "Peringatan mesra. Sudah tiba masa untuk mengambil ubat anda."
             engine.speak(phrase, TextToSpeech.QUEUE_FLUSH, null, "mymedivia_voice_preview")
         }
     }
