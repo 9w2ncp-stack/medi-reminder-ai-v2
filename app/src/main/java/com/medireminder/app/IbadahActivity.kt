@@ -132,6 +132,7 @@ class IbadahActivity : Activity() {
         button(itxt("KESAN LOKASI & CADANG ZON SOLAT", "DETECT LOCATION & SUGGEST PRAYER ZONE")) { detectPrayerZone() }
         loadAllZones { requestAutomaticLocationDetection() }
         button(itxt("KEMAS KINI WAKTU SOLAT","REFRESH PRAYER TIMES")) { loadTimes() }
+        button(itxt("EDIT / LARAS WAKTU SOLAT MANUAL","EDIT / ADJUST PRAYER TIMES MANUALLY")) { showManualPrayerEditor() }
         times = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }; body.addView(times)
         label(itxt("KEMUDAHAN IBADAH","WORSHIP FACILITIES"))
         button(itxt("ARAH KIBLAT · KOMPAS", "QIBLA DIRECTION · COMPASS")) {
@@ -783,6 +784,48 @@ class IbadahActivity : Activity() {
         }
     }
 
+    private fun showManualPrayerEditor() {
+        val current = latestPrayerData ?: run {
+            Toast.makeText(this, itxt("Muatkan jadual waktu solat dahulu.", "Load prayer times first."), Toast.LENGTH_LONG).show()
+            return
+        }
+        val keys = listOf("imsak", "fajr", "dhuhr", "asr", "maghrib", "isha")
+        val labels = listOf("Imsak", "Subuh", "Zohor", "Asar", "Maghrib", "Isyak")
+        val edits = mutableListOf<EditText>()
+        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(18, 8, 18, 4) }
+        layout.addView(TextView(this).apply { text = itxt("Masukkan masa HH:mm. Masa manual digunakan untuk paparan dan alarm hari ini. Sahkan dengan masjid atau pihak berkuasa agama.", "Enter HH:mm. Manual times apply to today's display and alarms. Verify with your local mosque or religious authority."); textSize = 13f; setTextColor(Color.DKGRAY) })
+        keys.forEachIndexed { index, key ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, 7, 0, 7) }
+            row.addView(TextView(this).apply { text = labels[index]; textSize = 14f; setTextColor(ibadahDark) }, LinearLayout.LayoutParams(0, -2, 1f))
+            val pair = prayerHourMinute(current, key)
+            val edit = EditText(this).apply { setSingleLine(true); hint = "HH:mm"; setEms(6); gravity = Gravity.CENTER; setText(pair?.let { "%02d:%02d".format(Locale.US, it.first, it.second) } ?: "") }
+            edits.add(edit); row.addView(edit); layout.addView(row)
+        }
+        val dialog = android.app.AlertDialog.Builder(this).setTitle(itxt("Laraskan waktu solat", "Adjust prayer times")).setView(ScrollView(this).apply { addView(layout) }).setNegativeButton(itxt("Batal", "Cancel"), null).setPositiveButton(itxt("Simpan", "Save"), null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val values = JSONObject()
+                for (i in keys.indices) {
+                    val raw = edits[i].text.toString().trim()
+                    if (raw.isBlank()) continue
+                    if (!raw.matches(Regex("^(?:[01]?[0-9]|2[0-3]):[0-5][0-9]$"))) { edits[i].error = itxt("Format HH:mm tidak sah", "Invalid HH:mm format"); return@setOnClickListener }
+                    values.put(keys[i], raw)
+                }
+                if (values.length() == 0) return@setOnClickListener
+                val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = TimeZone.getTimeZone("Asia/Kuala_Lumpur") }.format(Date())
+                prefs.edit().putString("manual_prayer_times_" + date, values.toString()).apply()
+                val merged = JSONObject(current.toString())
+                keys.forEach { key -> if (values.has(key)) merged.put(key, values.optString(key)) }
+                latestPrayerData = merged
+                prefs.edit().putString("prayer_cache_json", merged.toString()).apply()
+                times.removeAllViews()
+                keys.forEachIndexed { i, key -> if (merged.has(key)) times.addView(TextView(this).apply { text = labels[i] + "     " + merged.optString(key); textSize = 16f; setTextColor(ibadahDark); setPadding(15, 13, 15, 13); background = surfaceBackground() }) }
+                status.text = itxt("Waktu manual disimpan untuk hari ini.", "Manual times saved for today.")
+                updatePrayerAlarms(); dialog.dismiss()
+            }
+        }
+        dialog.show()
+    }
     private fun prayerHourMinute(data: JSONObject, key: String): Pair<Int, Int>? {
         val raw = data.optString(key)
         val epoch = raw.toLongOrNull()
