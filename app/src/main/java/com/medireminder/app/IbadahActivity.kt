@@ -164,7 +164,6 @@ class IbadahActivity : Activity() {
             insets
         }
         setContentView(root)
-        addLiveRamadanWeatherCard()
         label(itxt("ZON WAKTU SOLAT","PRAYER TIME ZONE"))
         zoneAdapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, zones.map { it.first + " — " + it.second })
         zone = Spinner(this).apply { adapter = zoneAdapter; setSelection(zones.indexOfFirst { it.first == prefs.getString("zone","PRK02") }.coerceAtLeast(0)) }
@@ -175,6 +174,7 @@ class IbadahActivity : Activity() {
         button(itxt("KEMAS KINI WAKTU SOLAT","REFRESH PRAYER TIMES")) { loadTimes() }
         button(itxt("EDIT / LARAS WAKTU SOLAT MANUAL","EDIT / ADJUST PRAYER TIMES MANUALLY")) { showManualPrayerEditor() }
         times = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }; body.addView(times)
+        addLiveRamadanWeatherCard()
         label(itxt("KEMUDAHAN IBADAH","WORSHIP FACILITIES"))
         button(itxt("ARAH KIBLAT · KOMPAS", "QIBLA DIRECTION · COMPASS")) {
             if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 742) else showCompass()
@@ -223,7 +223,7 @@ class IbadahActivity : Activity() {
             elevation = dp(2f)
         }
         card.addView(TextView(this).apply {
-            text = "☾  " + itxt("RAMADAN & CUACA SEMASA", "RAMADAN & LIVE WEATHER")
+            text = "🌤  " + itxt("CUACA SEMASA", "CURRENT WEATHER")
             textSize = 14f
             setTypeface(null, android.graphics.Typeface.BOLD)
             setTextColor(ibadahDark)
@@ -233,8 +233,8 @@ class IbadahActivity : Activity() {
             setTextColor(Color.rgb(45, 65, 55))
             setLineSpacing(dp(4f), 1f)
             setPadding(0, dp(9f).toInt(), 0, 0)
-            text = itxt("Memuatkan tarikh Hijrah, waktu imsak/berbuka dan cuaca GPS…",
-                "Loading Hijri date, imsak/iftar times and GPS weather…")
+            text = itxt("Mendapatkan bacaan cuaca berdasarkan lokasi…",
+                "Getting weather for your current location…")
         }
         card.addView(liveInfoText)
         body.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(15f).toInt() })
@@ -252,9 +252,7 @@ class IbadahActivity : Activity() {
         val hijriMonth = hijri.get(ChronoField.MONTH_OF_YEAR)
         val hijriYear = hijri.get(ChronoField.YEAR)
         val hijriLabel = hijriDay.toString() + " " + hijriMonths.getOrElse(hijriMonth - 1) { "" } + " " + hijriYear + "H"
-        val ramadanLabel = if (hijriMonth == 9) itxt("Hari ke-" + hijriDay + " Ramadan", "Ramadan day " + hijriDay)
-            else itxt("Bukan dalam bulan Ramadan mengikut kalendar Hijri anggaran",
-                "Outside Ramadan according to the calculated Hijri calendar")
+        val isRamadanByCalculatedCalendar = hijriMonth == 9
         val cachedDate = prefs.getString("prayer_cache_date", "")
         val cachedZone = prefs.getString("prayer_cache_zone", "")
         val currentZone = prefs.getString("zone", "")
@@ -281,13 +279,16 @@ class IbadahActivity : Activity() {
             itxt(" · dikemas kini " + minutes + " min lalu", " · updated " + minutes + " min ago")
         } else ""
         liveInfoText?.text = buildString {
-            append("📅 ").append(hijriLabel).append(" · ").append(ramadanLabel).append("\n")
-            append("🌙 Imsak ").append(prayerTime("imsak")).append("     ")
-                .append(itxt("Berbuka ", "Iftar ")).append(prayerTime("maghrib")).append("\n")
-            append("🌤 ").append(weather).append(age)
-            if (hijriMonth == 9) append("\n").append(itxt(
-                "Tarikh Hijri ialah anggaran kalendar; ikut pengisytiharan rasmi Malaysia.",
-                "Hijri date is calendar-based; follow Malaysia's official announcement."))
+            append(weather).append(age)
+            if (isRamadanByCalculatedCalendar) {
+                append("\n\n☾ ").append(itxt("RAMADAN (ANGGARAN KALENDAR)", "RAMADAN (CALENDAR ESTIMATE)"))
+                append("\n").append(hijriLabel).append(" · ").append(itxt("Hari ke-", "Day ")).append(hijriDay)
+                append("\n").append(itxt("Imsak ", "Imsak ")).append(prayerTime("imsak")).append("     ")
+                    .append(itxt("Berbuka ", "Iftar ")).append(prayerTime("maghrib"))
+                append("\n").append(itxt(
+                    "Tarikh Hijri ialah anggaran; ikut pengisytiharan rasmi Malaysia. Sahkan waktu dengan jadual JAKIM bagi zon pilihan.",
+                    "Hijri date is an estimate; follow Malaysia's official announcement. Verify times against the selected JAKIM zone."))
+            }
         }
     }
 
