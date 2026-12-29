@@ -72,7 +72,15 @@ class StepTrackingService : Service(), SensorEventListener {
             }
 
             if (!listening) {
-                listening = sensorManager.registerListener(this, sensor, SensorManager.SENSOR_DELAY_NORMAL)
+                // Step-counter events can be batched by the sensor HAL. Request UI-rate delivery
+                // and zero additional report latency so callbacks reach the service promptly.
+                // This does not change the hardware's step-recognition threshold.
+                listening = sensorManager.registerListener(
+                    this,
+                    sensor,
+                    SensorManager.SENSOR_DELAY_UI,
+                    0
+                )
             }
             if (!listening) {
                 failTracking("Android gagal mendaftarkan sensor langkah. Cuba mula semula pemantauan.")
