@@ -31,6 +31,11 @@ import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.*
 import kotlin.concurrent.thread
+import android.os.Handler
+import android.os.Looper
+import java.time.ZoneId
+import java.time.chrono.HijrahDate
+import java.time.temporal.ChronoField
 
 class IbadahActivity : Activity() {
     private lateinit var body: LinearLayout
@@ -43,6 +48,16 @@ class IbadahActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("mymedivia_ibadah", MODE_PRIVATE) }
     private val PICK_AZAN_NORMAL = 8211
     private val PICK_AZAN_FAJR = 8212
+    private val liveInfoHandler = Handler(Looper.getMainLooper())
+    private var liveInfoText: TextView? = null
+    private val liveInfoRefresh = object : Runnable {
+        override fun run() {
+            if (!isFinishing && !isDestroyed) {
+                refreshLiveWeather()
+                liveInfoHandler.postDelayed(this, 15 * 60 * 1000L)
+            }
+        }
+    }
 
     private var previewPlayer: android.media.MediaPlayer? = null
     private val ibadahPrefs by lazy { getSharedPreferences("medi_reminder", MODE_PRIVATE) }
@@ -149,6 +164,7 @@ class IbadahActivity : Activity() {
             insets
         }
         setContentView(root)
+        addLiveRamadanWeatherCard()
         label(itxt("ZON WAKTU SOLAT","PRAYER TIME ZONE"))
         zoneAdapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, zones.map { it.first + " — " + it.second })
         zone = Spinner(this).apply { adapter = zoneAdapter; setSelection(zones.indexOfFirst { it.first == prefs.getString("zone","PRK02") }.coerceAtLeast(0)) }
@@ -197,6 +213,188 @@ class IbadahActivity : Activity() {
             }
         }
         doaHandler.postDelayed(doaRotation!!, 20000L)
+    }
+
+    private fun addLiveRamadanWeatherCard() {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16f).toInt(), dp(15f).toInt(), dp(16f).toInt(), dp(15f).toInt())
+            background = surfaceBackground(Color.WHITE, 18f, Color.rgb(205, 224, 213))
+            elevation = dp(2f)
+        }
+        card.addView(TextView(this).apply {
+            text = "☾  " + itxt("RAMADAN & CUACA SEMASA", "RAMADAN & LIVE WEATHER")
+            textSize = 14f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(ibadahDark)
+        })
+        liveInfoText = TextView(this).apply {
+            textSize = 14f
+            setTextColor(Color.rgb(45, 65, 55))
+            setLineSpacing(dp(4f), 1f)
+            setPadding(0, dp(9f).toInt(), 0, 0)
+            text = itxt("Memuatkan tarikh Hijrah, waktu imsak/berbuka dan cuaca GPS…",
+                "Loading Hijri date, imsak/iftar times and GPS weather…")
+        }
+        card.addView(liveInfoText)
+        body.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(15f).toInt() })
+        renderLiveRamadanSummary()
+        refreshLiveWeather()
+    }
+
+    private fun renderLiveRamadanSummary(weatherOverride: String? = null) {
+        val malaysiaZone = ZoneId.of("Asia/Kuala_Lumpur")
+        val today = java.time.LocalDate.now(malaysiaZone)
+        val hijri = HijrahDate.from(today)
+        val hijriMonths = listOf("Muharam", "Safar", "Rabiulawal", "Rabiulakhir", "Jamadilawal",
+            "Jamadilakhir", "Rejab", "Syaaban", "Ramadan", "Syawal", "Zulkaedah", "Zulhijjah")
+        val hijriDay = hijri.get(ChronoField.DAY_OF_MONTH)
+        val hijriMonth = hijri.get(ChronoField.MONTH_OF_YEAR)
+        val hijriYear = hijri.get(ChronoField.YEAR)
+        val hijriLabel = hijriDay.toString() + " " + hijriMonths.getOrElse(hijriMonth - 1) { "" } + " " + hijriYear + "H"
+        val ramadanLabel = if (hijriMonth == 9) itxt("Hari ke-" + hijriDay + " Ramadan", "Ramadan day " + hijriDay)
+            else itxt("Bukan dalam bulan Ramadan mengikut kalendar Hijri anggaran",
+                "Outside Ramadan according to the calculated Hijri calendar")
+        val cachedDate = prefs.getString("prayer_cache_date", "")
+        val cachedZone = prefs.getString("prayer_cache_zone", "")
+        val currentZone = prefs.getString("zone", "")
+        val prayerJson = prefs.getString("prayer_cache_json", null)
+        val prayer = if (cachedDate == today.toString() && cachedZone == currentZone && !prayerJson.isNullOrBlank())
+            runCatching { JSONObject(prayerJson) }.getOrNull() else null
+        fun prayerTime(key: String): String {
+            val raw = prayer?.optString(key).orEmpty()
+            if (raw.isBlank() || raw == "null") return "--:--"
+            val epoch = raw.toLongOrNull()
+            if (epoch != null) {
+                val millis = if (epoch > 100000000000L) epoch else epoch * 1000L
+                return SimpleDateFormat("HH:mm", Locale.US).apply {
+                    timeZone = TimeZone.getTimeZone("Asia/Kuala_Lumpur")
+                }.format(Date(millis))
+            }
+            return raw.takeIf { it.matches(Regex("\\d{1,2}:\\d{2}")) } ?: "--:--"
+        }
+        val weather = weatherOverride ?: prefs.getString("live_weather_summary", null)
+            ?: itxt("Cuaca: menunggu lokasi GPS dan sambungan internet", "Weather: waiting for GPS location and internet")
+        val savedAt = prefs.getLong("live_weather_saved_at", 0L)
+        val age = if (savedAt > 0L) {
+            val minutes = ((System.currentTimeMillis() - savedAt).coerceAtLeast(0L) / 60000L)
+            itxt(" · dikemas kini " + minutes + " min lalu", " · updated " + minutes + " min ago")
+        } else ""
+        liveInfoText?.text = buildString {
+            append("📅 ").append(hijriLabel).append(" · ").append(ramadanLabel).append("\n")
+            append("🌙 Imsak ").append(prayerTime("imsak")).append("     ")
+                .append(itxt("Berbuka ", "Iftar ")).append(prayerTime("maghrib")).append("\n")
+            append("🌤 ").append(weather).append(age)
+            if (hijriMonth == 9) append("\n").append(itxt(
+                "Tarikh Hijri ialah anggaran kalendar; ikut pengisytiharan rasmi Malaysia.",
+                "Hijri date is calendar-based; follow Malaysia's official announcement."))
+        }
+    }
+
+    private fun refreshLiveWeather() {
+        if (!hasLocationPermission()) {
+            renderLiveRamadanSummary(itxt("Cuaca: benarkan akses lokasi untuk bacaan berdasarkan GPS.",
+                "Weather: allow location access for GPS-based readings."))
+            return
+        }
+        val request = CurrentLocationRequest.Builder()
+            .setPriority(Priority.PRIORITY_BALANCED_POWER_ACCURACY)
+            .setMaxUpdateAgeMillis(10 * 60 * 1000L)
+            .setDurationMillis(15000L)
+            .build()
+        val token = CancellationTokenSource()
+        LocationServices.getFusedLocationProviderClient(this)
+            .getCurrentLocation(request, token.token)
+            .addOnSuccessListener { here ->
+                if (here == null || here.accuracy > 5000f) {
+                    renderLiveRamadanSummary(itxt("Cuaca: lokasi GPS belum tersedia; data terakhir dikekalkan.",
+                        "Weather: GPS location unavailable; keeping the last saved reading."))
+                    return@addOnSuccessListener
+                }
+                val lat = here.latitude
+                val lon = here.longitude
+                thread {
+                    try {
+                        val endpoint = URL("https://api.open-meteo.com/v1/forecast?latitude=" + lat +
+                            "&longitude=" + lon +
+                            "&current=temperature_2m,relative_humidity_2m,precipitation,weather_code,wind_speed_10m" +
+                            "&timezone=Asia%2FKuala_Lumpur")
+                        val connection = (endpoint.openConnection() as HttpURLConnection).apply {
+                            requestMethod = "GET"
+                            connectTimeout = 12000
+                            readTimeout = 15000
+                            setRequestProperty("Accept", "application/json")
+                            setRequestProperty("User-Agent", "MYMEDIVIA-IBADAH")
+                        }
+                        val response = try {
+                            if (connection.responseCode !in 200..299) throw IOException("Weather HTTP " + connection.responseCode)
+                            connection.inputStream.bufferedReader().use { it.readText() }
+                        } finally { connection.disconnect() }
+                        val current = JSONObject(response).optJSONObject("current")
+                            ?: throw IOException("Current weather data missing")
+                        val temp = current.optDouble("temperature_2m", Double.NaN)
+                        val humidity = current.optInt("relative_humidity_2m", -1)
+                        val rain = current.optDouble("precipitation", Double.NaN)
+                        val wind = current.optDouble("wind_speed_10m", Double.NaN)
+                        val code = current.optInt("weather_code", -1)
+                        if (temp.isNaN()) throw IOException("Temperature unavailable")
+                        val condition = when (code) {
+                            0 -> itxt("Cerah", "Clear")
+                            1, 2 -> itxt("Cerah berawan", "Mainly clear / partly cloudy")
+                            3 -> itxt("Mendung", "Overcast")
+                            45, 48 -> itxt("Berkabus", "Fog")
+                            51, 53, 55, 56, 57 -> itxt("Gerimis", "Drizzle")
+                            61, 63, 65, 66, 67 -> itxt("Hujan", "Rain")
+                            71, 73, 75, 77 -> itxt("Salji", "Snow")
+                            80, 81, 82 -> itxt("Hujan renyai", "Rain showers")
+                            85, 86 -> itxt("Salji turun", "Snow showers")
+                            95, 96, 99 -> itxt("Ribut petir", "Thunderstorm")
+                            else -> itxt("Keadaan cuaca semasa", "Current conditions")
+                        }
+                        val summary = buildString {
+                            append(String.format(Locale.US, "%.1f°C", temp)).append(" · ").append(condition)
+                            if (humidity >= 0) append(" · ").append(itxt("Kelembapan ", "Humidity ")).append(humidity).append("%")
+                            if (!rain.isNaN()) append(" · ").append(itxt("Hujan ", "Rain ")).append(String.format(Locale.US, "%.1f mm", rain))
+                            if (!wind.isNaN()) append(" · ").append(itxt("Angin ", "Wind ")).append(String.format(Locale.US, "%.0f km/j", wind))
+                        }
+                        prefs.edit().putString("live_weather_summary", summary)
+                            .putLong("live_weather_saved_at", System.currentTimeMillis())
+                            .putString("live_weather_location", lat.toString() + "," + lon).apply()
+                        runOnUiThread { renderLiveRamadanSummary(summary) }
+                    } catch (_: Exception) {
+                        runOnUiThread {
+                            val cached = prefs.getString("live_weather_summary", null)
+                            renderLiveRamadanSummary(if (!cached.isNullOrBlank())
+                                itxt("Cuaca (data terakhir): ", "Weather (last saved): ") + cached
+                                else itxt("Cuaca belum tersedia. Semak sambungan internet.",
+                                    "Weather unavailable. Check your internet connection."))
+                        }
+                    }
+                }
+            }
+            .addOnFailureListener {
+                val cached = prefs.getString("live_weather_summary", null)
+                renderLiveRamadanSummary(if (!cached.isNullOrBlank())
+                    itxt("Cuaca (data terakhir): ", "Weather (last saved): ") + cached
+                    else itxt("Cuaca tidak dapat dimuatkan. Semak GPS dan internet.",
+                        "Weather could not be loaded. Check GPS and internet."))
+            }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        liveInfoHandler.removeCallbacks(liveInfoRefresh)
+        liveInfoHandler.post(liveInfoRefresh)
+    }
+
+    override fun onPause() {
+        liveInfoHandler.removeCallbacks(liveInfoRefresh)
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        liveInfoHandler.removeCallbacksAndMessages(null)
+        super.onDestroy()
     }
 
     private fun surfaceBackground(color: Int = Color.WHITE, radiusDp: Float = 16f, strokeColor: Int = Color.rgb(224, 234, 228)): GradientDrawable =
@@ -794,6 +992,7 @@ class IbadahActivity : Activity() {
                         }
                     }
                     status.text=itxt("Data waktu solat dikemas kini: ", "Prayer times updated: ")+today+" · "+selected.first
+                    renderLiveRamadanSummary()
                     updatePrayerAlarms()
                 }
             
