@@ -106,13 +106,27 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     private val themeId: String
         get() = securityPrefs.getString("app_theme", "malaysia_elegant") ?: "malaysia_elegant"
     private val green: Int get() = when (themeId) {
+        "ocean" -> Color.rgb(25, 118, 168)
+        "emerald" -> Color.rgb(0, 128, 96)
         "lavender" -> Color.rgb(130, 98, 190)
         "midnight" -> Color.rgb(75, 125, 190)
+        "rose" -> Color.rgb(190, 83, 112)
+        "amber" -> Color.rgb(190, 125, 25)
+        "teal" -> Color.rgb(0, 137, 137)
+        "graphite" -> Color.rgb(91, 102, 116)
+        "sand" -> Color.rgb(156, 122, 78)
         else -> Color.rgb(11, 107, 79)
     }
     private val darkGreen: Int get() = when (themeId) {
+        "ocean" -> Color.rgb(13, 53, 82)
+        "emerald" -> Color.rgb(5, 65, 51)
         "lavender" -> Color.rgb(54, 39, 86)
         "midnight" -> Color.rgb(20, 31, 53)
+        "rose" -> Color.rgb(83, 35, 52)
+        "amber" -> Color.rgb(79, 52, 17)
+        "teal" -> Color.rgb(8, 62, 65)
+        "graphite" -> Color.rgb(38, 45, 55)
+        "sand" -> Color.rgb(74, 57, 36)
         else -> Color.rgb(6, 70, 53)
     }
     private val ink = Color.rgb(23, 59, 48)
@@ -121,20 +135,30 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     private val accent = Color.rgb(232, 243, 236)
     private val themeHeaderEnd: Int get() = green
     private val themeSoft: Int get() = when (themeId) {
+        "ocean" -> Color.rgb(231, 243, 250)
+        "emerald" -> Color.rgb(229, 245, 239)
         "lavender" -> Color.rgb(239, 233, 249)
         "midnight" -> Color.rgb(229, 236, 247)
+        "rose" -> Color.rgb(250, 235, 240)
+        "amber" -> Color.rgb(250, 243, 226)
+        "teal" -> Color.rgb(228, 245, 244)
+        "graphite" -> Color.rgb(237, 240, 244)
+        "sand" -> Color.rgb(247, 241, 231)
         else -> Color.rgb(234, 244, 238)
     }
     private val themeBorder: Int get() = when (themeId) {
+        "ocean" -> Color.rgb(201, 225, 239)
+        "emerald" -> Color.rgb(197, 228, 216)
         "lavender" -> Color.rgb(220, 210, 237)
         "midnight" -> Color.rgb(204, 216, 235)
+        "rose" -> Color.rgb(238, 207, 218)
+        "amber" -> Color.rgb(236, 220, 183)
+        "teal" -> Color.rgb(194, 226, 224)
+        "graphite" -> Color.rgb(211, 218, 226)
+        "sand" -> Color.rgb(229, 216, 193)
         else -> Color.rgb(211, 230, 218)
     }
-    private val themeButtonStart: Int get() = when (themeId) {
-        "lavender" -> Color.rgb(91, 65, 145)
-        "midnight" -> Color.rgb(31, 55, 91)
-        else -> Color.rgb(11, 107, 79)
-    }
+    private val themeButtonStart: Int get() = green
 
     private fun rounded(color: Int, radius: Float = 18f): GradientDrawable =
         GradientDrawable().apply { setColor(color); cornerRadius = radius; setStroke(1, themeBorder) }
@@ -776,78 +800,18 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         editor.apply()
     }
 
-    private fun currentLanguage(): String =
-        getSharedPreferences("medi_reminder", MODE_PRIVATE).getString("app_language", "ms") ?: "ms"
-
-    private fun displayLocale(): Locale = if (currentLanguage() == "en") Locale.UK else Locale("ms", "MY") // Perak dialect uses Malaysian Malay locale for dates and numbers.
-
-    private val perakUi = mapOf(
-        "Selamat datang ke MYMEDIVIA" to "Haa, selamat datang ke MYMEDIVIA!",
-        "Urus profil keluarga, ubat, peringatan, temu janji dan rekod kesihatan dalam satu aplikasi." to "Kome boleh urus profil keluarga, ubat, peringatan, temu janji dan rekod kesihatan dalam satu aplikasi.",
-        "Pilih atau tambah profil ahli keluarga" to "Pilih atau tambah profil ahli keluarga kome",
-        "Senarai ubat, waktu pengambilan, stok dan temu janji" to "Senarai ubat, waktu makan, stok dengan temu janji",
-        "Bacaan kesihatan, trend dan laporan" to "Bacaan kesihatan, perubahan dengan laporan",
-        "Kembali ke Utama" to "Balik ke Utama",
-        "Cuaca Semasa" to "Cuaca Sekarang",
-        "Tanya Ubat & Kesihatan" to "Tanya Pasal Ubat & Kesihatan",
-        "Pilih kategori rekod dahulu." to "Pilih kategori rekod dulu, kome.",
-        "Masukkan bacaan" to "Masukkan bacaan dulu",
-        "Nama diperlukan" to "Nama kena isi dulu",
-        "Belum ada ubat." to "Belum ada ubat lagi.",
-        "Belum ada temu janji." to "Belum ada temu janji lagi.",
-        "Belum ada rekod kesihatan." to "Belum ada rekod kesihatan lagi.",
-        "Sila daftar atau pilih profil pesakit dahulu." to "Daftar atau pilih profil pesakit dulu, kome.",
-        "Sila semak tarikh dan masa temu janji." to "Cuba semak tarikh dengan masa temu janji tu.",
-        "Peringatan mesra. Sudah tiba masa untuk mengambil ubat anda." to "Hoi kome! Dah sampai masa makan ubat. Jangan dok lupa pulak.",
-        "Peringatan ubat." to "Hoi kome, ni peringatan ubat.",
-        "Peringatan temu janji." to "Hoi kome, jangan lupa temu janji.",
-"PROFIL KELUARGA" to "PROFIL ORANG RUMAH",
-"KATEGORI FUNGSI" to "BAHAGIAN YANG ADA",
-"Urus Profil Keluarga" to "Urus Profil Orang Rumah",
-"Senarai Ubat" to "Senarai Ubat Kome",
-"Rekod & Pemantauan" to "Rekod & Pantauan",
-"Stok & Luput Ubat" to "Stok & Tarikh Luput Ubat",
-"Aktiviti & Langkah" to "Aktiviti & Kiraan Langkah",
-"Rekod Vaksinasi" to "Rekod Vaksin",
-"Backup / Pulihkan" to "Simpan Salinan / Pulihkan Data",
-"Cuaca Semasa" to "Cuaca Sekarang",
-"Kembali" to "Undur",
-"Kembali ke Utama" to "Balik ke Menu Utama",
-"Belum ada profil pesakit." to "Belum ada profil pesakit lagi, kome.",
-"Belum ada ubat." to "Belum ada ubat lagi, kome.",
-"Belum ada temu janji." to "Belum ada temu janji lagi, kome.",
-"Belum ada rekod kesihatan." to "Belum ada rekod kesihatan lagi, kome.",
-"Kamera tidak dapat dibuka. Sila cuba pilih gambar dari galeri." to "Kamera tak dapat dibuka. Cuba pilih gambar dari galeri pulak.",
-"Gagal menyimpan gambar dokumen." to "Gambar dokumen tu tak berjaya disimpan.",
-"Nama diperlukan." to "Nama kena isi dulu, kome.",
-"Ubat disimpan" to "Ubat dah disimpan.",
-"Temu janji direkodkan" to "Temu janji dah dicatat.",
-"Sila semak tarikh dan masa temu janji." to "Cuba periksa tarikh dengan masa temu janji tu.",
-    )
-
-    private fun tr(ms: String, en: String): String = when (currentLanguage()) {
-        "en" -> en
-        "ms_perak" -> perakUi[ms] ?: perakize(ms)
-        else -> ms
+    private fun currentLanguage(): String {
+        val prefs = getSharedPreferences("medi_reminder", MODE_PRIVATE)
+        val stored = prefs.getString("app_language", "ms") ?: "ms"
+        val supported = if (stored == "en") "en" else "ms"
+        if (stored != supported) prefs.edit().putString("app_language", supported).apply()
+        return supported
     }
 
-    private fun perakize(text: String): String {
-        var value = text
-        val replacements = listOf(
-            "Sila " to "Tolong ",
-            " dahulu" to " dulu",
-            " anda" to " kome",
-            " Anda" to " Kome",
-            " tidak " to " tak ",
-            "Tidak " to "Tak ",
-            "Lihat " to "Tengok ",
-            "Semak " to "Periksa ",
-            "Jangan lupa" to "Jangan dok lupa",
-            "Sudah tiba masa" to "Dah sampai masa"
-        )
-        for ((from, to) in replacements) value = value.replace(from, to)
-        return value
-    }
+    private fun displayLocale(): Locale = if (currentLanguage() == "en") Locale.UK else Locale("ms", "MY")
+
+    private fun tr(ms: String, en: String): String = if (currentLanguage() == "en") en else ms
+
     private val englishUi = mapOf(
         "Pendaftaran Profil Pertama" to "First Profile Registration",
         "PROFIL PEMILIK" to "OWNER PROFILE",
@@ -1054,7 +1018,6 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         "Dengar Contoh Suara" to "Play Voice Sample",
         "Matikan Suara Peringatan" to "Turn Off Voice Reminders",
         "Aktifkan Suara Peringatan" to "Enable Voice Reminders",
-        "Loghat Perak – Mod Ceria" to "Perak Dialect – Cheerful Mode",
         "Semak cuaca di lokasi saya" to "Check the weather at my location",
         "Semak semula" to "Refresh",
         "LOKASI SEMASA" to "CURRENT LOCATION",
@@ -1168,11 +1131,8 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         "Sedang menunggu sensor langkah…" to "Waiting for step sensor…"
     )
 
-    private fun ui(text: String): String = when (currentLanguage()) {
-        "en" -> englishUi[text] ?: text
-        "ms_perak" -> perakUi[text] ?: perakize(text)
-        else -> text
-    }
+    private fun ui(text: String): String =
+        if (currentLanguage() == "en") englishUi[text] ?: text else text
 
     private fun showNotificationCentre(categoryFilter: String? = null) {
         base(tr("Pusat Notifikasi", "Notification Centre"))
@@ -1296,15 +1256,58 @@ class MainActivity : FragmentActivity(), SensorEventListener {
 
     private fun showSettings() {
         base(tr("Tetapan", "Settings"))
-        label(tr("MAKLUMAT APLIKASI", "APP INFORMATION"))
-        button(tr("Tentang MYMEDIVIA", "About MYMEDIVIA")) { showAboutApp() }
-        label(tr("PENGURUSAN PROFIL", "PROFILE MANAGEMENT"))
-        button(tr("Urus Profil Pesakit", "Manage Patient Profiles")) { showPatients() }
-        label(tr("KESELAMATAN APLIKASI", "APP SECURITY"))
-        card(if (securityPrefs.getBoolean("biometric_lock_enabled", false)) "Kunci peranti aktif. Pengesahan diperlukan apabila aplikasi dibuka semula." else "Kunci peranti pilihan. Tiada akaun atau kata laluan MYMEDIVIA diperlukan.")
-        configureBiometricLock()
-        label(tr("BAHASA APLIKASI", "APP LANGUAGE"))
-        card(tr("Pilih bahasa yang hendak digunakan dalam aplikasi.", "Choose the language to use in the app."))
+
+        label(tr("PAPARAN & PERSONALISASI", "DISPLAY & PERSONALISATION"))
+        card(tr("Pilih satu daripada 10 tema warna. Reka bentuk, butang dan kad menggunakan warna yang sama di seluruh aplikasi.", "Choose one of 10 colour themes. Screens, buttons and cards use a consistent palette throughout the app."))
+        val themes = listOf(
+            Triple("malaysia_elegant", tr("Malaysia Elegan", "Malaysia Elegance"), Color.rgb(11, 107, 79)),
+            Triple("ocean", tr("Biru Laut", "Ocean Blue"), Color.rgb(25, 118, 168)),
+            Triple("emerald", tr("Zamrud", "Emerald"), Color.rgb(0, 128, 96)),
+            Triple("lavender", tr("Lavender", "Lavender"), Color.rgb(130, 98, 190)),
+            Triple("midnight", tr("Biru Malam", "Midnight Blue"), Color.rgb(75, 125, 190)),
+            Triple("rose", tr("Merah Jambu", "Rose"), Color.rgb(190, 83, 112)),
+            Triple("amber", tr("Emas Hangat", "Warm Amber"), Color.rgb(190, 125, 25)),
+            Triple("teal", tr("Turkuois", "Teal"), Color.rgb(0, 137, 137)),
+            Triple("graphite", tr("Grafit", "Graphite"), Color.rgb(91, 102, 116)),
+            Triple("sand", tr("Pasir", "Sand"), Color.rgb(156, 122, 78))
+        )
+        themes.forEach { (key, title, swatch) ->
+            val selected = themeId == key
+            val themeRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(14), dp(10), dp(14), dp(10))
+                background = rounded(themeSoft, dp(14).toFloat())
+                setOnClickListener {
+                    securityPrefs.edit().putString("app_theme", key).apply()
+                    window.statusBarColor = darkGreen
+                    window.navigationBarColor = darkGreen
+                    showSettings()
+                }
+            }
+            val dot = TextView(this).apply {
+                text = "●"
+                textSize = 22f
+                setTextColor(swatch)
+                setPadding(0, 0, dp(10), 0)
+            }
+            themeRow.addView(dot)
+            themeRow.addView(TextView(this).apply {
+                text = title
+                textSize = 15f
+                setTextColor(ink)
+            }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            themeRow.addView(TextView(this).apply {
+                text = if (selected) "✓" else ""
+                textSize = 18f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(swatch)
+            })
+            body.addView(themeRow, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(7) })
+        }
+
+        label(tr("BAHASA", "LANGUAGE"))
+        card(tr("Bahasa aplikasi tersedia dalam Bahasa Melayu dan English sahaja.", "The app is available in Bahasa Melayu and English only."))
         button(tr("Bahasa Melayu", "Bahasa Melayu") + if (currentLanguage() == "ms") " ✓" else "") {
             getSharedPreferences("medi_reminder", MODE_PRIVATE).edit().putString("app_language", "ms").apply()
             pageHistory.clear()
@@ -1319,13 +1322,15 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             ReminderScheduler.scheduleDailyHealthTips(this)
             showSettings()
         }
-        button("Loghat Perak – Mod Ceria" + if (currentLanguage() == "ms_perak") " ✓" else "") {
-            getSharedPreferences("medi_reminder", MODE_PRIVATE).edit().putString("app_language", "ms_perak").apply()
-            pageHistory.clear()
-            currentRootView = null
-            ReminderScheduler.scheduleDailyHealthTips(this)
-            showSettings()
-        }
+
+        label(tr("PROFIL", "PROFILES"))
+        button(tr("Urus Profil Pesakit", "Manage Patient Profiles")) { showPatients() }
+
+        label(tr("KESELAMATAN & PRIVASI", "SECURITY & PRIVACY"))
+        card(if (securityPrefs.getBoolean("biometric_lock_enabled", false)) tr("Kunci peranti aktif. Pengesahan diperlukan apabila aplikasi dibuka semula.", "Device lock is active. Authentication is required when the app is reopened.") else tr("Kunci peranti pilihan. Tiada akaun atau kata laluan MYMEDIVIA diperlukan.", "Device lock is optional. No MYMEDIVIA account or password is required."))
+        configureBiometricLock()
+
+        label(tr("NOTIFIKASI & PERINGATAN", "NOTIFICATIONS & REMINDERS"))
         label(tr("NASIHAT & INSPIRASI KESIHATAN", "HEALTH ADVICE & INSPIRATION"))
         val healthTipsEnabled = securityPrefs.getBoolean("health_tips_enabled", false)
         card(if (healthTipsEnabled) tr(
@@ -1371,21 +1376,8 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             showSettings()
         }
         button(tr("Dengar Contoh Suara", "Play Voice Sample")) { playVoicePreview() }
-        label(tr("TEMA APLIKASI", "APP THEME"))
-        card(tr("Pilih warna paparan MYMEDIVIA. Tema boleh ditukar pada bila-bila masa dan tidak mengubah rekod pesakit.", "Choose the MYMEDIVIA colour style. You can change themes at any time; patient records are not affected."))
-        val themes = listOf(
-            Triple("malaysia_elegant", tr("Malaysia Elegan", "Malaysia Elegance"), Color.rgb(11, 107, 79)),
-            Triple("lavender", tr("Lavender", "Lavender"), Color.rgb(130, 98, 190)),
-            Triple("midnight", tr("Biru Malam", "Midnight Blue"), Color.rgb(75, 125, 190))
-        )
-        themes.forEach { (key, title, swatch) ->
-            button((if (themeId == key) "✓  " else "○  ") + "●  " + title) {
-                securityPrefs.edit().putString("app_theme", key).apply()
-                window.statusBarColor = darkGreen
-                window.navigationBarColor = darkGreen
-                showSettings()
-            }
-        }
+        label(tr("MAKLUMAT APLIKASI", "APP INFORMATION"))
+        button(tr("Tentang MYMEDIVIA", "About MYMEDIVIA")) { showAboutApp() }
         button(tr("Kembali", "Back")) { goBack() }
     }
 
@@ -1412,19 +1404,16 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 languageStatus == TextToSpeech.LANG_NOT_SUPPORTED) {
                 Toast.makeText(this, if (languageCode == "en")
                     "English voice data is not available on this phone. Install English (UK) voice data in Text-to-Speech settings."
-                else if (currentLanguage() == "ms_perak")
-                    "Suara asas Bahasa Melayu digunakan untuk Loghat Perak. Pasang data suara Bahasa Melayu dalam tetapan Text-to-Speech."
                 else
                     "Suara Bahasa Melayu belum tersedia pada telefon ini. Pasang data suara Bahasa Melayu dalam tetapan Text-to-Speech.",
                     Toast.LENGTH_LONG).show()
                 return@TextToSpeech
             }
             engine.setSpeechRate(0.92f)
-            val phrase = when (currentLanguage()) {
-                "en" -> "Friendly reminder. It is time to take your medicine."
-                "ms_perak" -> "Hoi kome! Dah sampai masa makan ubat. Jangan dok tangguh pulak!"
-                else -> "Peringatan mesra. Sudah tiba masa untuk mengambil ubat anda."
-            }
+            val phrase = if (languageCode == "en")
+                "Friendly reminder. It is time to take your medicine."
+            else
+                "Peringatan mesra. Sudah tiba masa untuk mengambil ubat anda."
             engine.speak(phrase, TextToSpeech.QUEUE_FLUSH, null, "mymedivia_voice_preview")
         }
     }
