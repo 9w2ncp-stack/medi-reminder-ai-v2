@@ -239,7 +239,6 @@ class IbadahActivity : Activity() {
         card.addView(liveInfoText)
         body.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(15f).toInt() })
         renderLiveRamadanSummary()
-        refreshLiveWeather()
     }
 
     private fun renderLiveRamadanSummary(weatherOverride: String? = null) {
@@ -294,8 +293,10 @@ class IbadahActivity : Activity() {
 
     private fun refreshLiveWeather() {
         if (!hasLocationPermission()) {
-            renderLiveRamadanSummary(itxt("Cuaca: benarkan akses lokasi untuk bacaan berdasarkan GPS.",
-                "Weather: allow location access for GPS-based readings."))
+            val cached = prefs.getString("live_weather_summary", null)
+            renderLiveRamadanSummary(if (!cached.isNullOrBlank())
+                itxt("Lokasi belum dibenarkan. Cuaca terakhir: ", "Location permission unavailable. Last weather: ") + cached
+                else itxt("Benarkan akses lokasi untuk bacaan cuaca setempat.", "Allow location access for local weather."))
             return
         }
         val request = CurrentLocationRequest.Builder()
@@ -307,9 +308,12 @@ class IbadahActivity : Activity() {
         LocationServices.getFusedLocationProviderClient(this)
             .getCurrentLocation(request, token.token)
             .addOnSuccessListener { here ->
-                if (here == null || here.accuracy > 5000f) {
-                    renderLiveRamadanSummary(itxt("Cuaca: lokasi GPS belum tersedia; data terakhir dikekalkan.",
-                        "Weather: GPS location unavailable; keeping the last saved reading."))
+                if (here == null || here.accuracy > 3000f) {
+                    val cached = prefs.getString("live_weather_summary", null)
+                    renderLiveRamadanSummary(if (!cached.isNullOrBlank())
+                        itxt("Lokasi belum cukup tepat. Cuaca terakhir: ", "Location is not accurate enough. Last weather: ") + cached
+                        else itxt("Lokasi belum cukup tepat untuk bacaan cuaca. Cuba di kawasan terbuka.",
+                            "Location is not accurate enough for weather. Try again in an open area."))
                     return@addOnSuccessListener
                 }
                 val lat = here.latitude
