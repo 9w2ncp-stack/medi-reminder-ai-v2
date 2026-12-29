@@ -335,7 +335,11 @@ class IbadahActivity : Activity() {
         LocationServices.getFusedLocationProviderClient(this)
             .getCurrentLocation(request, token.token)
             .addOnSuccessListener { here ->
-                if (here == null || here.accuracy > 1500f) {
+                if (here == null) {
+                    renderLiveRamadanSummary(cachedWeatherFallback(itxt("Lokasi tidak tersedia. ", "Location unavailable. ")))
+                    return@addOnSuccessListener
+                }
+                if (here.accuracy > 1500f) {
                     renderLiveRamadanSummary(itxt("Lokasi belum cukup tepat. ", "Location is not accurate enough. ") + cachedWeatherFallback("", here.latitude, here.longitude))
                     return@addOnSuccessListener
                 }
