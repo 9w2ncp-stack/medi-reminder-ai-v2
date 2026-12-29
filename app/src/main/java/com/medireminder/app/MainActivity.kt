@@ -106,13 +106,27 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     private val themeId: String
         get() = securityPrefs.getString("app_theme", "malaysia_elegant") ?: "malaysia_elegant"
     private val green: Int get() = when (themeId) {
+        "ocean" -> Color.rgb(25, 118, 168)
+        "emerald" -> Color.rgb(0, 128, 96)
         "lavender" -> Color.rgb(130, 98, 190)
         "midnight" -> Color.rgb(75, 125, 190)
+        "rose" -> Color.rgb(190, 83, 112)
+        "amber" -> Color.rgb(190, 125, 25)
+        "teal" -> Color.rgb(0, 137, 137)
+        "graphite" -> Color.rgb(91, 102, 116)
+        "sand" -> Color.rgb(156, 122, 78)
         else -> Color.rgb(11, 107, 79)
     }
     private val darkGreen: Int get() = when (themeId) {
+        "ocean" -> Color.rgb(13, 53, 82)
+        "emerald" -> Color.rgb(5, 65, 51)
         "lavender" -> Color.rgb(54, 39, 86)
         "midnight" -> Color.rgb(20, 31, 53)
+        "rose" -> Color.rgb(83, 35, 52)
+        "amber" -> Color.rgb(79, 52, 17)
+        "teal" -> Color.rgb(8, 62, 65)
+        "graphite" -> Color.rgb(38, 45, 55)
+        "sand" -> Color.rgb(74, 57, 36)
         else -> Color.rgb(6, 70, 53)
     }
     private val ink = Color.rgb(23, 59, 48)
@@ -121,20 +135,30 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     private val accent = Color.rgb(232, 243, 236)
     private val themeHeaderEnd: Int get() = green
     private val themeSoft: Int get() = when (themeId) {
+        "ocean" -> Color.rgb(231, 243, 250)
+        "emerald" -> Color.rgb(229, 245, 239)
         "lavender" -> Color.rgb(239, 233, 249)
         "midnight" -> Color.rgb(229, 236, 247)
+        "rose" -> Color.rgb(250, 235, 240)
+        "amber" -> Color.rgb(250, 243, 226)
+        "teal" -> Color.rgb(228, 245, 244)
+        "graphite" -> Color.rgb(237, 240, 244)
+        "sand" -> Color.rgb(247, 241, 231)
         else -> Color.rgb(234, 244, 238)
     }
     private val themeBorder: Int get() = when (themeId) {
+        "ocean" -> Color.rgb(201, 225, 239)
+        "emerald" -> Color.rgb(197, 228, 216)
         "lavender" -> Color.rgb(220, 210, 237)
         "midnight" -> Color.rgb(204, 216, 235)
+        "rose" -> Color.rgb(238, 207, 218)
+        "amber" -> Color.rgb(236, 220, 183)
+        "teal" -> Color.rgb(194, 226, 224)
+        "graphite" -> Color.rgb(211, 218, 226)
+        "sand" -> Color.rgb(229, 216, 193)
         else -> Color.rgb(211, 230, 218)
     }
-    private val themeButtonStart: Int get() = when (themeId) {
-        "lavender" -> Color.rgb(91, 65, 145)
-        "midnight" -> Color.rgb(31, 55, 91)
-        else -> Color.rgb(11, 107, 79)
-    }
+    private val themeButtonStart: Int get() = green
 
     private fun rounded(color: Int, radius: Float = 18f): GradientDrawable =
         GradientDrawable().apply { setColor(color); cornerRadius = radius; setStroke(1, themeBorder) }
@@ -1232,15 +1256,58 @@ class MainActivity : FragmentActivity(), SensorEventListener {
 
     private fun showSettings() {
         base(tr("Tetapan", "Settings"))
-        label(tr("MAKLUMAT APLIKASI", "APP INFORMATION"))
-        button(tr("Tentang MYMEDIVIA", "About MYMEDIVIA")) { showAboutApp() }
-        label(tr("PENGURUSAN PROFIL", "PROFILE MANAGEMENT"))
-        button(tr("Urus Profil Pesakit", "Manage Patient Profiles")) { showPatients() }
-        label(tr("KESELAMATAN APLIKASI", "APP SECURITY"))
-        card(if (securityPrefs.getBoolean("biometric_lock_enabled", false)) "Kunci peranti aktif. Pengesahan diperlukan apabila aplikasi dibuka semula." else "Kunci peranti pilihan. Tiada akaun atau kata laluan MYMEDIVIA diperlukan.")
-        configureBiometricLock()
-        label(tr("BAHASA APLIKASI", "APP LANGUAGE"))
-        card(tr("Pilih bahasa yang hendak digunakan dalam aplikasi.", "Choose the language to use in the app."))
+
+        label(tr("PAPARAN & PERSONALISASI", "DISPLAY & PERSONALISATION"))
+        card(tr("Pilih satu daripada 10 tema warna. Reka bentuk, butang dan kad menggunakan warna yang sama di seluruh aplikasi.", "Choose one of 10 colour themes. Screens, buttons and cards use a consistent palette throughout the app."))
+        val themes = listOf(
+            Triple("malaysia_elegant", tr("Malaysia Elegan", "Malaysia Elegance"), Color.rgb(11, 107, 79)),
+            Triple("ocean", tr("Biru Laut", "Ocean Blue"), Color.rgb(25, 118, 168)),
+            Triple("emerald", tr("Zamrud", "Emerald"), Color.rgb(0, 128, 96)),
+            Triple("lavender", tr("Lavender", "Lavender"), Color.rgb(130, 98, 190)),
+            Triple("midnight", tr("Biru Malam", "Midnight Blue"), Color.rgb(75, 125, 190)),
+            Triple("rose", tr("Merah Jambu", "Rose"), Color.rgb(190, 83, 112)),
+            Triple("amber", tr("Emas Hangat", "Warm Amber"), Color.rgb(190, 125, 25)),
+            Triple("teal", tr("Turkuois", "Teal"), Color.rgb(0, 137, 137)),
+            Triple("graphite", tr("Grafit", "Graphite"), Color.rgb(91, 102, 116)),
+            Triple("sand", tr("Pasir", "Sand"), Color.rgb(156, 122, 78))
+        )
+        themes.forEach { (key, title, swatch) ->
+            val selected = themeId == key
+            val themeRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(14), dp(10), dp(14), dp(10))
+                background = rounded(themeSoft, dp(14).toFloat())
+                setOnClickListener {
+                    securityPrefs.edit().putString("app_theme", key).apply()
+                    window.statusBarColor = darkGreen
+                    window.navigationBarColor = darkGreen
+                    showSettings()
+                }
+            }
+            val dot = TextView(this).apply {
+                text = "●"
+                textSize = 22f
+                setTextColor(swatch)
+                setPadding(0, 0, dp(10), 0)
+            }
+            themeRow.addView(dot)
+            themeRow.addView(TextView(this).apply {
+                text = title
+                textSize = 15f
+                setTextColor(ink)
+            }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            themeRow.addView(TextView(this).apply {
+                text = if (selected) "✓" else ""
+                textSize = 18f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(swatch)
+            })
+            body.addView(themeRow, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(7) })
+        }
+
+        label(tr("BAHASA", "LANGUAGE"))
+        card(tr("Bahasa aplikasi tersedia dalam Bahasa Melayu dan English sahaja.", "The app is available in Bahasa Melayu and English only."))
         button(tr("Bahasa Melayu", "Bahasa Melayu") + if (currentLanguage() == "ms") " ✓" else "") {
             getSharedPreferences("medi_reminder", MODE_PRIVATE).edit().putString("app_language", "ms").apply()
             pageHistory.clear()
@@ -1255,6 +1322,15 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             ReminderScheduler.scheduleDailyHealthTips(this)
             showSettings()
         }
+
+        label(tr("PROFIL", "PROFILES"))
+        button(tr("Urus Profil Pesakit", "Manage Patient Profiles")) { showPatients() }
+
+        label(tr("KESELAMATAN & PRIVASI", "SECURITY & PRIVACY"))
+        card(if (securityPrefs.getBoolean("biometric_lock_enabled", false)) tr("Kunci peranti aktif. Pengesahan diperlukan apabila aplikasi dibuka semula.", "Device lock is active. Authentication is required when the app is reopened.") else tr("Kunci peranti pilihan. Tiada akaun atau kata laluan MYMEDIVIA diperlukan.", "Device lock is optional. No MYMEDIVIA account or password is required."))
+        configureBiometricLock()
+
+        label(tr("NOTIFIKASI & PERINGATAN", "NOTIFICATIONS & REMINDERS"))
         label(tr("NASIHAT & INSPIRASI KESIHATAN", "HEALTH ADVICE & INSPIRATION"))
         val healthTipsEnabled = securityPrefs.getBoolean("health_tips_enabled", false)
         card(if (healthTipsEnabled) tr(
@@ -1300,21 +1376,17 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             showSettings()
         }
         button(tr("Dengar Contoh Suara", "Play Voice Sample")) { playVoicePreview() }
-        label(tr("TEMA APLIKASI", "APP THEME"))
-        card(tr("Pilih warna paparan MYMEDIVIA. Tema boleh ditukar pada bila-bila masa dan tidak mengubah rekod pesakit.", "Choose the MYMEDIVIA colour style. You can change themes at any time; patient records are not affected."))
-        val themes = listOf(
-            Triple("malaysia_elegant", tr("Malaysia Elegan", "Malaysia Elegance"), Color.rgb(11, 107, 79)),
-            Triple("lavender", tr("Lavender", "Lavender"), Color.rgb(130, 98, 190)),
-            Triple("midnight", tr("Biru Malam", "Midnight Blue"), Color.rgb(75, 125, 190))
-        )
-        themes.forEach { (key, title, swatch) ->
-            button((if (themeId == key) "✓  " else "○  ") + "●  " + title) {
-                securityPrefs.edit().putString("app_theme", key).apply()
-                window.statusBarColor = darkGreen
-                window.navigationBarColor = darkGreen
-                showSettings()
-            }
+        label(tr("SUARA PERINGATAN", "VOICE REMINDERS"))
+        val voiceEnabled = securityPrefs.getBoolean("voice_reminders_enabled", false)
+        card(if (voiceEnabled) tr("Suara peringatan diaktifkan. Peringatan akan dibacakan mengikut bahasa pilihan.", "Voice reminders are enabled. Reminders will be spoken in the selected language.") else tr("Suara peringatan dimatikan. Anda masih menerima notifikasi biasa.", "Voice reminders are disabled. You will still receive regular notifications."))
+        button(if (voiceEnabled) tr("Matikan Suara Peringatan", "Turn Off Voice Reminders") else tr("Aktifkan Suara Peringatan", "Enable Voice Reminders")) {
+            securityPrefs.edit().putBoolean("voice_reminders_enabled", !voiceEnabled).apply()
+            showSettings()
         }
+        button(tr("Dengar Contoh Suara", "Play Voice Sample")) { playVoicePreview() }
+
+        label(tr("MAKLUMAT APLIKASI", "APP INFORMATION"))
+        button(tr("Tentang MYMEDIVIA", "About MYMEDIVIA")) { showAboutApp() }
         button(tr("Kembali", "Back")) { goBack() }
     }
 
