@@ -103,3 +103,13 @@ Do not mark any phase complete until its automated checks and the TECNO POVA 6 P
 - API reference used: `https://api.waktusolat.app/docs` (GPS zone lookup and complete zone catalogue).
 - Daily refresh implementation started: added `IbadahPrayerRefreshWorker` using WorkManager with network constraints, first execution scheduled for 00:05 Malaysia time and a 24-hour periodic cadence. It fetches the selected zone's monthly V2 feed, accepts only an exact matching date, validates all five core prayer times, updates the same-day cache and rolls prayer/imsak/iftar alarms forward.
 - The worker is enqueued when the Ibadah screen opens. It still requires a successful build and verification of the actual V2 response shape, retry behavior, boot persistence, alarm permission paths and next-day rollover on the physical device.
+
+## Progress log — 29 December 2026
+
+- User approved continuing the comprehensive MYMEDIVIA IBADAH audit and UI/UX improvement from the Build #676 baseline.
+- Continued the existing draft PR #61 rather than opening a duplicate. General MYMEDIVIA Build #797 and the DSP projects remain untouched.
+- Applied a first visual polish pass to the Ibadah screen's shared components: theme-aware rounded surfaces, improved spacing and line-height, clearer section labels, larger touch targets, elevated action cards, and improved Arabic RTL dua presentation.
+- Verified the current Waktu Solat API documentation: monthly V2 endpoint is `/v2/solat/{zone}`; the monthly payload uses a `prayerTime` list with Unix timestamps and ISO date fields. The worker's accepted V2 list/date/time parsing must be tested against a live response before being considered complete.
+- Important scheduling limitation: WorkManager periodic execution is best-effort and is not an exact 00:05 trigger. Prayer alarm times are scheduled separately through AlarmManager; device tests must verify exact-alarm permission and fallback behavior.
+- Remaining audit items: verify live V2 payload handling on-device/CI, daily refresh retry and next-day alarm rollover, Hijri/Ramadan content correctness, complete nested-screen Malay/English localization, Azan service notification/stop lifecycle, Qibla sensor reliability, and full regression.
+- The UI polish commit is not yet validated by CI. No APK is declared ready and Build #676 remains the official IBADAH baseline.
