@@ -76,8 +76,10 @@ class FitnessTrackingService : Service() {
                     if (segment >= 1.5) {
                         totalDistanceMeters += segment
                         if (impliedSpeedKmh >= 1.0) {
-                            if (lastMovingAt > 0L) movingMillis += (location.time - lastMovingAt).coerceAtLeast(0L)
+                            movingMillis += (location.time - previous.time).coerceAtLeast(0L)
                             lastMovingAt = location.time
+                        } else {
+                            lastMovingAt = 0L
                         }
                     }
                     if (previous.hasAltitude() && location.hasAltitude()) {
