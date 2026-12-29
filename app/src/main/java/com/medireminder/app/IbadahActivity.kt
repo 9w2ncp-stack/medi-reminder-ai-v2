@@ -112,7 +112,18 @@ class IbadahActivity : Activity() {
             setTypeface(null, android.graphics.Typeface.BOLD)
             setTextColor(Color.WHITE)
             setPadding(14, 14, 14, 14)
-            setBackgroundColor(ibadahPrefs.getString("app_theme","malaysia_elegant").let { if (it=="lavender") Color.rgb(91,65,145) else if (it=="midnight") Color.rgb(31,55,91) else Color.rgb(11,107,79) })
+            setBackgroundColor(when (ibadahTheme) {
+                "ocean" -> Color.rgb(25, 118, 168)
+                "emerald" -> Color.rgb(0, 128, 96)
+                "lavender" -> Color.rgb(91, 65, 145)
+                "midnight" -> Color.rgb(31, 55, 91)
+                "rose" -> Color.rgb(190, 83, 112)
+                "amber" -> Color.rgb(190, 125, 25)
+                "teal" -> Color.rgb(0, 137, 137)
+                "graphite" -> Color.rgb(91, 102, 116)
+                "sand" -> Color.rgb(156, 122, 78)
+                else -> Color.rgb(11, 107, 79)
+            })
             isClickable = true
             isFocusable = true
             setOnClickListener { finish() }
@@ -1174,8 +1185,15 @@ class IbadahActivity : Activity() {
 
     private fun button(text: String, action: () -> Unit) {
         val buttonColor = when (ibadahTheme) {
+            "ocean" -> Color.rgb(25, 118, 168)
+            "emerald" -> Color.rgb(0, 128, 96)
             "lavender" -> Color.rgb(91, 65, 145)
             "midnight" -> Color.rgb(31, 55, 91)
+            "rose" -> Color.rgb(190, 83, 112)
+            "amber" -> Color.rgb(190, 125, 25)
+            "teal" -> Color.rgb(0, 137, 137)
+            "graphite" -> Color.rgb(91, 102, 116)
+            "sand" -> Color.rgb(156, 122, 78)
             else -> Color.rgb(11, 107, 79)
         }
         val b = TextView(this).apply {
