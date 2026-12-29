@@ -2796,6 +2796,35 @@ class MainActivity : FragmentActivity(), SensorEventListener {
 
 
     private var pendingFitnessActivityType: String = ""
+    private var fitnessLiveMap: WebView? = null
+    private var fitnessDistanceView: TextView? = null
+    private var fitnessDurationView: TextView? = null
+    private var fitnessSpeedView: TextView? = null
+    private var fitnessStateView: TextView? = null
+    private var fitnessReceiverRegistered = false
+    private val fitnessProgressReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: Intent?) {
+            if (intent?.action != FitnessTrackingService.ACTION_PROGRESS) return
+            val distance = intent.getDoubleExtra(FitnessTrackingService.EXTRA_DISTANCE_METERS, 0.0)
+            val elapsed = intent.getLongExtra(FitnessTrackingService.EXTRA_ELAPSED_SECONDS, 0L)
+            val speed = intent.getDoubleExtra(FitnessTrackingService.EXTRA_SPEED_KMH, 0.0)
+            val paused = intent.getBooleanExtra(FitnessTrackingService.EXTRA_PAUSED, false)
+            val finished = intent.getBooleanExtra(FitnessTrackingService.EXTRA_FINISHED, false)
+            val route = intent.getStringExtra(FitnessTrackingService.EXTRA_ROUTE_JSON) ?: "[]"
+            fitnessDistanceView?.text = if (distance < 1000.0) "%.0f m".format(Locale.US, distance) else "%.2f km".format(Locale.US, distance / 1000.0)
+            fitnessDurationView?.text = "%02d:%02d:%02d".format(Locale.US, elapsed / 3600, (elapsed % 3600) / 60, elapsed % 60)
+            fitnessSpeedView?.text = "%.1f km/j".format(Locale.US, speed)
+            fitnessStateView?.text = if (paused) "AKTIVITI DIJEDA" else "GPS SEDANG MEREKOD"
+            fitnessLiveMap?.evaluateJavascript("window.updateLiveRoute && window.updateLiveRoute(" + org.json.JSONObject.quote(route) + ")", null)
+            if (finished) {
+                fitnessStateView?.text = "AKTIVITI DISIMPAN"
+                fitnessLiveMap = null; fitnessDistanceView = null; fitnessDurationView = null
+                fitnessSpeedView = null; fitnessStateView = null
+                Toast.makeText(this@MainActivity, "Aktiviti GPS selesai dan disimpan dalam Sejarah Aktiviti.", Toast.LENGTH_LONG).show()
+                showFitness()
+            }
+        }
+    }
 
     private fun startFitnessGps(activityType: String) {
         if (!requirePatient()) return
@@ -2817,10 +2846,93 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         }
         try {
             ContextCompat.startForegroundService(this, intent)
-            Toast.makeText(this, "GPS $activityType bermula. Hentikan melalui notifikasi.", Toast.LENGTH_LONG).show()
+            showLiveFitnessTracking(activityType)
+            Toast.makeText(this, "GPS $activityType bermula. Peta langsung sedang dibuka.", Toast.LENGTH_LONG).show()
         } catch (e: Exception) {
             Toast.makeText(this, "GPS tidak dapat dimulakan: ${e.message}", Toast.LENGTH_LONG).show()
         }
+    }
+
+    private fun showLiveFitnessTracking(activityType: String) {
+        base("GPS Langsung · " + ui(activityType))
+        card("Peta laluan dikemas kini apabila lokasi GPS baharu diterima. Pastikan GPS telefon aktif dan berikan kebenaran lokasi tepat untuk hasil terbaik.")
+        fitnessStateView = TextView(this).apply {
+            text = "MENDAPATKAN LOKASI GPS…"; textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD; setTextColor(darkGreen)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        body.addView(fitnessStateView)
+        val stats = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        fun stat(label: String): TextView {
+            val view = TextView(this).apply {
+                text = "—\n" + label; gravity = Gravity.CENTER; textSize = 16f
+                typeface = Typeface.DEFAULT_BOLD; setTextColor(darkGreen)
+                setPadding(dp(6), dp(12), dp(6), dp(12))
+                background = rounded(Color.WHITE, dp(12).toFloat())
+            }
+            stats.addView(view, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(5) })
+            return view
+        }
+        fitnessDistanceView = stat("JARAK")
+        fitnessDurationView = stat("MASA")
+        fitnessSpeedView = stat("KELAJUAN")
+        body.addView(stats, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
+        val map = WebView(this).apply {
+            settings.javaScriptEnabled = true; settings.domStorageEnabled = false
+            settings.allowFileAccess = false; settings.allowContentAccess = false
+            settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            setBackgroundColor(Color.rgb(239, 245, 241))
+            val html = """
+                <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1.0">
+                <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+                <style>html,body,#map{height:100%;margin:0;background:#edf4ef}#hint{position:absolute;z-index:500;bottom:12px;left:12px;background:#fff;padding:8px;border-radius:8px;font:12px Arial}</style>
+                </head><body><div id="map"></div><div id="hint">Menunggu titik GPS pertama…</div>
+                <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script>
+                const map=L.map('map').setView([3.139,101.686],15);
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+                const line=L.polyline([],{color:'#087f5b',weight:5,opacity:.9}).addTo(map);
+                let marker=null,firstFix=true;
+                window.updateLiveRoute=function(raw){
+                  try{
+                    const pts=JSON.parse(raw).filter(p=>Number.isFinite(p.lat)&&Number.isFinite(p.lon));
+                    if(!pts.length)return;
+                    const coords=pts.map(p=>[p.lat,p.lon]);line.setLatLngs(coords);
+                    const last=coords[coords.length-1];
+                    if(marker)marker.setLatLng(last);else marker=L.circleMarker(last,{radius:9,color:'#fff',weight:3,fillColor:'#087f5b',fillOpacity:1}).addTo(map);
+                    if(firstFix){map.setView(last,17);firstFix=false;}else map.panTo(last,{animate:true,duration:.4});
+                    document.getElementById('hint').textContent='GPS aktif · '+pts.length+' titik laluan';
+                  }catch(e){document.getElementById('hint').textContent='Data peta sedang dikemas kini…';}
+                };
+                </script></body></html>
+            """.trimIndent()
+            loadDataWithBaseURL("https://unpkg.com", html, "text/html", "UTF-8", null)
+        }
+        fitnessLiveMap = map
+        body.addView(map, LayoutParams(-1, dp(390)))
+        card("Peta asas memerlukan internet (OpenStreetMap). Rekod koordinat laluan disimpan dalam telefon; jika internet terputus, bacaan GPS dan jarak masih direkodkan.")
+        val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        fun control(label: String, action: String, color: Int) {
+            val b = TextView(this).apply {
+                text = label; gravity = Gravity.CENTER; textSize = 13f
+                typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE)
+                setPadding(dp(8), dp(15), dp(8), dp(15))
+                background = rounded(color, dp(12).toFloat())
+                isClickable = true; isFocusable = true
+                setOnClickListener { startService(Intent(this@MainActivity, FitnessTrackingService::class.java).setAction(action)) }
+            }
+            controls.addView(b, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(5) })
+        }
+        control("JEDA", FitnessTrackingService.ACTION_PAUSE, Color.rgb(190, 125, 25))
+        control("SAMBUNG", FitnessTrackingService.ACTION_RESUME, Color.rgb(25, 118, 168))
+        control("HENTI", FitnessTrackingService.ACTION_STOP, Color.rgb(180, 45, 45))
+        body.addView(controls, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8); bottomMargin = dp(12) })
+        if (!fitnessReceiverRegistered) {
+            androidx.core.content.ContextCompat.registerReceiver(this, fitnessProgressReceiver,
+                android.content.IntentFilter(FitnessTrackingService.ACTION_PROGRESS),
+                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+            fitnessReceiverRegistered = true
+        }
+        card("Tracking GPS kekal berjalan melalui servis latar hadapan walaupun skrin dikunci. Peta memerlukan internet untuk memuatkan peta asas.")
     }
 
     private fun showFitness() {
@@ -4444,6 +4556,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
 
     override fun onDestroy() {
         headerClockHandler.removeCallbacks(headerClockTicker)
+        if (fitnessReceiverRegistered) { runCatching { unregisterReceiver(fitnessProgressReceiver) }; fitnessReceiverRegistered = false }
         headerClockView = null
         previewTts?.stop()
         previewTts?.shutdown()
