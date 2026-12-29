@@ -16,19 +16,26 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import java.text.SimpleDateFormat
+import java.util.ArrayList
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
 /**
- * Opt-in step counter foreground service. The hardware cumulative counter is
- * converted into a daily delta and stored separately for each active profile.
+ * Foreground step service.
+ *
+ * TYPE_STEP_COUNTER remains the persisted authority. TYPE_STEP_DETECTOR supplies
+ * prompt provisional events; monotonic sensor timestamps reconcile those events
+ * when the cumulative counter catches up, avoiding double counting.
  */
 class StepTrackingService : Service(), SensorEventListener {
     private lateinit var sensorManager: SensorManager
     private val prefs by lazy { getSharedPreferences(PREFS, MODE_PRIVATE) }
-    private var listening = false
+    private var counterListening = false
+    private var detectorListening = false
     private var patientId: Long = 0L
+    private var lastCounterEventNanos = 0L
+    private val pendingDetectorEvents = ArrayList<Long>()
 
     override fun onCreate() {
         super.onCreate()
@@ -65,30 +72,31 @@ class StepTrackingService : Service(), SensorEventListener {
                 return START_NOT_STICKY
             }
 
-            val sensor = sensorManager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
-            if (sensor == null) {
+            val counter = sensorManager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
+            if (counter == null) {
                 failTracking("Sensor TYPE_STEP_COUNTER tidak tersedia pada telefon ini.")
                 return START_NOT_STICKY
             }
 
-            if (!listening) {
-                // Step-counter events can be batched by the sensor HAL. Request UI-rate delivery
-                // and zero additional report latency so callbacks reach the service promptly.
-                // This does not change the hardware's step-recognition threshold.
-                listening = sensorManager.registerListener(
-                    this,
-                    sensor,
-                    SensorManager.SENSOR_DELAY_UI,
-                    0
-                )
-            }
-            if (!listening) {
-                failTracking("Android gagal mendaftarkan sensor langkah. Cuba mula semula pemantauan.")
+            lastCounterEventNanos = prefs.getLong(KEY_LAST_COUNTER_EVENT_NANOS, 0L)
+            counterListening = sensorManager.registerListener(
+                this, counter, SensorManager.SENSOR_DELAY_UI, 0
+            )
+            if (!counterListening) {
+                failTracking("Android gagal mendaftarkan sensor kiraan langkah.")
                 return START_NOT_STICKY
             }
 
+            // Detector is an optional low-latency display aid. The cumulative
+            // counter remains the only source used to confirm/persist final steps.
+            val detector = sensorManager.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR)
+            detectorListening = detector != null && sensorManager.registerListener(
+                this, detector, SensorManager.SENSOR_DELAY_UI, 0
+            )
+
             prefs.edit()
                 .putString(KEY_SERVICE_STATUS, STATUS_LISTENING)
+                .putBoolean(KEY_DETECTOR_AVAILABLE, detectorListening)
                 .putLong(KEY_SERVICE_STARTED_AT, System.currentTimeMillis())
                 .putString(KEY_SERVICE_ERROR, "")
                 .apply()
@@ -104,33 +112,89 @@ class StepTrackingService : Service(), SensorEventListener {
     }
 
     override fun onSensorChanged(event: SensorEvent?) {
-        if (patientId <= 0L || event?.sensor?.type != Sensor.TYPE_STEP_COUNTER) return
+        if (patientId <= 0L || event == null) return
+        when (event.sensor.type) {
+            Sensor.TYPE_STEP_DETECTOR -> handleDetectorEvent(event)
+            Sensor.TYPE_STEP_COUNTER -> handleCounterEvent(event)
+        }
+    }
+
+    private fun handleDetectorEvent(event: SensorEvent) {
+        val timestamp = event.timestamp
+        if (timestamp <= 0L || timestamp <= lastCounterEventNanos) return
+
+        // Ignore duplicate timestamps from a noisy vendor implementation.
+        if (pendingDetectorEvents.lastOrNull() != timestamp) {
+            pendingDetectorEvents.add(timestamp)
+        }
+        val provisional = confirmedSteps() + pendingDetectorEvents.size
+        publishSteps(provisional, System.currentTimeMillis(), event.timestamp, detectorEvent = true)
+    }
+
+    private fun handleCounterEvent(event: SensorEvent) {
         val rawValue = event.values.firstOrNull() ?: return
         if (!rawValue.isFinite() || rawValue < 0f) return
         val raw = rawValue.toLong()
         val today = todayKey()
         val oldDay = prefs.getString(counterDayKey(patientId), null)
         val oldRaw = prefs.getLong(lastRawKey(patientId), -1L)
-        val existing = if (oldDay == today) prefs.getLong(stepsKey(patientId, today), 0L) else 0L
+        val savedConfirmed = if (oldDay == today) {
+            prefs.getLong(confirmedKey(patientId, today), prefs.getLong(stepsKey(patientId, today), 0L))
+        } else 0L
 
-        val daily = when {
-            oldRaw < 0L -> existing
-            raw >= oldRaw -> existing + (raw - oldRaw)
-            // Hardware counter reset (usually reboot): preserve today's saved
-            // total and establish a new raw baseline without subtracting.
-            else -> existing
+        val confirmed = when {
+            oldRaw < 0L -> savedConfirmed
+            raw >= oldRaw -> savedConfirmed + (raw - oldRaw)
+            // Counter reset after reboot: keep today's accumulated total.
+            else -> savedConfirmed
         }
+
+        // A counter sample at timestamp T includes all steps up to T. Drop only
+        // provisional detector events at or before T; later events stay visible.
+        val counterTimestamp = event.timestamp
+        if (counterTimestamp < lastCounterEventNanos) {
+            // Sensor timestamp reset indicates reboot; stale pending timestamps
+            // from the previous boot must not be compared with the new clock.
+            pendingDetectorEvents.clear()
+        } else {
+            pendingDetectorEvents.removeAll { it <= counterTimestamp }
+        }
+        lastCounterEventNanos = counterTimestamp
+        val displayed = confirmed + pendingDetectorEvents.size
 
         prefs.edit()
             .putString(counterDayKey(patientId), today)
             .putLong(lastRawKey(patientId), raw)
-            .putLong(stepsKey(patientId, today), daily)
-            .putLong(KEY_LAST_SENSOR_EVENT_AT, System.currentTimeMillis())
+            .putLong(confirmedKey(patientId, today), confirmed)
+            .putLong(KEY_LAST_COUNTER_EVENT_NANOS, counterTimestamp)
             .putLong(KEY_LAST_SENSOR_RAW, raw)
+            .putLong(KEY_LAST_COUNTER_CALLBACK_AT, System.currentTimeMillis())
+            .apply()
+        publishSteps(displayed, System.currentTimeMillis(), counterTimestamp, detectorEvent = false)
+    }
+
+    private fun confirmedSteps(): Long {
+        val today = todayKey()
+        return prefs.getLong(
+            confirmedKey(patientId, today),
+            prefs.getLong(stepsKey(patientId, today), 0L)
+        )
+    }
+
+    private fun publishSteps(
+        steps: Long,
+        wallClockMillis: Long,
+        sensorTimestampNanos: Long,
+        detectorEvent: Boolean
+    ) {
+        prefs.edit()
+            .putLong(stepsKey(patientId, todayKey()), steps.coerceAtLeast(0L))
+            .putLong(KEY_LAST_SENSOR_EVENT_AT, wallClockMillis)
+            .putLong(KEY_LAST_SENSOR_EVENT_NANOS, sensorTimestampNanos)
             .putString(KEY_SERVICE_STATUS, STATUS_RECEIVING)
             .putString(KEY_SERVICE_ERROR, "")
             .apply()
-        updateNotification(daily)
+        updateNotification(steps)
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
@@ -141,15 +205,18 @@ class StepTrackingService : Service(), SensorEventListener {
             .putString(KEY_SERVICE_STATUS, STATUS_ERROR)
             .putString(KEY_SERVICE_ERROR, message)
             .apply()
-        if (listening) sensorManager.unregisterListener(this)
-        listening = false
+        sensorManager.unregisterListener(this)
+        counterListening = false
+        detectorListening = false
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
 
     private fun markStopped(error: String? = null) {
-        if (listening) sensorManager.unregisterListener(this)
-        listening = false
+        sensorManager.unregisterListener(this)
+        counterListening = false
+        detectorListening = false
+        pendingDetectorEvents.clear()
         prefs.edit()
             .putBoolean(KEY_TRACKING_ENABLED, false)
             .putString(KEY_SERVICE_STATUS, STATUS_STOPPED)
@@ -186,8 +253,10 @@ class StepTrackingService : Service(), SensorEventListener {
     }.format(Date())
 
     override fun onDestroy() {
-        if (listening) sensorManager.unregisterListener(this)
-        listening = false
+        sensorManager.unregisterListener(this)
+        counterListening = false
+        detectorListening = false
+        pendingDetectorEvents.clear()
         super.onDestroy()
     }
 
@@ -204,7 +273,11 @@ class StepTrackingService : Service(), SensorEventListener {
         const val KEY_SERVICE_ERROR = "service_error"
         const val KEY_SERVICE_STARTED_AT = "service_started_at"
         const val KEY_LAST_SENSOR_EVENT_AT = "last_sensor_event_at"
+        const val KEY_LAST_SENSOR_EVENT_NANOS = "last_sensor_event_nanos"
+        const val KEY_LAST_COUNTER_EVENT_NANOS = "last_counter_event_nanos"
+        const val KEY_LAST_COUNTER_CALLBACK_AT = "last_counter_callback_at"
         const val KEY_LAST_SENSOR_RAW = "last_sensor_raw"
+        const val KEY_DETECTOR_AVAILABLE = "detector_available"
         const val STATUS_STARTING = "STARTING"
         const val STATUS_LISTENING = "LISTENING"
         const val STATUS_RECEIVING = "RECEIVING"
@@ -214,6 +287,7 @@ class StepTrackingService : Service(), SensorEventListener {
         private const val NOTIFICATION_ID = 7451
 
         internal fun stepsKey(patientId: Long, date: String) = "steps_${patientId}_$date"
+        internal fun confirmedKey(patientId: Long, date: String) = "confirmed_steps_${patientId}_$date"
         internal fun counterDayKey(patientId: Long) = "counter_day_$patientId"
         internal fun lastRawKey(patientId: Long) = "last_raw_total_$patientId"
     }
