@@ -53,13 +53,27 @@ class IbadahActivity : Activity() {
     private val ibadahTheme get() = ibadahPrefs.getString("app_theme", "malaysia_elegant") ?: "malaysia_elegant"
     private val ibadahLanguage get() = ibadahPrefs.getString("app_language", "ms") ?: "ms"
     private val ibadahDark: Int get() = when (ibadahTheme) {
+        "ocean" -> Color.rgb(13,53,82)
+        "emerald" -> Color.rgb(5,65,51)
         "lavender" -> Color.rgb(54,39,86)
         "midnight" -> Color.rgb(20,31,53)
+        "rose" -> Color.rgb(83,35,52)
+        "amber" -> Color.rgb(79,52,17)
+        "teal" -> Color.rgb(8,62,65)
+        "graphite" -> Color.rgb(38,45,55)
+        "sand" -> Color.rgb(74,57,36)
         else -> Color.rgb(6,70,53)
     }
     private val ibadahSoft: Int get() = when (ibadahTheme) {
+        "ocean" -> Color.rgb(231,243,250)
+        "emerald" -> Color.rgb(229,245,239)
         "lavender" -> Color.rgb(239,233,249)
         "midnight" -> Color.rgb(229,236,247)
+        "rose" -> Color.rgb(250,235,240)
+        "amber" -> Color.rgb(250,243,226)
+        "teal" -> Color.rgb(228,245,244)
+        "graphite" -> Color.rgb(237,240,244)
+        "sand" -> Color.rgb(247,241,231)
         else -> Color.rgb(234,244,238)
     }
     private fun itxt(ms: String, en: String) = if (ibadahLanguage == "en") en else ms
