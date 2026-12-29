@@ -394,7 +394,7 @@ class IbadahActivity : Activity() {
                             .putLong("live_weather_saved_at", System.currentTimeMillis())
                             .putString("live_weather_location", lat.toString() + "," + lon)
                             .putFloat("live_weather_accuracy_m", here.accuracy).apply()
-                        runOnUiThread { renderLiveRamadanSummary(summary) }
+                        runOnUiThread { renderLiveRamadanSummary(summary + itxt(" · ketepatan lokasi ±", " · location accuracy ±") + "%.0f m".format(Locale.US, here.accuracy)) }
                     } catch (_: Exception) {
                         runOnUiThread {
                             renderLiveRamadanSummary(cachedWeatherFallback(itxt("Cuaca terakhir: ", "Last weather: "), lat, lon))
