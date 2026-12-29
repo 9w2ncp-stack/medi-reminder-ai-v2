@@ -2804,6 +2804,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     private var fitnessWeightKg: Double? = null
     private var fitnessStateView: TextView? = null
     private var fitnessReceiverRegistered = false
+    private var fitnessCurrentActivity: String = "Walking"
     private val fitnessProgressReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: android.content.Context?, intent: Intent?) {
             if (intent?.action != FitnessTrackingService.ACTION_PROGRESS) return
@@ -2864,6 +2865,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     }
 
     private fun showLiveFitnessTracking(activityType: String) {
+        fitnessCurrentActivity = activityType
         base("GPS Langsung · " + ui(activityType))
         card("Peta laluan dikemas kini apabila lokasi GPS baharu diterima. Pastikan GPS telefon aktif dan berikan kebenaran lokasi tepat untuk hasil terbaik.")
         fitnessStateView = TextView(this).apply {
