@@ -51,19 +51,44 @@ class FitnessTrackingService : Service() {
     private var totalDistanceMeters = 0.0
     private var lastLocation: Location? = null
     private var tracking = false
+    private var paused = false
+    private var movingMillis = 0L
+    private var lastMovingAt = 0L
+    private var elevationGainMeters = 0.0
+    private var elevationLossMeters = 0.0
+    private var bestAccuracyMeters = Float.MAX_VALUE
 
     private val locationCallback = object : LocationCallback() {
         override fun onLocationResult(result: LocationResult) {
             result.locations.forEach { location ->
+                if (paused || location.accuracy > 35f || !location.latitude.isFinite() || !location.longitude.isFinite()) return@forEach
                 val previous = lastLocation
-                if (previous != null && location.accuracy <= 50f) {
+                if (previous != null) {
+                    val elapsedSeconds = ((location.time - previous.time).coerceAtLeast(1L)) / 1000.0
                     val segment = previous.distanceTo(location).toDouble()
-                    if (segment in 1.0..250.0) totalDistanceMeters += segment
+                    val impliedSpeedKmh = segment / elapsedSeconds * 3.6
+                    val maximumPlausibleSpeed = when (activityType.lowercase(Locale.ROOT)) {
+                        "cycling" -> 75.0
+                        "running", "jogging" -> 30.0
+                        else -> 18.0
+                    }
+                    if (segment > 150.0 || impliedSpeedKmh > maximumPlausibleSpeed) return@forEach
+                    if (segment >= 1.5) {
+                        totalDistanceMeters += segment
+                        if (impliedSpeedKmh >= 1.0) {
+                            if (lastMovingAt > 0L) movingMillis += (location.time - lastMovingAt).coerceAtLeast(0L)
+                            lastMovingAt = location.time
+                        }
+                    }
+                    if (previous.hasAltitude() && location.hasAltitude()) {
+                        val delta = location.altitude - previous.altitude
+                        if (delta > 2.0) elevationGainMeters += delta
+                        if (delta < -2.0) elevationLossMeters -= delta
+                    }
                 }
-                if (location.accuracy <= 50f) {
-                    route.add(location)
-                    lastLocation = location
-                }
+                bestAccuracyMeters = minOf(bestAccuracyMeters, location.accuracy)
+                route.add(location)
+                lastLocation = location
                 updateNotification()
             }
         }
@@ -73,6 +98,18 @@ class FitnessTrackingService : Service() {
         when (intent?.action) {
             ACTION_STOP -> {
                 finishTracking()
+                return START_NOT_STICKY
+            }
+            ACTION_PAUSE -> {
+                paused = true
+                lastMovingAt = 0L
+                updateNotification()
+                return START_NOT_STICKY
+            }
+            ACTION_RESUME -> {
+                paused = false
+                lastLocation = null
+                updateNotification()
                 return START_NOT_STICKY
             }
             ACTION_START -> {
@@ -132,6 +169,7 @@ class FitnessTrackingService : Service() {
             }
         }.toString()
         val duration = ((endedAt - startedAtMillis).coerceAtLeast(0L)) / 1000L
+        val movingSeconds = (movingMillis / 1000L).coerceAtMost(duration)
         serviceScope.launch {
             var database: AppDatabase? = null
             try {
@@ -162,6 +200,14 @@ class FitnessTrackingService : Service() {
                     .put("endPlace", endPlace)
                     .put("weather", weather)
                     .put("maxSpeedKmh", maxSpeedKmh)
+                    .put("movingDurationSeconds", movingSeconds)
+                    .put("elevationGainMeters", elevationGainMeters)
+                    .put("elevationLossMeters", elevationLossMeters)
+                    .put("bestGpsAccuracyMeters", if (bestAccuracyMeters.isFinite()) bestAccuracyMeters.toDouble() else JSONObject.NULL)
+                    .put("weatherObservedAt", Instant.now().toString())
+                    .put("weatherLatitude", endPoint?.latitude ?: JSONObject.NULL)
+                    .put("weatherLongitude", endPoint?.longitude ?: JSONObject.NULL)
+                    .put("weatherSource", if (weather.isNotBlank()) "Open-Meteo current conditions" else "UNAVAILABLE")
                     .put("caloriesEstimated", caloriesEstimate > 0.0)
                     .toString()
                 database.fitnessDao().addSession(
@@ -235,12 +281,19 @@ class FitnessTrackingService : Service() {
             this, 82, stopIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val toggleIntent = Intent(this, FitnessTrackingService::class.java)
+            .setAction(if (paused) ACTION_RESUME else ACTION_PAUSE)
+        val togglePendingIntent = PendingIntent.getService(
+            this, 83, toggleIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_mylocation)
             .setContentTitle("MYMEDIVIA · $activityType")
-            .setContentText("Penjejakan GPS sedang berjalan. Tekan Henti apabila selesai.")
+            .setContentText(if (paused) "Aktiviti dijeda" else "GPS aktif · " + String.format(Locale.US, "%.2f km", totalDistanceMeters / 1000.0))
             .setOngoing(true)
-            .addAction(android.R.drawable.ic_media_pause, "Henti", stopPendingIntent)
+            .addAction(if (paused) android.R.drawable.ic_media_play else android.R.drawable.ic_media_pause, if (paused) "Sambung" else "Jeda", togglePendingIntent)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Henti", stopPendingIntent)
             .build()
     }
 
@@ -260,6 +313,8 @@ class FitnessTrackingService : Service() {
     companion object {
         const val ACTION_START = "com.medireminder.app.fitness.START"
         const val ACTION_STOP = "com.medireminder.app.fitness.STOP"
+        const val ACTION_PAUSE = "com.medireminder.app.fitness.PAUSE"
+        const val ACTION_RESUME = "com.medireminder.app.fitness.RESUME"
         const val EXTRA_PATIENT_ID = "fitness_patient_id"
         const val EXTRA_ACTIVITY_TYPE = "fitness_activity_type"
         const val META_PREFIX = "MYMEDIVIA_FITNESS_META:"
