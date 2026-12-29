@@ -237,7 +237,8 @@ class IbadahActivity : Activity() {
                 "Getting weather for your current location…")
         }
         card.addView(liveInfoText)
-        body.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(15f).toInt() })
+        body.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7f).toInt() })
+        button(itxt("KEMAS KINI CUACA", "REFRESH WEATHER")) { refreshLiveWeather() }
         renderLiveRamadanSummary()
     }
 
