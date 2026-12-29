@@ -20,6 +20,7 @@ import android.graphics.Color
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.widget.*
 import android.net.Uri
@@ -172,13 +173,28 @@ class IbadahActivity : Activity() {
         doaHandler.postDelayed(doaRotation!!, 20000L)
     }
 
+    private fun surfaceBackground(color: Int = Color.WHITE, radiusDp: Float = 16f, strokeColor: Int = Color.rgb(224, 234, 228)): GradientDrawable =
+        GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(radiusDp)
+            setColor(color)
+            setStroke(dp(1f).toInt(), strokeColor)
+        }
+
+    private fun dp(value: Float): Float = value * resources.displayMetrics.density
+
     private fun cardText(value: String) {
         val view = TextView(this).apply {
-            text = value; textSize = 14f; setTextColor(Color.DKGRAY)
-            setPadding(14, 12, 14, 12); setBackgroundColor(Color.WHITE)
+            text = value
+            textSize = 14f
+            setTextColor(if (ibadahTheme == "midnight") Color.rgb(35, 48, 65) else Color.rgb(48, 66, 58))
+            setLineSpacing(dp(3f), 1f)
+            setPadding(dp(16f).toInt(), dp(15f).toInt(), dp(16f).toInt(), dp(15f).toInt())
+            background = surfaceBackground()
+            elevation = dp(1f)
         }
         val params = LinearLayout.LayoutParams(-1, -2)
-        params.bottomMargin = 8
+        params.bottomMargin = dp(10f).toInt()
         body.addView(view, params)
     }
 
@@ -1088,14 +1104,78 @@ class IbadahActivity : Activity() {
         }
     }
 
-    private fun label(text:String) { body.addView(TextView(this).apply { this.text=text; textSize=13f; setTypeface(null,1); setTextColor(Color.rgb(20,65,55)); setPadding(2,18,2,9) }) }
-    private fun button(text:String, action:()->Unit) { val b=TextView(this).apply { this.text=text; gravity=Gravity.CENTER; textSize=15f; setTypeface(null,1); setTextColor(Color.WHITE); setPadding(14,16,14,16); setBackgroundColor(Color.rgb(18,105,83)); setOnClickListener { action() } }; val p=LinearLayout.LayoutParams(-1,-2); p.bottomMargin=8; body.addView(b,p) }
-    private fun dua(title:String,arabic:String,rumi:String,meaning:String) {
-        val box=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(14,13,14,13); setBackgroundColor(Color.WHITE) }
-        box.addView(TextView(this).apply { text=title; textSize=16f; setTypeface(null,1); setTextColor(Color.rgb(20,65,55)) })
-        box.addView(TextView(this).apply { text=arabic; textSize=22f; gravity=Gravity.RIGHT; setTextColor(Color.BLACK); setPadding(0,10,0,8) })
-        box.addView(TextView(this).apply { text=rumi; textSize=14f; setTextColor(Color.DKGRAY) })
-        box.addView(TextView(this).apply { text=meaning; textSize=14f; setTextColor(Color.DKGRAY); setPadding(0,5,0,0) })
-        val p=LinearLayout.LayoutParams(-1,-2); p.bottomMargin=8; body.addView(box,p)
+    private fun label(text: String) {
+        body.addView(TextView(this).apply {
+            this.text = text
+            textSize = 12f
+            letterSpacing = 0.06f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(ibadahDark)
+            setPadding(dp(2f).toInt(), dp(20f).toInt(), dp(2f).toInt(), dp(9f).toInt())
+        })
+    }
+
+    private fun button(text: String, action: () -> Unit) {
+        val buttonColor = when (ibadahTheme) {
+            "lavender" -> Color.rgb(91, 65, 145)
+            "midnight" -> Color.rgb(31, 55, 91)
+            else -> Color.rgb(11, 107, 79)
+        }
+        val b = TextView(this).apply {
+            this.text = text
+            gravity = Gravity.CENTER
+            textSize = 14f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            setPadding(dp(16f).toInt(), dp(16f).toInt(), dp(16f).toInt(), dp(16f).toInt())
+            minHeight = dp(52f).toInt()
+            background = surfaceBackground(buttonColor, 14f, buttonColor)
+            elevation = dp(2f)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { action() }
+        }
+        val params = LinearLayout.LayoutParams(-1, -2)
+        params.bottomMargin = dp(9f).toInt()
+        body.addView(b, params)
+    }
+
+    private fun dua(title: String, arabic: String, rumi: String, meaning: String) {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(17f).toInt(), dp(16f).toInt(), dp(17f).toInt(), dp(16f).toInt())
+            background = surfaceBackground()
+            elevation = dp(1f)
+        }
+        box.addView(TextView(this).apply {
+            text = title
+            textSize = 16f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(ibadahDark)
+        })
+        box.addView(TextView(this).apply {
+            text = arabic
+            textSize = 25f
+            gravity = Gravity.RIGHT
+            textDirection = View.TEXT_DIRECTION_RTL
+            setTextColor(Color.BLACK)
+            setPadding(0, dp(13f).toInt(), 0, dp(10f).toInt())
+        })
+        box.addView(TextView(this).apply {
+            text = rumi
+            textSize = 14f
+            setTextColor(Color.rgb(91, 105, 96))
+            setLineSpacing(dp(2f), 1f)
+        })
+        box.addView(TextView(this).apply {
+            text = meaning
+            textSize = 14f
+            setTextColor(Color.rgb(48, 66, 58))
+            setPadding(0, dp(8f).toInt(), 0, 0)
+            setLineSpacing(dp(2f), 1f)
+        })
+        val params = LinearLayout.LayoutParams(-1, -2)
+        params.bottomMargin = dp(10f).toInt()
+        body.addView(box, params)
     }
 }
