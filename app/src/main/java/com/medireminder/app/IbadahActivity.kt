@@ -294,12 +294,36 @@ class IbadahActivity : Activity() {
         }
     }
 
+    private fun cachedWeatherFallback(prefix: String, latitude: Double? = null, longitude: Double? = null): String {
+        val cached = prefs.getString("live_weather_summary", null)
+        val savedAt = prefs.getLong("live_weather_saved_at", 0L)
+        if (cached.isNullOrBlank() || savedAt <= 0L) {
+            return itxt("Cuaca semasa belum tersedia. Semak GPS dan sambungan internet.", "Current weather is unavailable. Check GPS and internet.")
+        }
+        val ageMinutes = (System.currentTimeMillis() - savedAt).coerceAtLeast(0L) / 60000L
+        if (ageMinutes > 120L) {
+            return itxt("Data cuaca terakhir melebihi 2 jam dan tidak dipaparkan sebagai cuaca semasa.", "The last weather data is over 2 hours old and is not shown as current weather.")
+        }
+        if (latitude == null || longitude == null) {
+            return itxt("Lokasi semasa belum dapat disahkan; data cuaca cache tidak dipaparkan.", "Current location cannot be verified; cached weather is hidden.")
+        }
+        val saved = prefs.getString("live_weather_location", "").orEmpty().split(",")
+        val oldLat = saved.getOrNull(0)?.toDoubleOrNull()
+        val oldLon = saved.getOrNull(1)?.toDoubleOrNull()
+        if (oldLat == null || oldLon == null) {
+            return itxt("Lokasi data cuaca lama tidak diketahui; data cache tidak dipaparkan.", "The saved weather location is unknown; cached data is hidden.")
+        }
+        val distance = FloatArray(1)
+        android.location.Location.distanceBetween(latitude, longitude, oldLat, oldLon, distance)
+        if (distance[0] > 10000f) {
+            return itxt("Lokasi telah berubah lebih 10 km; data cuaca lokasi lama tidak dipaparkan.", "Location changed by more than 10 km; weather from the previous location is hidden.")
+        }
+        return prefix + cached + itxt(" (cache " + ageMinutes + " min)", " (cached " + ageMinutes + " min)")
+    }
+
     private fun refreshLiveWeather() {
         if (!hasLocationPermission()) {
-            val cached = prefs.getString("live_weather_summary", null)
-            renderLiveRamadanSummary(if (!cached.isNullOrBlank())
-                itxt("Lokasi belum dibenarkan. Cuaca terakhir: ", "Location permission unavailable. Last weather: ") + cached
-                else itxt("Benarkan akses lokasi untuk bacaan cuaca setempat.", "Allow location access for local weather."))
+            renderLiveRamadanSummary(itxt("Lokasi belum dibenarkan. ", "Location permission unavailable. ") + cachedWeatherFallback("", null, null))
             return
         }
         val request = CurrentLocationRequest.Builder()
@@ -312,11 +336,7 @@ class IbadahActivity : Activity() {
             .getCurrentLocation(request, token.token)
             .addOnSuccessListener { here ->
                 if (here == null || here.accuracy > 1500f) {
-                    val cached = prefs.getString("live_weather_summary", null)
-                    renderLiveRamadanSummary(if (!cached.isNullOrBlank())
-                        itxt("Lokasi belum cukup tepat. Cuaca terakhir: ", "Location is not accurate enough. Last weather: ") + cached
-                        else itxt("Lokasi belum cukup tepat untuk bacaan cuaca. Cuba di kawasan terbuka.",
-                            "Location is not accurate enough for weather. Try again in an open area."))
+                    renderLiveRamadanSummary(itxt("Lokasi belum cukup tepat. ", "Location is not accurate enough. ") + cachedWeatherFallback("", here.latitude, here.longitude))
                     return@addOnSuccessListener
                 }
                 val lat = here.latitude
@@ -372,32 +392,13 @@ class IbadahActivity : Activity() {
                         runOnUiThread { renderLiveRamadanSummary(summary) }
                     } catch (_: Exception) {
                         runOnUiThread {
-                            val cached = prefs.getString("live_weather_summary", null)
-                            val savedAt = prefs.getLong("live_weather_saved_at", 0L)
-                            val ageMinutes = if (savedAt > 0L) (System.currentTimeMillis() - savedAt).coerceAtLeast(0L) / 60000L else Long.MAX_VALUE
-                            val savedLocation = prefs.getString("live_weather_location", "").orEmpty().split(",")
-                            val oldLat = savedLocation.getOrNull(0)?.toDoubleOrNull()
-                            val oldLon = savedLocation.getOrNull(1)?.toDoubleOrNull()
-                            val sameArea = oldLat != null && oldLon != null && run {
-                                val result = FloatArray(1)
-                                android.location.Location.distanceBetween(lat, lon, oldLat, oldLon, result)
-                                result[0] <= 10000f
-                            }
-                            val canUseCache = !cached.isNullOrBlank() && ageMinutes <= 120L && sameArea
-                            renderLiveRamadanSummary(if (canUseCache)
-                                itxt("Cuaca terakhir (lokasi sama, ", "Last weather (same area, ") + ageMinutes + itxt(" min lalu): ", " min ago): ") + cached
-                                else itxt("Cuaca semasa belum tersedia. Data lama tidak dipaparkan kerana terlalu lama atau lokasi berbeza.",
-                                    "Current weather is unavailable. Old data is hidden because it is too old or from another location."))
+                            renderLiveRamadanSummary(cachedWeatherFallback(itxt("Cuaca terakhir: ", "Last weather: "), lat, lon))
                         }
                     }
                 }
             }
             .addOnFailureListener {
-                val cached = prefs.getString("live_weather_summary", null)
-                renderLiveRamadanSummary(if (!cached.isNullOrBlank())
-                    itxt("Cuaca (data terakhir): ", "Weather (last saved): ") + cached
-                    else itxt("Cuaca tidak dapat dimuatkan. Semak GPS dan internet.",
-                        "Weather could not be loaded. Check GPS and internet."))
+                renderLiveRamadanSummary(cachedWeatherFallback(itxt("Cuaca terakhir: ", "Last weather: ")))
             }
     }
 
