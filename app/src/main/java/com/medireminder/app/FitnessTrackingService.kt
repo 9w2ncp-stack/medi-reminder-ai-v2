@@ -235,8 +235,8 @@ class FitnessTrackingService : Service() {
                         notes = META_PREFIX + metadata
                     )
                 )
-                publishProgress(finished = true)
             } finally {
+                publishProgress(finished = true)
                 database?.close()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
