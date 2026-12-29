@@ -1376,15 +1376,6 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             showSettings()
         }
         button(tr("Dengar Contoh Suara", "Play Voice Sample")) { playVoicePreview() }
-        label(tr("SUARA PERINGATAN", "VOICE REMINDERS"))
-        val voiceEnabled = securityPrefs.getBoolean("voice_reminders_enabled", false)
-        card(if (voiceEnabled) tr("Suara peringatan diaktifkan. Peringatan akan dibacakan mengikut bahasa pilihan.", "Voice reminders are enabled. Reminders will be spoken in the selected language.") else tr("Suara peringatan dimatikan. Anda masih menerima notifikasi biasa.", "Voice reminders are disabled. You will still receive regular notifications."))
-        button(if (voiceEnabled) tr("Matikan Suara Peringatan", "Turn Off Voice Reminders") else tr("Aktifkan Suara Peringatan", "Enable Voice Reminders")) {
-            securityPrefs.edit().putBoolean("voice_reminders_enabled", !voiceEnabled).apply()
-            showSettings()
-        }
-        button(tr("Dengar Contoh Suara", "Play Voice Sample")) { playVoicePreview() }
-
         label(tr("MAKLUMAT APLIKASI", "APP INFORMATION"))
         button(tr("Tentang MYMEDIVIA", "About MYMEDIVIA")) { showAboutApp() }
         button(tr("Kembali", "Back")) { goBack() }
