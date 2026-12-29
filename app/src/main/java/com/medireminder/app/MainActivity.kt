@@ -92,6 +92,13 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     private var stepTrackingActive = false
     private var headerClockView: TextView? = null
     private val headerClockHandler = Handler(Looper.getMainLooper())
+    private val stepCountHandler = Handler(Looper.getMainLooper())
+    private val stepCountTicker = object : Runnable {
+        override fun run() {
+            refreshStepCountDisplay()
+            if (!isFinishing && !isDestroyed) stepCountHandler.postDelayed(this, 1_000L)
+        }
+    }
     private val headerClockTicker = object : Runnable {
         override fun run() {
             headerClockView?.text = SimpleDateFormat("HH:mm  ·  EEE, dd MMM yyyy", displayLocale()).format(java.util.Date())
@@ -99,6 +106,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         }
     }
     private var stepCounterView: TextView? = null
+    private var stepStatusView: TextView? = null
     private var headerStepsView: TextView? = null
     private var unlockPromptShowing = false
     private var appUnlocked = false
@@ -216,6 +224,8 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             showDeviceUnlockPrompt()
         }
         refreshStepCountDisplay()
+        stepCountHandler.removeCallbacks(stepCountTicker)
+        stepCountHandler.post(stepCountTicker)
         if (::db.isInitialized && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
             val alarmManager = getSystemService(ALARM_SERVICE) as android.app.AlarmManager
             val allowed = alarmManager.canScheduleExactAlarms()
@@ -231,6 +241,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     }
 
     override fun onPause() {
+        stepCountHandler.removeCallbacks(stepCountTicker)
         if (!unlockPromptShowing) appUnlocked = false
         super.onPause()
     }
@@ -3891,10 +3902,11 @@ class MainActivity : FragmentActivity(), SensorEventListener {
 
     private fun showActivity() {
         if (!requirePatient()) return
+        stepCountHandler.removeCallbacks(stepCountTicker)
         base("Aktiviti & Langkah")
-        card("Pemantauan langkah berjalan melalui servis latar hadapan Android selepas anda mengaktifkannya. Ia memerlukan sensor langkah dan kebenaran aktiviti fizikal. Android atau pengeluar telefon masih boleh mengehadkan operasi latar belakang.")
+        card("Pemantauan menggunakan sensor langkah sebenar telefon. Status servis dan bacaan sensor dipaparkan berasingan supaya aplikasi tidak mengaku aktif jika sensor gagal.")
         stepCounterView = TextView(this).apply {
-            text = ui("Sedang menunggu sensor langkah…")
+            text = ui("Sedang menyemak sensor langkah…")
             textSize = 22f
             gravity = Gravity.CENTER
             setTextColor(darkGreen)
@@ -3908,57 +3920,99 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             button("Benarkan akses aktiviti") {
                 ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.ACTIVITY_RECOGNITION), 745)
             }
-        } else if (getSharedPreferences("medi_reminder_steps", MODE_PRIVATE)
-                .getBoolean(StepTrackingService.KEY_TRACKING_ENABLED, false)) {
-            card("Pemantauan langkah sedang aktif di latar belakang.")
         } else {
-            button(tr("Mula Pemantauan Langkah", "Start Step Tracking")) { startStepTracking() }
+            val prefs = getSharedPreferences(StepTrackingService.PREFS, MODE_PRIVATE)
+            val trackingEnabled = prefs.getBoolean(StepTrackingService.KEY_TRACKING_ENABLED, false)
+            val serviceStatus = prefs.getString(StepTrackingService.KEY_SERVICE_STATUS, StepTrackingService.STATUS_STOPPED)
+            if (trackingEnabled && serviceStatus in setOf(StepTrackingService.STATUS_LISTENING, StepTrackingService.STATUS_RECEIVING)) {
+                card("Servis sensor telah mendaftar. Bacaan akan bertambah apabila sensor mengesan langkah baharu.")
+            } else {
+                button(if (trackingEnabled) "Cuba semula pemantauan langkah" else tr("Mula Pemantauan Langkah", "Start Step Tracking")) { startStepTracking() }
+            }
         }
-        button("Hentikan pemantauan langkah") {
-            stopStepTracking()
-            refreshStepCountDisplay()
-            showActivity()
+        stepStatusView = TextView(this).apply {
+            textSize = 14f
+            setTextColor(muted)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
         }
-        button("Kembali") { stepCounterView = null; goBack() }
+        body.addView(stepStatusView, LayoutParams(-1, LayoutParams.WRAP_CONTENT))
+        button("Hentikan pemantauan langkah") { stopStepTracking(); showActivity() }
+        button("Kembali") {
+            stepCountHandler.removeCallbacks(stepCountTicker)
+            stepCounterView = null
+            stepStatusView = null
+            goBack()
+        }
+        refreshStepCountDisplay()
+        stepCountHandler.post(stepCountTicker)
     }
 
     private fun startStepTracking() {
         val manager = getSystemService(SENSOR_SERVICE) as SensorManager
         if (manager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER) == null) {
-            stepCounterView?.text = ui("Telefon ini tidak mempunyai sensor kiraan langkah.")
+            stepStatusView?.text = ui("Sensor kiraan langkah tidak tersedia pada telefon ini.")
+            return
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 29 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACTIVITY_RECOGNITION) != PackageManager.PERMISSION_GRANTED
+        ) {
+            stepStatusView?.text = ui("Kebenaran Aktiviti Fizikal diperlukan sebelum sensor boleh dimulakan.")
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.ACTIVITY_RECOGNITION), 745)
             return
         }
         stepTrackingActive = true
-        getSharedPreferences("medi_reminder_steps", MODE_PRIVATE).edit()
+        getSharedPreferences(StepTrackingService.PREFS, MODE_PRIVATE).edit()
             .putBoolean(StepTrackingService.KEY_TRACKING_ENABLED, true)
-            .putLong(StepTrackingService.KEY_TRACKING_PATIENT_ID, selectedPatientId).apply()
+            .putLong(StepTrackingService.KEY_TRACKING_PATIENT_ID, selectedPatientId)
+            .putString(StepTrackingService.KEY_SERVICE_STATUS, StepTrackingService.STATUS_STARTING)
+            .putString(StepTrackingService.KEY_SERVICE_ERROR, "").apply()
         val serviceIntent = Intent(this, StepTrackingService::class.java).apply {
             action = StepTrackingService.ACTION_START
             putExtra(StepTrackingService.EXTRA_PATIENT_ID, selectedPatientId)
         }
         try {
-            if (android.os.Build.VERSION.SDK_INT >= 26) ContextCompat.startForegroundService(this, serviceIntent)
-            else startService(serviceIntent)
-            stepCounterView?.text = ui("Pemantauan langkah latar belakang diaktifkan.")
+            if (android.os.Build.VERSION.SDK_INT >= 26) ContextCompat.startForegroundService(this, serviceIntent) else startService(serviceIntent)
+            stepStatusView?.text = ui("Permintaan servis dihantar. Menunggu pengesahan pendaftaran sensor…")
         } catch (error: Exception) {
             stepTrackingActive = false
-            stepCounterView?.text = ui("Tidak dapat memulakan pemantauan. Semak kebenaran dan tetapan bateri.")
+            getSharedPreferences(StepTrackingService.PREFS, MODE_PRIVATE).edit()
+                .putBoolean(StepTrackingService.KEY_TRACKING_ENABLED, false)
+                .putString(StepTrackingService.KEY_SERVICE_STATUS, StepTrackingService.STATUS_ERROR)
+                .putString(StepTrackingService.KEY_SERVICE_ERROR, error.message ?: error.javaClass.simpleName).apply()
+            stepStatusView?.text = ui("Servis gagal dimulakan: ${error.message ?: "Semak kebenaran dan tetapan bateri."}")
         }
         refreshStepCountDisplay()
     }
 
     private fun stopStepTracking() {
         stepTrackingActive = false
-        getSharedPreferences("medi_reminder_steps", MODE_PRIVATE).edit().putBoolean(StepTrackingService.KEY_TRACKING_ENABLED, false).apply()
+        getSharedPreferences(StepTrackingService.PREFS, MODE_PRIVATE).edit()
+            .putBoolean(StepTrackingService.KEY_TRACKING_ENABLED, false)
+            .putString(StepTrackingService.KEY_SERVICE_STATUS, StepTrackingService.STATUS_STOPPED)
+            .putString(StepTrackingService.KEY_SERVICE_ERROR, "").apply()
         stopService(Intent(this, StepTrackingService::class.java))
-        stepCounterView = null
+        refreshStepCountDisplay()
     }
 
     private fun refreshStepCountDisplay() {
-        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
-        val steps = getSharedPreferences("medi_reminder_steps", MODE_PRIVATE).getLong(StepTrackingService.stepsKey(selectedPatientId, today), 0L)
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+            timeZone = java.util.TimeZone.getTimeZone("Asia/Kuala_Lumpur")
+        }.format(java.util.Date())
+        val prefs = getSharedPreferences(StepTrackingService.PREFS, MODE_PRIVATE)
+        val steps = prefs.getLong(StepTrackingService.stepsKey(selectedPatientId, today), 0L)
         stepCounterView?.text = "👟  $steps langkah hari ini"
         headerStepsView?.text = "👟  $steps " + tr("langkah hari ini", "steps today")
+        val status = prefs.getString(StepTrackingService.KEY_SERVICE_STATUS, StepTrackingService.STATUS_STOPPED)
+        val error = prefs.getString(StepTrackingService.KEY_SERVICE_ERROR, "").orEmpty()
+        val lastEvent = prefs.getLong(StepTrackingService.KEY_LAST_SENSOR_EVENT_AT, 0L)
+        stepStatusView?.text = when {
+            status == StepTrackingService.STATUS_ERROR -> "Ralat sensor: $error"
+            status == StepTrackingService.STATUS_RECEIVING && lastEvent > 0L ->
+                "Sensor menerima bacaan terakhir pada " + SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(java.util.Date(lastEvent))
+            status == StepTrackingService.STATUS_LISTENING -> "Sensor berjaya didaftarkan. Menunggu langkah baharu dikesan."
+            status == StepTrackingService.STATUS_STARTING -> "Servis sedang dimulakan. Menunggu pengesahan sensor."
+            else -> "Pemantauan tidak aktif. Tekan Mula Pemantauan Langkah."
+        }
     }
 
     override fun onSensorChanged(event: SensorEvent?) {}
