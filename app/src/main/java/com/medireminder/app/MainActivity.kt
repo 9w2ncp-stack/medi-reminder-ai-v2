@@ -786,50 +786,6 @@ class MainActivity : FragmentActivity(), SensorEventListener {
 
     private fun displayLocale(): Locale = if (currentLanguage() == "en") Locale.UK else Locale("ms", "MY")
 
-    private val englishUi = mapOf(
-        "Selamat datang ke MYMEDIVIA" to "Haa, selamat datang ke MYMEDIVIA!",
-        "Urus profil keluarga, ubat, peringatan, temu janji dan rekod kesihatan dalam satu aplikasi." to "Kome boleh urus profil keluarga, ubat, peringatan, temu janji dan rekod kesihatan dalam satu aplikasi.",
-        "Pilih atau tambah profil ahli keluarga" to "Pilih atau tambah profil ahli keluarga kome",
-        "Senarai ubat, waktu pengambilan, stok dan temu janji" to "Senarai ubat, waktu makan, stok dengan temu janji",
-        "Bacaan kesihatan, trend dan laporan" to "Bacaan kesihatan, perubahan dengan laporan",
-        "Kembali ke Utama" to "Balik ke Utama",
-        "Cuaca Semasa" to "Cuaca Sekarang",
-        "Tanya Ubat & Kesihatan" to "Tanya Pasal Ubat & Kesihatan",
-        "Pilih kategori rekod dahulu." to "Pilih kategori rekod dulu, kome.",
-        "Masukkan bacaan" to "Masukkan bacaan dulu",
-        "Nama diperlukan" to "Nama kena isi dulu",
-        "Belum ada ubat." to "Belum ada ubat lagi.",
-        "Belum ada temu janji." to "Belum ada temu janji lagi.",
-        "Belum ada rekod kesihatan." to "Belum ada rekod kesihatan lagi.",
-        "Sila daftar atau pilih profil pesakit dahulu." to "Daftar atau pilih profil pesakit dulu, kome.",
-        "Sila semak tarikh dan masa temu janji." to "Cuba semak tarikh dengan masa temu janji tu.",
-        "Peringatan mesra. Sudah tiba masa untuk mengambil ubat anda." to "Hoi kome! Dah sampai masa makan ubat. Jangan dok lupa pulak.",
-        "Peringatan ubat." to "Hoi kome, ni peringatan ubat.",
-        "Peringatan temu janji." to "Hoi kome, jangan lupa temu janji.",
-"PROFIL KELUARGA" to "PROFIL ORANG RUMAH",
-"KATEGORI FUNGSI" to "BAHAGIAN YANG ADA",
-"Urus Profil Keluarga" to "Urus Profil Orang Rumah",
-"Senarai Ubat" to "Senarai Ubat Kome",
-"Rekod & Pemantauan" to "Rekod & Pantauan",
-"Stok & Luput Ubat" to "Stok & Tarikh Luput Ubat",
-"Aktiviti & Langkah" to "Aktiviti & Kiraan Langkah",
-"Rekod Vaksinasi" to "Rekod Vaksin",
-"Backup / Pulihkan" to "Simpan Salinan / Pulihkan Data",
-"Cuaca Semasa" to "Cuaca Sekarang",
-"Kembali" to "Undur",
-"Kembali ke Utama" to "Balik ke Menu Utama",
-"Belum ada profil pesakit." to "Belum ada profil pesakit lagi, kome.",
-"Belum ada ubat." to "Belum ada ubat lagi, kome.",
-"Belum ada temu janji." to "Belum ada temu janji lagi, kome.",
-"Belum ada rekod kesihatan." to "Belum ada rekod kesihatan lagi, kome.",
-"Kamera tidak dapat dibuka. Sila cuba pilih gambar dari galeri." to "Kamera tak dapat dibuka. Cuba pilih gambar dari galeri pulak.",
-"Gagal menyimpan gambar dokumen." to "Gambar dokumen tu tak berjaya disimpan.",
-"Nama diperlukan." to "Nama kena isi dulu, kome.",
-"Ubat disimpan" to "Ubat dah disimpan.",
-"Temu janji direkodkan" to "Temu janji dah dicatat.",
-"Sila semak tarikh dan masa temu janji." to "Cuba periksa tarikh dengan masa temu janji tu.",
-    )
-
     private fun tr(ms: String, en: String): String = if (currentLanguage() == "en") en else ms
 
     private val englishUi = mapOf(
@@ -1038,7 +994,6 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         "Dengar Contoh Suara" to "Play Voice Sample",
         "Matikan Suara Peringatan" to "Turn Off Voice Reminders",
         "Aktifkan Suara Peringatan" to "Enable Voice Reminders",
-        "Loghat Perak – Mod Ceria" to "Perak Dialect – Cheerful Mode",
         "Semak cuaca di lokasi saya" to "Check the weather at my location",
         "Semak semula" to "Refresh",
         "LOKASI SEMASA" to "CURRENT LOCATION",
@@ -1152,11 +1107,8 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         "Sedang menunggu sensor langkah…" to "Waiting for step sensor…"
     )
 
-    private fun ui(text: String): String = when (currentLanguage()) {
-        "en" -> englishUi[text] ?: text
-        "ms_perak" -> perakUi[text] ?: perakize(text)
-        else -> text
-    }
+    private fun ui(text: String): String =
+        if (currentLanguage() == "en") englishUi[text] ?: text else text
 
     private fun showNotificationCentre(categoryFilter: String? = null) {
         base(tr("Pusat Notifikasi", "Notification Centre"))
