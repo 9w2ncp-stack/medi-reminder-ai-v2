@@ -2940,8 +2940,31 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 groups.forEach { (activity, items) ->
                     val minutes = items.sumOf { it.durationSeconds } / 60
                     val km = items.sumOf { it.distanceMeters } / 1000.0
-                    card("$activity · ${items.size} sesi · ${minutes} minit · ${String.format(Locale.US, "%.2f", km)} km")
-                    body.getChildAt(body.childCount - 1)?.let { }
+                    val chartCard = LinearLayout(this@MainActivity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(14), dp(11), dp(14), dp(11))
+                        background = rounded(Color.WHITE, dp(15).toFloat())
+                        elevation = dp(1).toFloat()
+                        addView(TextView(this@MainActivity).apply {
+                            text = activity
+                            textSize = 14f
+                            typeface = Typeface.DEFAULT_BOLD
+                            setTextColor(ink)
+                        })
+                        addView(ProgressBar(this@MainActivity, null, android.R.attr.progressBarStyleHorizontal).apply {
+                            max = maxCount
+                            progress = items.size
+                            progressTintList = android.content.res.ColorStateList.valueOf(green)
+                            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(themeSoft)
+                        }, LayoutParams(-1, dp(7)).apply { topMargin = dp(8); bottomMargin = dp(7) })
+                        addView(TextView(this@MainActivity).apply {
+                            text = tr("${items.size} sesi · ${minutes} minit · ${String.format(Locale.US, "%.2f", km)} km",
+                                "${items.size} sessions · ${minutes} min · ${String.format(Locale.US, "%.2f", km)} km")
+                            textSize = 12f
+                            setTextColor(muted)
+                        })
+                    }
+                    body.addView(chartCard, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
                 }
 
                 heading(tr("Sejarah aktiviti", "Activity history"))
