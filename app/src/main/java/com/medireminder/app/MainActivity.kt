@@ -2800,6 +2800,8 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     private var fitnessDistanceView: TextView? = null
     private var fitnessDurationView: TextView? = null
     private var fitnessSpeedView: TextView? = null
+    private var fitnessCaloriesView: TextView? = null
+    private var fitnessWeightKg: Double? = null
     private var fitnessStateView: TextView? = null
     private var fitnessReceiverRegistered = false
     private val fitnessProgressReceiver = object : android.content.BroadcastReceiver() {
@@ -2814,12 +2816,20 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             fitnessDistanceView?.text = if (distance < 1000.0) "%.0f m".format(Locale.US, distance) else "%.2f km".format(Locale.US, distance / 1000.0)
             fitnessDurationView?.text = "%02d:%02d:%02d".format(Locale.US, elapsed / 3600, (elapsed % 3600) / 60, elapsed % 60)
             fitnessSpeedView?.text = "%.1f km/j".format(Locale.US, speed)
+            val met = when (fitnessCurrentActivity.lowercase(Locale.ROOT)) {
+                "walking" -> 3.5
+                "running", "jogging" -> 8.0
+                "cycling" -> 6.8
+                else -> 0.0
+            }
+            val kcal = fitnessWeightKg?.let { weight -> if (weight in 20.0..300.0) met * 3.5 * weight / 200.0 * (elapsed / 60.0) else null }
+            fitnessCaloriesView?.text = kcal?.let { "%.0f kcal".format(Locale.US, it) } ?: "—"
             fitnessStateView?.text = if (paused) "AKTIVITI DIJEDA" else "GPS SEDANG MEREKOD"
             fitnessLiveMap?.evaluateJavascript("window.updateLiveRoute && window.updateLiveRoute(" + org.json.JSONObject.quote(route) + ")", null)
             if (finished) {
                 fitnessStateView?.text = "AKTIVITI DISIMPAN"
                 fitnessLiveMap = null; fitnessDistanceView = null; fitnessDurationView = null
-                fitnessSpeedView = null; fitnessStateView = null
+                fitnessSpeedView = null; fitnessCaloriesView = null; fitnessStateView = null
                 Toast.makeText(this@MainActivity, "Aktiviti GPS selesai dan disimpan dalam Sejarah Aktiviti.", Toast.LENGTH_LONG).show()
                 showFitness()
             }
@@ -2876,7 +2886,22 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         fitnessDistanceView = stat("JARAK")
         fitnessDurationView = stat("MASA")
         fitnessSpeedView = stat("KELAJUAN")
-        body.addView(stats, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
+        body.addView(stats, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) })
+        fitnessCaloriesView = TextView(this).apply {
+            text = "— kcal  ·  KALORI ANGGARAN"
+            textSize = 14f; typeface = Typeface.DEFAULT_BOLD; setTextColor(darkGreen)
+            setPadding(dp(12), dp(8), dp(12), dp(10))
+        }
+        body.addView(fitnessCaloriesView)
+        fitnessWeightKg = null
+        lifecycleScope.launch {
+            val weight = db.dao().allRecords().filter {
+                it.patientId == selectedPatientId &&
+                    (it.category.contains("weight", true) || it.category.contains("berat", true))
+            }.sortedByDescending { it.recordedAt }.firstOrNull()?.value?.replace(',', '.')?.toDoubleOrNull()
+            fitnessWeightKg = weight
+            if (weight == null) fitnessCaloriesView?.text = "Rekod berat diperlukan untuk anggaran kalori"
+        }
         val map = WebView(this).apply {
             settings.javaScriptEnabled = true; settings.domStorageEnabled = false
             settings.allowFileAccess = false; settings.allowContentAccess = false
