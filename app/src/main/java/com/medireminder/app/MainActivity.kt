@@ -2940,7 +2940,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 groups.forEach { (activity, items) ->
                     val minutes = items.sumOf { it.durationSeconds } / 60
                     val km = items.sumOf { it.distanceMeters } / 1000.0
-                    card("$activity · \${items.size} sesi · \${minutes} minit · \${String.format(Locale.US, "%.2f", km)} km")
+                    card("$activity · ${items.size} sesi · ${minutes} minit · ${String.format(Locale.US, "%.2f", km)} km")
                     body.getChildAt(body.childCount - 1)?.let { }
                 }
 
@@ -2952,14 +2952,14 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 sessions.forEach { session ->
                     val km = session.distanceMeters / 1000.0
                     val speed = if (session.durationSeconds > 0 && session.distanceMeters > 0) session.distanceMeters / session.durationSeconds * 3.6 else 0.0
-                    card("\${ui(session.activityType)} · \${session.startedAt}\\n\${tr("Tempoh", "Duration")}: \${session.durationSeconds / 60} \${tr("minit", "min")} · \${tr("Jarak", "Distance")}: \${String.format(Locale.US, "%.2f", km)} km\\n\${tr("Kelajuan purata", "Average speed")}: \${String.format(Locale.US, "%.2f", speed)} km/j")
+                    card("${ui(session.activityType)} · ${session.startedAt}\\n${tr("Tempoh", "Duration")}: ${session.durationSeconds / 60} ${tr("minit", "min")} · ${tr("Jarak", "Distance")}: ${String.format(Locale.US, "%.2f", km)} km\\n${tr("Kelajuan purata", "Average speed")}: ${String.format(Locale.US, "%.2f", speed)} km/j")
                     button(tr("Buka butiran aktiviti", "Open activity details")) { showFitnessRouteDetails(session) }
                 }
 
                 heading(tr("Metrik kesihatan & sasaran", "Health metrics & goals"))
-                metrics.take(12).forEach { metric -> card("\${ui(metric.metricType)}: \${metric.value} \${ui(metric.unit)} · \${metric.recordedAt}") }
+                metrics.take(12).forEach { metric -> card("${ui(metric.metricType)}: ${metric.value} ${ui(metric.unit)} · ${metric.recordedAt}") }
                 if (goals.isEmpty()) card(tr("Belum ada sasaran aktif.", "No active goals."))
-                goals.forEach { goal -> card("\${ui(goal.goalType)}: \${goal.targetValue} \${ui(goal.unit)} · \${ui(goal.period)}") }
+                goals.forEach { goal -> card("${ui(goal.goalType)}: ${goal.targetValue} ${ui(goal.unit)} · ${ui(goal.period)}") }
             }
         }
     }
@@ -4086,8 +4086,8 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                         return@button
                     }
                     val instructionParts = listOf(
-                        if (mealEdit.text.isNotBlank()) "Waktu makan: \${mealEdit.text.toString().trim()}" else "",
-                        if (useEdit.text.isNotBlank()) "Kegunaan: \${useEdit.text.toString().trim()}" else "",
+                        if (mealEdit.text.isNotBlank()) "Waktu makan: ${mealEdit.text.toString().trim()}" else "",
+                        if (useEdit.text.isNotBlank()) "Kegunaan: ${useEdit.text.toString().trim()}" else "",
                         noteEdit.text.toString().trim()
                     ).filter { it.isNotBlank() }
                     val confirmedMedicine = Medicine(
