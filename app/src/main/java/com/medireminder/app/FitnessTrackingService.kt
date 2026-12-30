@@ -291,7 +291,7 @@ class FitnessTrackingService : Service() {
             putExtra(EXTRA_ACTIVITY_TYPE, activityType)
             putExtra(EXTRA_DISTANCE_METERS, totalDistanceMeters)
             putExtra(EXTRA_ELAPSED_SECONDS, elapsed)
-            putExtra(EXTRA_SPEED_KMH, lastLocation?.let { if (it.hasSpeed()) it.speed * 3.6 } ?: averageSpeed)
+            putExtra(EXTRA_SPEED_KMH, lastLocation?.let { location -> if (location.hasSpeed()) location.speed.toDouble() * 3.6 else averageSpeed } ?: averageSpeed)
             putExtra(EXTRA_PAUSED, paused)
             putExtra(EXTRA_FINISHED, finished)
             putExtra(EXTRA_ROUTE_JSON, routeJson())
