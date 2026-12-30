@@ -4399,11 +4399,12 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     }
 
 
-    // AI only prepares a draft. The user must confirm each item before it is saved.
+    // Offline medication organiser: parse source text into editable drafts only.
+    // Nothing is persisted until the user confirms the individual medicine.
     private fun aiMedicationDraft() {
         if (!requirePatient()) return
         base("Draf Senarai Ubat")
-        card("Tampal teks dalam apa-apa susunan, termasuk jadual berpalang (|), senarai atau nota bercampur. Sistem akan cuba mengasingkan setiap ubat dan memadankan nama, dos/kekerapan, waktu makan serta kegunaan. Semak setiap ruangan dengan label atau preskripsi. Sistem tidak mengesahkan kesesuaian dos.")
+        card("Tampal senarai ubat, nota atau jadual. Sistem mengasingkan nama, kekuatan, dos/kekerapan dan arahan makan sebagai draf untuk disemak. Maklumat yang tidak jelas akan dikekalkan dalam catatan. Ini bukan semakan preskripsi atau pengesahan kesesuaian dos.")
         val sourceField = field("Tampal semua maklumat ubat di sini — susunan bebas")
         sourceField.minLines = 8
         button("Susun ubat satu per satu") {
@@ -4412,105 +4413,100 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 sourceField.error = "Tampal maklumat ubat dahulu"
                 return@button
             }
-            data class Draft(val name: String, val dose: String = "", val meal: String = "", val use: String = "", val reminderTime: String = "", val note: String = "")
+            data class Draft(
+                val name: String, val dose: String = "", val meal: String = "",
+                val use: String = "", val reminderTime: String = "", val note: String = "",
+                val intervalDays: Int = 1
+            )
             val drafts = mutableListOf<Draft>()
-            val rawLines = source.lines().map { it.trim() }.filter { it.isNotBlank() }
-            val tableLines = rawLines.filter { it.contains("|") }
-            val headerLine = tableLines.firstOrNull { line ->
-                val h = line.lowercase()
-                h.contains("nama") && (h.contains("ubat") || h.contains("medicine"))
+            val lines = source.lines().map { it.trim().trimStart('-', '•', '·').trim() }.filter { it.isNotBlank() }
+            val medicineStart = Regex("""(?i)^(.+?\b\d+(?:\.\d+)?\s*(?:mg|mcg|g|ml|iu)\b[^:|]*?)\s*:\s*(.+)$""")
+            val strengthOnly = Regex("""(?i)^(.+?\b\d+(?:\.\d+)?\s*(?:mg|mcg|g|ml|iu)\b.*)$""")
+            var name = ""; var dose = ""; var meal = ""; var use = ""; var reminder = ""; var note = ""; var interval = 1
+            fun flush() {
+                if (name.isNotBlank()) drafts.add(Draft(name, dose, meal, use, reminder, note, interval))
+                name = ""; dose = ""; meal = ""; use = ""; reminder = ""; note = ""; interval = 1
             }
-            if (headerLine != null) {
-                fun cells(line: String) = line.trim().trim('|').split("|").map { it.trim().removeSurrounding("**") }
-                val headers = cells(headerLine).map { it.lowercase() }
-                fun column(vararg keys: String): Int = headers.indexOfFirst { h -> keys.any { h.contains(it) } }
-                val nameCol = column("nama", "medicine")
-                val doseCol = column("dos", "dose", "kekerapan", "frequency")
-                val mealCol = column("waktu makan", "masa makan", "meal", "pengambilan")
-                val useCol = column("kegunaan", "indikasi", "tujuan", "use")
-                tableLines.dropWhile { it != headerLine }.drop(1).forEach { line ->
-                    if (line.matches(Regex("""[\s|:\-]+"""))) return@forEach
-                    val values = cells(line)
-                    fun value(index: Int) = if (index >= 0 && index < values.size) values[index].trim() else ""
-                    val medName = value(nameCol)
-                    if (medName.isNotBlank() && !medName.startsWith("---")) drafts.add(Draft(medName, value(doseCol), value(mealCol), value(useCol)))
+            fun appendNote(value: String) { note = listOf(note, value).filter { it.isNotBlank() }.joinToString(" ") }
+            for (line in lines) {
+                val lower = line.lowercase()
+                val startMatch = medicineStart.matchEntire(line)
+                if (startMatch != null) {
+                    flush()
+                    name = startMatch.groupValues[1].trim()
+                    dose = startMatch.groupValues[2].trim()
+                    continue
                 }
-            }
-            if (drafts.isEmpty()) {
-                var name = ""
-                var dose = ""
-                var meal = ""
-                var use = ""
-                var reminderTime = ""
-                var note = ""
-                fun flush() {
-                    if (name.isNotBlank()) drafts.add(Draft(name, dose, meal, use, reminderTime, note))
-                    name = ""; dose = ""; meal = ""; use = ""; reminderTime = ""; note = ""
+                fun after(vararg keys: String): String? {
+                    val key = keys.firstOrNull { lower.startsWith(it) } ?: return null
+                    return line.substring(key.length).trim().trimStart(':', '-', ' ')
                 }
-                val medicineHint = Regex("""(?i).*\b\d+(?:\.\d+)?\s*(?:mg|mcg|g|ml|iu)\b.*""")
-                for (raw in rawLines) {
-                    val line = raw.removePrefix("-").removePrefix("•").trim()
-                    val lower = line.lowercase()
-                    fun after(vararg keys: String): String? {
-                        val key = keys.firstOrNull { lower.startsWith(it) } ?: return null
-                        return line.substring(key.length).trim().trimStart(':', '-', ' ')
+                val parsedDose = after("dos & kekerapan", "dos dan kekerapan", "dos", "dose", "kekerapan", "frekuensi", "frequency")
+                val parsedMeal = after("waktu makan", "masa makan", "meal timing", "pengambilan")
+                val parsedUse = after("kegunaan", "indikasi", "tujuan", "use")
+                val parsedTime = after("waktu peringatan", "masa peringatan", "reminder time", "waktu")
+                val parsedNote = after("arahan", "catatan", "nota", "instructions")
+                val intervalMatch = Regex("""(?i)(?:setiap|every)\s*(\d+)\s*hari""").find(line)
+                when {
+                    parsedDose != null -> dose = parsedDose
+                    parsedMeal != null -> meal = parsedMeal
+                    parsedUse != null -> use = parsedUse
+                    parsedTime != null -> reminder = parsedTime
+                    parsedNote != null -> appendNote(parsedNote)
+                    intervalMatch != null -> {
+                        interval = intervalMatch.groupValues[1].toIntOrNull()?.coerceIn(1, 30) ?: 1
+                        appendNote("Jadual pengambilan: setiap $interval hari")
                     }
-                    val n = after("nama ubat", "nama", "ubat")
-                    val d = after("dos & kekerapan", "dos dan kekerapan", "dos", "dose", "kekerapan", "frekuensi", "frequency")
-                    val m = after("waktu makan", "masa makan", "meal timing", "pengambilan")
-                    val u = after("kegunaan", "indikasi", "tujuan", "use")
-                    val t = after("waktu peringatan", "masa peringatan", "reminder time")
-                    val nt = after("arahan", "catatan", "nota", "instructions")
-                    when {
-                        n != null -> { flush(); name = n }
-                        d != null -> dose = d
-                        m != null -> meal = m
-                        u != null -> use = u
-                        t != null -> reminderTime = t
-                        nt != null -> note = nt
-                        line.contains("|") || line.matches(Regex("""[\s|:\-]+""")) -> Unit
-                        name.isBlank() -> name = line
-                        medicineHint.matches(line) -> { flush(); name = line }
-                        else -> note = listOf(note, line).filter { it.isNotBlank() }.joinToString(" ")
+                    strengthOnly.matches(line) -> {
+                        flush()
+                        name = line
                     }
+                    name.isBlank() && line.contains("|") -> Unit
+                    name.isBlank() -> appendNote(line)
+                    else -> appendNote(line)
                 }
-                flush()
+                if (name.isNotBlank() && dose.isNotBlank()) {
+                    val mealMatch = Regex("""(?i)(sebelum makan|selepas makan|bersama makanan|before food|after food|with food)""").find(dose)
+                    if (mealMatch != null && meal.isBlank()) meal = mealMatch.value
+                }
             }
+            flush()
             if (drafts.isEmpty()) {
-                card("Tiada ubat dapat diasingkan. Cuba tampal jadual dengan tajuk Nama Ubat, Dos & Kekerapan, Waktu Makan dan Kegunaan.")
+                card("Tiada ubat dapat diasingkan. Cuba format seperti: Nama ubat 500mg: 1 tablet, 2 kali sehari.")
                 return@button
             }
             label("SEMAK SETIAP UBAT SEBELUM SIMPAN")
             drafts.forEachIndexed { index, draft ->
                 card("UBAT ${index + 1} DARIPADA ${drafts.size}")
                 val nameEdit = field("Nama ubat").apply { setText(draft.name) }
-                val doseEdit = field("Dos & kekerapan seperti sumber").apply { setText(draft.dose) }
-                val mealEdit = field("Waktu makan (contoh: selepas makan)").apply { setText(draft.meal) }
-                val useEdit = field("Kegunaan seperti dinyatakan").apply { setText(draft.use) }
-                val reminderEdit = field("Waktu peringatan tepat HH:MM (pilihan; bukan waktu makan)").apply { setText(draft.reminderTime) }
-                val noteEdit = field("Catatan tambahan").apply { setText(draft.note) }
+                val doseEdit = field("Dos & kekerapan — semak dengan label").apply { setText(draft.dose) }
+                val mealEdit = field("Arahan waktu makan").apply { setText(draft.meal) }
+                val useEdit = field("Kegunaan seperti dinyatakan (pilihan)").apply { setText(draft.use) }
+                val reminderEdit = field("Waktu peringatan tepat HH:MM (pilihan)").apply { setText(draft.reminderTime) }
+                val intervalEdit = field("Selang hari (1 = setiap hari; 2 = selang sehari)").apply { setText(draft.intervalDays.toString()) }
+                val noteEdit = field("Catatan tambahan / arahan asal").apply { setText(draft.note) }
                 button("Sahkan & simpan ubat ${index + 1}") {
                     val medName = nameEdit.text.toString().trim()
-                    if (medName.isBlank()) {
-                        nameEdit.error = "Nama ubat diperlukan"
-                        return@button
-                    }
+                    if (medName.isBlank()) { nameEdit.error = "Nama ubat diperlukan"; return@button }
                     val clock = reminderEdit.text.toString().trim()
                     if (clock.isNotBlank() && !clock.matches(Regex("""(?:[01]\d|2[0-3]):[0-5]\d"""))) {
-                        reminderEdit.error = "Gunakan format HH:MM atau kosongkan"
-                        return@button
+                        reminderEdit.error = "Gunakan format HH:MM atau kosongkan"; return@button
+                    }
+                    val days = intervalEdit.text.toString().trim().toIntOrNull()
+                    if (days == null || days !in 1..30) {
+                        intervalEdit.error = "Masukkan 1 hingga 30 hari"; return@button
                     }
                     val instructionParts = listOf(
                         if (mealEdit.text.isNotBlank()) "Waktu makan: ${mealEdit.text.toString().trim()}" else "",
                         if (useEdit.text.isNotBlank()) "Kegunaan: ${useEdit.text.toString().trim()}" else "",
+                        if (days > 1) "Jadual pengambilan: setiap $days hari" else "",
                         noteEdit.text.toString().trim()
                     ).filter { it.isNotBlank() }
                     val confirmedMedicine = Medicine(
-                        patientId = selectedPatientId,
-                        name = medName,
-                        dose = doseEdit.text.toString().trim(),
-                        time = clock,
-                        instructions = instructionParts.joinToString("\n")
+                        patientId = selectedPatientId, name = medName,
+                        dose = doseEdit.text.toString().trim(), time = clock,
+                        instructions = instructionParts.joinToString("\n"),
+                        startDate = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
                     )
                     lifecycleScope.launch {
                         val newId = db.dao().addMedicine(confirmedMedicine)
@@ -4521,14 +4517,10 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                     }
                 }
             }
-            card("Waktu makan seperti 'sebelum makan' atau 'selepas makan' disimpan sebagai arahan, bukan dianggap waktu jam. Peringatan hanya dijadualkan jika anda mengisi waktu tepat HH:MM secara berasingan. Semak semua butiran berdasarkan label/preskripsi.")
+            card("Peringatan hanya dijadualkan jika waktu HH:MM diisi. Jadual selang hari direkodkan pada arahan ubat; semak tarikh mula dan arahan asal. Jangan ubah dos atau kekerapan tanpa pengesahan doktor/ahli farmasi. Pastikan setiap butiran tepat sebelum menekan Sahkan & simpan.")
         }
         button("Kembali ke Utama") { showHome() }
     }
-
-    
-
-    
 
     private fun editPatientDialog(item: Patient) {
         val fields = listOf("Nama pesakit" to item.name, "Nombor telefon" to item.phone, "Klinik" to item.clinic, "Catatan" to item.notes, "Jenis darah (pilihan)" to item.bloodGroup)
