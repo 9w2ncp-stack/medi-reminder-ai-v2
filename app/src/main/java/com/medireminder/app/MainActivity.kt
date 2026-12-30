@@ -3743,6 +3743,71 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             }
             runOnUiThread {
                 if (medicines.isEmpty()) card("Daftarkan ubat dahulu.")
+                button("Tambah stok untuk beberapa ubat") {
+                    val rows = medicines.map { medicine ->
+                        val check = CheckBox(this@MainActivity).apply { text = medicine.name }
+                        val amount = EditText(this@MainActivity).apply {
+                            hint = "Kuantiti ${medicine.name}"
+                            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+                        }
+                        Triple(medicine, check, amount)
+                    }
+                    var expiry = ""
+                    var received = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
+                    val expiryLabel = TextView(this@MainActivity).apply { text = "Tarikh luput: belum dipilih"; setPadding(8, 12, 8, 12) }
+                    val receivedLabel = TextView(this@MainActivity).apply { text = "Tarikh diterima: $received"; setPadding(8, 12, 8, 12) }
+                    val layout = LinearLayout(this@MainActivity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(16), dp(8), dp(16), dp(8))
+                        addView(TextView(this@MainActivity).apply { text = "Tandakan ubat dan masukkan kuantiti setiap satu." })
+                        rows.forEach { (_, check, amount) -> addView(check); addView(amount) }
+                        addView(receivedLabel)
+                        addView(expiryLabel)
+                    }
+                    val dialog = AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Rekod stok pukal")
+                        .setView(ScrollView(this@MainActivity).apply { addView(layout) })
+                        .setNegativeButton("Batal", null).setPositiveButton("Simpan", null).create()
+                    receivedLabel.setOnClickListener {
+                        val cal = java.util.Calendar.getInstance()
+                        DatePickerDialog(this@MainActivity, { _, y, m, d ->
+                            received = String.format(Locale.US, "%04d-%02d-%02d", y, m + 1, d)
+                            receivedLabel.text = "Tarikh diterima: $received"
+                        }, cal.get(1), cal.get(2), cal.get(5)).show()
+                    }
+                    expiryLabel.setOnClickListener {
+                        val cal = java.util.Calendar.getInstance()
+                        DatePickerDialog(this@MainActivity, { _, y, m, d ->
+                            expiry = String.format(Locale.US, "%04d-%02d-%02d", y, m + 1, d)
+                            expiryLabel.text = "Tarikh luput: $expiry"
+                        }, cal.get(1), cal.get(2), cal.get(5)).show()
+                    }
+                    dialog.setOnShowListener {
+                        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                            val selected = rows.filter { it.second.isChecked }
+                            if (selected.isEmpty() || expiry.isBlank() ||
+                                selected.any { it.third.text.toString().toDoubleOrNull()?.let { q -> q > 0 } != true }) {
+                                Toast.makeText(this@MainActivity, "Pilih ubat, isi kuantiti dan tarikh luput.", Toast.LENGTH_LONG).show()
+                                return@setOnClickListener
+                            }
+                            lifecycleScope.launch {
+                                selected.forEach { (medicine, _, amount) ->
+                                    db.dao().addStockBatch(MedicineStockBatch(
+                                        medicineId = medicine.id, batchNumber = "", expiryDate = expiry,
+                                        quantityRemaining = amount.text.toString().toDouble(),
+                                        unit = "tablet", receivedAt = received
+                                    ))
+                                }
+                                runOnUiThread {
+                                    dialog.dismiss()
+                                    Toast.makeText(this@MainActivity, "Rekod stok pukal berjaya disimpan.", Toast.LENGTH_SHORT).show()
+                                    showMedicineStock()
+                                }
+                            }
+                        }
+                    }
+                    dialog.show()
+                }
                 medicines.forEach { medicine ->
                     label(medicine.name)
                     button("Tambah rekod stok") {
