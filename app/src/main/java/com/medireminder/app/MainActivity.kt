@@ -1995,10 +1995,12 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             button("Kembali") { goBack() }
             return
         }
+        button("Lengkapkan / Kemaskini Profil Risiko") { showHealthRiskProfileDialog() }
         lifecycleScope.launch {
             val visits = db.dao().ncdVisits(selectedPatientId).first().sortedBy { it.visitDate }
             val history = db.dao().medicalHistory(selectedPatientId).first()
             val records = db.dao().records(selectedPatientId).first()
+            val riskProfile = records.firstOrNull { it.category == "Profil Risiko Kesihatan" }
             if (visits.isEmpty()) {
                 card("Belum ada rekod lawatan NCD. Masukkan berat, tinggi, ukur lilit pinggang, tekanan darah dan ujian gula melalui Rawatan Susulan NCD.")
             } else {
@@ -2022,7 +2024,12 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 if (riskContext.isNotEmpty()) card("Keadaan berkaitan risiko yang terdapat dalam sejarah profil: " + riskContext.joinToString("; ") + ". Sahkan status semasa dengan doktor.")
                 val extra = records.filter { rec -> listOf("kolesterol", "lipid", "ldl", "hdl", "trigliserida", "merokok", "rokok").any { rec.category.contains(it, true) || rec.value.contains(it, true) } }
                 card("Rekod kesihatan tambahan berkaitan lipid/merokok: " + if (extra.isEmpty()) "Belum dikenal pasti dalam rekod." else extra.takeLast(8).joinToString("; ") { "${it.category}: ${it.value} ${it.unit} (${it.recordedAt})" })
-                card("Umur, jantina biologi dan status merokok berstruktur belum tersedia. Skor risiko kardiovaskular 10 tahun tidak dikira.")
+                val profileParts = riskProfile?.value?.split("|") ?: emptyList()
+                card("Profil risiko: umur " + (profileParts.getOrNull(0)?.takeIf { it.isNotBlank() } ?: "belum diisi") +
+                    "; jantina biologi " + (profileParts.getOrNull(1)?.takeIf { it.isNotBlank() } ?: "belum diisi") +
+                    "; status merokok " + (profileParts.getOrNull(2)?.takeIf { it.isNotBlank() } ?: "belum diisi") +
+                    "; sejarah keluarga " + (profileParts.getOrNull(3)?.takeIf { it.isNotBlank() } ?: "belum diisi") + ".")
+                card("Skor risiko kardiovaskular 10 tahun tidak dikira dalam paparan ini; penilaian klinikal memerlukan maklumat dan kaedah pengiraan yang disahkan.")
                 label("SEJARAH & PERUBAHAN")
                 card("Jumlah lawatan NCD: ${visits.size}")
                 val bmiTrend = visits.mapNotNull { v -> bmiOf(v)?.let { v.visitDate to it } }
@@ -2044,6 +2051,89 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         button("Buka Rekod NCD") { showNcdCare() }
         button("Lihat Trend Kesihatan") { showHealthTrends() }
         button("Kembali") { goBack() }
+    }
+
+    private fun showHealthRiskProfileDialog() {
+        if (selectedPatientId <= 0L) return
+        lifecycleScope.launch {
+            val existing = db.dao().records(selectedPatientId).first().firstOrNull { it.category == "Profil Risiko Kesihatan" }
+            val values = existing?.value?.split("|") ?: emptyList()
+            val age = values.getOrNull(0).orEmpty()
+            val sex = values.getOrNull(1).orEmpty()
+            val smoking = values.getOrNull(2).orEmpty()
+            val family = values.getOrNull(3).orEmpty()
+            runOnUiThread {
+                val layout = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(20), dp(8), dp(20), 0)
+                }
+                fun field(hintText: String, value: String, numeric: Boolean = false): EditText =
+                    EditText(this@MainActivity).apply {
+                        hint = hintText
+                        setText(value)
+                        textSize = 16f
+                        if (numeric) inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                        layout.addView(this, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+                    }
+                val ageInput = field("Umur (tahun)", age, true)
+                val sexInput = field("Jantina biologi (Lelaki / Perempuan)", sex)
+                val smokingInput = field("Status merokok (Tidak pernah / Bekas / Aktif)", smoking)
+                val familyInput = field("Sejarah keluarga: penyakit jantung / strok awal (Ya / Tidak / Tidak pasti)", family)
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Profil Risiko Kesihatan")
+                    .setMessage("Isi berdasarkan maklumat sebenar. Semua maklumat disimpan untuk profil pesakit yang sedang dipilih sahaja.")
+                    .setView(layout)
+                    .setNegativeButton("Batal", null)
+                    .setPositiveButton("Simpan", null)
+                    .create().also { dialog ->
+                        dialog.setOnShowListener {
+                            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                                val a = ageInput.text.toString().trim()
+                                val s = sexInput.text.toString().trim()
+                                val sm = smokingInput.text.toString().trim()
+                                val fam = familyInput.text.toString().trim()
+                                val ageNumber = a.toIntOrNull()
+                                if (a.isNotBlank() && (ageNumber == null || ageNumber !in 1..120)) {
+                                    ageInput.error = "Masukkan umur 1 hingga 120 tahun"
+                                    return@setOnClickListener
+                                }
+                                if (s.isNotBlank() && !s.equals("Lelaki", true) && !s.equals("Perempuan", true)) {
+                                    sexInput.error = "Pilih Lelaki atau Perempuan"
+                                    return@setOnClickListener
+                                }
+                                if (sm.isNotBlank() && listOf("Tidak pernah", "Bekas", "Aktif").none { it.equals(sm, true) }) {
+                                    smokingInput.error = "Isi: Tidak pernah, Bekas atau Aktif"
+                                    return@setOnClickListener
+                                }
+                                if (fam.isNotBlank() && listOf("Ya", "Tidak", "Tidak pasti").none { it.equals(fam, true) }) {
+                                    familyInput.error = "Isi: Ya, Tidak atau Tidak pasti"
+                                    return@setOnClickListener
+                                }
+                                dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
+                                lifecycleScope.launch {
+                                    val value = listOf(a, s, sm, fam).joinToString("|")
+                                    val saved = HealthRecord(
+                                        id = existing?.id ?: 0L,
+                                        patientId = selectedPatientId,
+                                        category = "Profil Risiko Kesihatan",
+                                        value = value,
+                                        unit = "",
+                                        recordedAt = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date()),
+                                        notes = "Umur, jantina biologi, status merokok dan sejarah keluarga"
+                                    )
+                                    if (existing == null) db.dao().addRecord(saved) else db.dao().updateRecord(saved)
+                                    runOnUiThread {
+                                        dialog.dismiss()
+                                        Toast.makeText(this@MainActivity, "Profil risiko berjaya disimpan.", Toast.LENGTH_SHORT).show()
+                                        showHealthRisk()
+                                    }
+                                }
+                            }
+                        }
+                        dialog.show()
+                    }
+            }
+        }
     }
 
     private fun showPatientSafetyHub() {
