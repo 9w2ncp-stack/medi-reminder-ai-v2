@@ -1,4 +1,4 @@
-name: Build MEDI-REMINDER AI V2.0 APK # Fix fitness progress formatting and localization
+name: Build MEDI-REMINDER AI V2.0 APK # Build 855 validation
 
 on:
   workflow_dispatch:
