@@ -126,7 +126,7 @@ jobs:
           profile: pixel_2
           emulator-boot-timeout: 900
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -wipe-data -memory 4096 -cores 2
-          disable-animations: true
+          disable-animations: false
           script: |
             set -euo pipefail
             mkdir -p app/build/diagnostics
