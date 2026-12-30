@@ -4435,6 +4435,10 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                     flush()
                     name = startMatch.groupValues[1].trim()
                     dose = startMatch.groupValues[2].trim()
+                    if (Regex("""(?i)(selang sehari|setiap dua hari|every other day|alternate days)""").containsMatchIn(dose)) {
+                        interval = 2
+                        appendNote("Jadual pengambilan: setiap 2 hari (perlu pengesahan)")
+                    }
                     continue
                 }
                 fun after(vararg keys: String): String? {
