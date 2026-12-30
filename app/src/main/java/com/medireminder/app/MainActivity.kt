@@ -6,6 +6,9 @@ import com.google.firebase.appcheck.FirebaseAppCheck
 import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
 
 import android.os.Bundle
+import android.speech.SpeechRecognizer
+import android.speech.RecognizerIntent
+import android.speech.RecognitionListener
 import android.speech.tts.TextToSpeech
 import android.location.Location
 import android.location.LocationListener
@@ -100,6 +103,8 @@ class MainActivity : FragmentActivity(), SensorEventListener {
     private var unlockPromptShowing = false
     private var appUnlocked = false
     private var previewTts: TextToSpeech? = null
+    private var aiVoiceTts: TextToSpeech? = null
+    private var aiSpeechRecognizer: SpeechRecognizer? = null
     private val securityPrefs by lazy { getSharedPreferences("medi_reminder", MODE_PRIVATE) }
     
 
@@ -1570,6 +1575,64 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         }
     }
 
+    private fun startAiVoiceInput(target: EditText) {
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            Toast.makeText(this, "Pengecaman suara tidak tersedia pada telefon ini.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 851)
+            Toast.makeText(this, "Benarkan mikrofon, kemudian tekan Cakap sekali lagi.", Toast.LENGTH_LONG).show()
+            return
+        }
+        aiSpeechRecognizer?.destroy()
+        aiSpeechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).also { recognizer ->
+            recognizer.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) {
+                    Toast.makeText(this@MainActivity, "Saya sedang mendengar…", Toast.LENGTH_SHORT).show()
+                }
+                override fun onBeginningOfSpeech() {}
+                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onBufferReceived(buffer: ByteArray?) {}
+                override fun onEndOfSpeech() {}
+                override fun onError(error: Int) {
+                    Toast.makeText(this@MainActivity, "Suara tidak dapat dikenal pasti. Cuba sekali lagi.", Toast.LENGTH_LONG).show()
+                }
+                override fun onResults(results: Bundle?) {
+                    val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                    if (spoken.isNotBlank()) target.setText(spoken)
+                }
+                override fun onPartialResults(partialResults: Bundle?) {}
+                override fun onEvent(eventType: Int, params: Bundle?) {}
+            })
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ms-MY")
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ms-MY")
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                putExtra(RecognizerIntent.EXTRA_PROMPT, "Cakap soalan anda")
+            }
+            recognizer.startListening(intent)
+        }
+    }
+
+    private fun speakAiReply(message: String) {
+        if (message.isBlank()) return
+        if (aiVoiceTts == null) {
+            aiVoiceTts = TextToSpeech(this) { status ->
+                if (status == TextToSpeech.SUCCESS) {
+                    aiVoiceTts?.language = Locale("ms", "MY")
+                    aiVoiceTts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "mymedivia-ai-reply")
+                } else {
+                    Toast.makeText(this, "Enjin suara telefon tidak tersedia.", Toast.LENGTH_LONG).show()
+                }
+            }
+        } else {
+            aiVoiceTts?.language = Locale("ms", "MY")
+            aiVoiceTts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "mymedivia-ai-reply")
+        }
+    }
+
     private fun showHealthChat() {
         base("Soal Jawab Kesihatan")
         card("Ask About Health AI. Mod setempat memberi panduan asas berdasarkan soalan dan rekod tersimpan pada profil aktif. Penyedia luar hanya menerima soalan yang anda hantar secara jelas; rekod pesakit tidak dilampirkan. Jawapan bukan diagnosis atau pengganti nasihat doktor/farmasi.")
@@ -1596,9 +1659,16 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             conversation.addView(bubble, params)
         }
         addMessage("MYMEDIVIA", "Contoh soalan: “Apa ubat yang direkodkan?”, “Apa maksud bacaan tekanan darah?”, atau “Apa perlu dibuat jika terlupa ubat?”", false)
-        val question = field("Taip soalan ubat atau kesihatan…").apply {
+        val question = field("Taip soalan atau tekan Cakap…").apply {
             minLines = 2
             maxLines = 4
+        }
+        button("🎙️ Cakap soalan") { startAiVoiceInput(question) }
+        var latestAiReply = ""
+        button("🔊 Dengar jawapan terakhir") {
+            if (latestAiReply.isBlank()) {
+                Toast.makeText(this, "Belum ada jawapan untuk dibacakan.", Toast.LENGTH_SHORT).show()
+            } else speakAiReply(latestAiReply)
         }
         button("Hantar soalan") {
             val q = question.text.toString().trim()
@@ -1616,13 +1686,17 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                     .setNegativeButton("Batal", null)
                     .setPositiveButton("Teruskan") { _, _ ->
                         if (handOffQuestionToSelectedAi(q)) {
-                            addMessage("MYMEDIVIA", "Aplikasi ${provider.title} dibuka. Jawapan akan dipaparkan di aplikasi tersebut, bukan di dalam MYMEDIVIA.", false)
+                            latestAiReply = "Aplikasi ${provider.title} dibuka. Jawapan akan dipaparkan di aplikasi tersebut, bukan di dalam MYMEDIVIA."
+                            addMessage("MYMEDIVIA", latestAiReply, false)
                         }
                     }.show()
             } else {
                 lifecycleScope.launch {
                     val reply = answerOfflineHealthQuestion(q)
-                    runOnUiThread { addMessage("MYMEDIVIA Smart Parser", reply, false) }
+                    runOnUiThread {
+                        latestAiReply = reply
+                        addMessage("MYMEDIVIA Smart Parser", reply, false)
+                    }
                 }
             }
         }
@@ -4756,6 +4830,11 @@ class MainActivity : FragmentActivity(), SensorEventListener {
 
 
     override fun onDestroy() {
+        aiSpeechRecognizer?.destroy()
+        aiSpeechRecognizer = null
+        aiVoiceTts?.stop()
+        aiVoiceTts?.shutdown()
+        aiVoiceTts = null
         headerClockHandler.removeCallbacks(headerClockTicker)
         if (fitnessReceiverRegistered) { runCatching { unregisterReceiver(fitnessProgressReceiver) }; fitnessReceiverRegistered = false }
         headerClockView = null
