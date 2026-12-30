@@ -2939,15 +2939,39 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         card("Peta asas memerlukan internet (OpenStreetMap). Rekod koordinat laluan disimpan dalam telefon; jika internet terputus, bacaan GPS dan jarak masih direkodkan.")
         val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         fun control(label: String, action: String, color: Int) {
-            val b = TextView(this).apply {
-                text = label; gravity = Gravity.CENTER; textSize = 13f
-                typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE)
-                setPadding(dp(8), dp(15), dp(8), dp(15))
+            val b = Button(this).apply {
+                text = label
+                isAllCaps = false
+                gravity = Gravity.CENTER
+                textSize = 13f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.WHITE)
+                minHeight = dp(56)
+                minimumHeight = dp(56)
+                setPadding(dp(8), dp(12), dp(8), dp(12))
                 background = rounded(color, dp(12).toFloat())
-                isClickable = true; isFocusable = true
-                setOnClickListener { startService(Intent(this@MainActivity, FitnessTrackingService::class.java).setAction(action)) }
+                isClickable = true
+                isFocusable = true
+                stateListAnimator = null
+                setOnClickListener {
+                    isEnabled = false
+                    val command = Intent(this@MainActivity, FitnessTrackingService::class.java).setAction(action)
+                    try {
+                        startService(command)
+                        Toast.makeText(this@MainActivity, when (action) {
+                            FitnessTrackingService.ACTION_PAUSE -> "Arahan jeda dihantar."
+                            FitnessTrackingService.ACTION_RESUME -> "Arahan sambung dihantar."
+                            FitnessTrackingService.ACTION_STOP -> "Arahan henti dihantar."
+                            else -> "Arahan dihantar."
+                        }, Toast.LENGTH_SHORT).show()
+                    } catch (error: Exception) {
+                        Toast.makeText(this@MainActivity, "Arahan GPS gagal: ${error.message ?: "ralat tidak diketahui"}", Toast.LENGTH_LONG).show()
+                    } finally {
+                        postDelayed({ isEnabled = true }, 700L)
+                    }
+                }
             }
-            controls.addView(b, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(5) })
+            controls.addView(b, LayoutParams(0, dp(58), 1f).apply { rightMargin = dp(5) })
         }
         control("JEDA", FitnessTrackingService.ACTION_PAUSE, Color.rgb(190, 125, 25))
         control("SAMBUNG", FitnessTrackingService.ACTION_RESUME, Color.rgb(25, 118, 168))
