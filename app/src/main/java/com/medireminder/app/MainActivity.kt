@@ -1443,6 +1443,19 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         ))
         label(tr("VERSI APLIKASI", "APP VERSION"))
         card("MYMEDIVIA $versionName\nBuild $versionCode\nAndroid")
+        label(tr("VERSI TERKINI", "LATEST VERSION"))
+        card(tr(
+            "Versi yang dipasang pada peranti ini: $versionName (Build $versionCode). Semakan versi terkini memerlukan sambungan internet dan belum diaktifkan dalam paparan ini.",
+            "Version installed on this device: $versionName (Build $versionCode). Live latest-version checking requires internet and is not enabled in this screen."
+        ))
+        label(tr("SEJARAH KEMAS KINI", "CHANGELOG"))
+        card(
+            "• Pengurusan profil dan rekod kesihatan\n" +
+            "• Peringatan ubat dan temu janji\n" +
+            "• Backup dan pemulihan data\n" +
+            "• Rekod stok ubat dan pemantauan luput\n" +
+            "• Penambahbaikan kestabilan aplikasi"
+        )
         label(tr("PRIVASI & KESELAMATAN", "PRIVACY & SAFETY"))
         card(tr(
             "Rekod pesakit disimpan secara setempat pada peranti. Jangan kongsi telefon atau fail backup dengan pihak yang tidak dipercayai. Ciri panduan kesihatan adalah untuk maklumat umum sahaja dan bukan diagnosis atau pengganti nasihat doktor atau ahli farmasi.",
