@@ -4383,7 +4383,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                 } else if (requestCode == RESTORE_BACKUP) {
                     val password = pendingBackupPassword ?: error("Kata laluan backup tiada.")
                     try {
-                        BackupRestore.restore(this@MainActivity, safeUri, db, password)
+                        BackupRestore.restore(this@MainActivity, safeUri, db, password, activeAccountUid ?: error("Profil pemilik belum tersedia."))
                     } finally {
                         password.fill(0.toChar())
                         pendingBackupPassword = null
