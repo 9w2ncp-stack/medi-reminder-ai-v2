@@ -323,10 +323,10 @@ class FitnessTrackingService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_mylocation)
             .setContentTitle("MYMEDIVIA · $activityType")
-            .setContentText(if (paused) "Aktiviti dijeda" else "GPS aktif · " + String.format(Locale.US, "%.2f km", totalDistanceMeters / 1000.0))
+            .setContentText(if (paused) "Aktiviti dihentikan sementara" else "GPS aktif · " + String.format(Locale.US, "%.2f km", totalDistanceMeters / 1000.0))
             .setOngoing(true)
-            .addAction(if (paused) android.R.drawable.ic_media_play else android.R.drawable.ic_media_pause, if (paused) "Sambung" else "Jeda", togglePendingIntent)
-            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Henti", stopPendingIntent)
+            .addAction(if (paused) android.R.drawable.ic_media_play else android.R.drawable.ic_media_pause, if (paused) "Sambung semula" else "Henti sementara", togglePendingIntent)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Tamatkan", stopPendingIntent)
             .build()
     }
 
