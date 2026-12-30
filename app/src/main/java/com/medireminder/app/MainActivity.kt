@@ -1466,22 +1466,18 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         label("JENIS DARAH (TIDAK WAJIB)")
         body.addView(bloodGroup, LayoutParams(-1, dp(52)))
         button("Pulihkan daripada Backup") {
-            requestBackupPassword("Masukkan kata laluan backup") { password ->
-                val prefs = getSharedPreferences("medi_reminder", MODE_PRIVATE)
-                val uid = prefs.getString("owner_uid_lock", null)?.takeIf { it.isNotBlank() }
-                    ?: "local_" + UUID.randomUUID().toString()
-                prefs.edit().putString("owner_uid_lock", uid)
-                    .putString("local_device_owner_uid", uid).apply()
-                activeAccountUid = uid
-                pendingBackupPassword?.fill(0.toChar())
-                pendingBackupPassword = password
-                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                    addCategory(Intent.CATEGORY_OPENABLE)
-                    type = "*/*"
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-                startActivityForResult(intent, RESTORE_BACKUP)
+            val prefs = getSharedPreferences("medi_reminder", MODE_PRIVATE)
+            val uid = prefs.getString("owner_uid_lock", null)?.takeIf { it.isNotBlank() }
+                ?: "local_" + UUID.randomUUID().toString()
+            prefs.edit().putString("owner_uid_lock", uid)
+                .putString("local_device_owner_uid", uid).apply()
+            activeAccountUid = uid
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
+            startActivityForResult(intent, RESTORE_BACKUP)
         }
         button("Simpan Profil & Mula") {
             val fullName = name.text.toString().trim()
