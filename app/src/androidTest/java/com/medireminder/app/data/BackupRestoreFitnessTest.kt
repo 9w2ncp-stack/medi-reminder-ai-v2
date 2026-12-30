@@ -22,7 +22,6 @@ class BackupRestoreFitnessTest {
         val destination = inMemoryDatabase()
         val backup = File(context.cacheDir, "fitness-roundtrip-${System.nanoTime()}.backup")
         val uri = Uri.fromFile(backup)
-        val password = "Restore-Test-Password-2026".toCharArray()
 
         try {
             val patientId = 4101L
@@ -50,9 +49,9 @@ class BackupRestoreFitnessTest {
                 FitnessGoal(id = 5301L, patientId = patientId, goalType = "STEPS", targetValue = 6000.0, unit = "steps", period = "DAILY", startDate = "2026-12-19")
             )
 
-            BackupRestore.export(context, uri, source, password)
-            BackupRestore.restore(context, uri, destination, password, "restored-owner")
-            BackupRestore.restore(context, uri, destination, password, "restored-owner")
+            BackupRestore.export(context, uri, source)
+            BackupRestore.restore(context, uri, destination, "restored-owner")
+            BackupRestore.restore(context, uri, destination, "restored-owner")
 
             val sessions = destination.fitnessDao().allSessions()
             val metrics = destination.fitnessDao().allMetrics()
@@ -80,7 +79,6 @@ class BackupRestoreFitnessTest {
         val destination = inMemoryDatabase()
         val backup = File(context.cacheDir, "profile-collision-${System.nanoTime()}.backup")
         val uri = Uri.fromFile(backup)
-        val password = "Restore-Test-Password-2026".toCharArray()
 
         try {
             source.dao().addPatient(Patient(id = 6101L, name = "Original Profile", ownerUid = "owner-a"))
@@ -89,10 +87,10 @@ class BackupRestoreFitnessTest {
             )
             destination.dao().addPatient(Patient(id = 6101L, name = "Different Profile", ownerUid = "owner-b"))
 
-            BackupRestore.export(context, uri, source, password)
+            BackupRestore.export(context, uri, source)
 
             assertThrows(IllegalArgumentException::class.java) {
-                runBlocking { BackupRestore.restore(context, uri, destination, password, "owner-b") }
+                runBlocking { BackupRestore.restore(context, uri, destination, "owner-b") }
             }
             assertEquals(1, destination.dao().allPatients().size)
             assertTrue(destination.fitnessDao().allSessions().isEmpty())
@@ -110,7 +108,6 @@ class BackupRestoreFitnessTest {
         val destination = inMemoryDatabase()
         val backup = File(context.cacheDir, "medicine-image-roundtrip-${System.nanoTime()}.backup")
         val image = File(context.cacheDir, "medicine-source-${System.nanoTime()}.img")
-        val password = "Restore-Test-Password-2026".toCharArray()
         val imageBytes = byteArrayOf(10, 20, 30, 40, 50, 60)
 
         try {
@@ -121,8 +118,8 @@ class BackupRestoreFitnessTest {
                     time = "08:00", imagePath = image.absolutePath)
             )
 
-            BackupRestore.export(context, Uri.fromFile(backup), source, password)
-            BackupRestore.restore(context, Uri.fromFile(backup), destination, password, "new-device-owner")
+            BackupRestore.export(context, Uri.fromFile(backup), source)
+            BackupRestore.restore(context, Uri.fromFile(backup), destination, "new-device-owner")
 
             val restoredPatient = destination.dao().allPatients().single()
             val restoredMedicine = destination.dao().allMedicines().single()
