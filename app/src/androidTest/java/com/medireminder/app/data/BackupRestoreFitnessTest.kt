@@ -51,7 +51,7 @@ class BackupRestoreFitnessTest {
             )
 
             BackupRestore.export(context, uri, source, password)
-            BackupRestore.restore(context, uri, destination, password)
+            BackupRestore.restore(context, uri, destination, password, "restored-owner")
             BackupRestore.restore(context, uri, destination, password)
 
             val sessions = destination.fitnessDao().allSessions()
@@ -100,6 +100,42 @@ class BackupRestoreFitnessTest {
             source.close()
             destination.close()
             backup.delete()
+        }
+    }
+
+    @Test
+    fun medicineImageAndOwnerUidSurviveBackupRestore() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val source = inMemoryDatabase()
+        val destination = inMemoryDatabase()
+        val backup = File(context.cacheDir, "medicine-image-roundtrip-${System.nanoTime()}.backup")
+        val image = File(context.cacheDir, "medicine-source-${System.nanoTime()}.img")
+        val password = "Restore-Test-Password-2026".toCharArray()
+        val imageBytes = byteArrayOf(10, 20, 30, 40, 50, 60)
+
+        try {
+            image.writeBytes(imageBytes)
+            source.dao().addPatient(Patient(id = 7101L, name = "Image Test", ownerUid = "old-device-owner"))
+            source.dao().addMedicine(
+                Medicine(id = 7102L, patientId = 7101L, name = "Test Medicine", dose = "1 tablet",
+                    time = "08:00", imagePath = image.absolutePath)
+            )
+
+            BackupRestore.export(context, Uri.fromFile(backup), source, password)
+            BackupRestore.restore(context, Uri.fromFile(backup), destination, password, "new-device-owner")
+
+            val restoredPatient = destination.dao().allPatients().single()
+            val restoredMedicine = destination.dao().allMedicines().single()
+            assertEquals("new-device-owner", restoredPatient.ownerUid)
+            assertEquals("Test Medicine", restoredMedicine.name)
+            assertTrue(restoredMedicine.imagePath.isNotBlank())
+            assertTrue(File(restoredMedicine.imagePath).isFile)
+            assertTrue(imageBytes.contentEquals(File(restoredMedicine.imagePath).readBytes()))
+        } finally {
+            source.close()
+            destination.close()
+            backup.delete()
+            image.delete()
         }
     }
 
