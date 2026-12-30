@@ -1465,6 +1465,24 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         }
         label("JENIS DARAH (TIDAK WAJIB)")
         body.addView(bloodGroup, LayoutParams(-1, dp(52)))
+        button("Pulihkan daripada Backup") {
+            requestBackupPassword("Masukkan kata laluan backup") { password ->
+                val prefs = getSharedPreferences("medi_reminder", MODE_PRIVATE)
+                val uid = prefs.getString("owner_uid_lock", null)?.takeIf { it.isNotBlank() }
+                    ?: "local_" + UUID.randomUUID().toString()
+                prefs.edit().putString("owner_uid_lock", uid)
+                    .putString("local_device_owner_uid", uid).apply()
+                activeAccountUid = uid
+                pendingBackupPassword?.fill(0.toChar())
+                pendingBackupPassword = password
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                startActivityForResult(intent, RESTORE_BACKUP)
+            }
+        }
         button("Simpan Profil & Mula") {
             val fullName = name.text.toString().trim()
             if (fullName.isBlank()) { name.error = "Nama diperlukan"; return@button }
@@ -4388,9 +4406,21 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                         password.fill(0.toChar())
                         pendingBackupPassword = null
                     }
+                    val restoredUid = activeAccountUid ?: error("Profil pemilik belum tersedia.")
+                    val restoredProfiles = db.dao().patients(restoredUid).first().filter { !it.archived }
+                    val selected = restoredProfiles.firstOrNull()
+                    if (selected != null) {
+                        selectedPatientId = selected.id
+                        activeAccountName = selected.name
+                        getSharedPreferences("medi_reminder", MODE_PRIVATE).edit()
+                            .putLong("selected_patient_id", selected.id)
+                            .putLong("selected_patient_id_$restoredUid", selected.id)
+                            .putLong("offline_profile_patient_id_$restoredUid", selected.id)
+                            .apply()
+                    }
                     db.dao().allMedicines().forEach { ReminderScheduler.scheduleMedicine(this@MainActivity, it) }
                     db.dao().allAppointments().forEach { ReminderScheduler.scheduleAppointment(this@MainActivity, it) }
-                    runOnUiThread { Toast.makeText(this@MainActivity, "Data backup berjaya digabungkan. Data sedia ada tidak dipadam.", Toast.LENGTH_LONG).show() }
+                    runOnUiThread { if (selectedPatientId > 0L) showHome() else showFirstRunRegistration(); Toast.makeText(this@MainActivity, "Data backup berjaya dipulihkan. Semak profil dan rekod anda.", Toast.LENGTH_LONG).show() }
                 }
             } catch (e: Exception) {
                 runOnUiThread { Toast.makeText(this@MainActivity, "Gagal: ${e.message}", Toast.LENGTH_LONG).show() }
