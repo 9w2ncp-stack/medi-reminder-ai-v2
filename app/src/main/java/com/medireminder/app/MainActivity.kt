@@ -2825,7 +2825,7 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             }
             val kcal = fitnessWeightKg?.let { weight -> if (weight in 20.0..300.0) met * 3.5 * weight / 200.0 * (elapsed / 60.0) else null }
             fitnessCaloriesView?.text = kcal?.let { "%.0f kcal".format(Locale.US, it) } ?: "—"
-            fitnessStateView?.text = if (paused) "AKTIVITI DIJEDA" else "GPS SEDANG MEREKOD"
+            fitnessStateView?.text = if (paused) "AKTIVITI DIHENTIKAN SEMENTARA" else "GPS SEDANG MEREKOD"
             fitnessLiveMap?.evaluateJavascript("window.updateLiveRoute && window.updateLiveRoute(" + org.json.JSONObject.quote(route) + ")", null)
             if (finished) {
                 fitnessStateView?.text = "AKTIVITI DISIMPAN"
@@ -2959,9 +2959,9 @@ class MainActivity : FragmentActivity(), SensorEventListener {
                     try {
                         startService(command)
                         Toast.makeText(this@MainActivity, when (action) {
-                            FitnessTrackingService.ACTION_PAUSE -> "Arahan jeda dihantar."
-                            FitnessTrackingService.ACTION_RESUME -> "Arahan sambung dihantar."
-                            FitnessTrackingService.ACTION_STOP -> "Arahan henti dihantar."
+                            FitnessTrackingService.ACTION_PAUSE -> "Aktiviti dihentikan sementara."
+                            FitnessTrackingService.ACTION_RESUME -> "Aktiviti disambung semula."
+                            FitnessTrackingService.ACTION_STOP -> "Aktiviti ditamatkan."
                             else -> "Arahan dihantar."
                         }, Toast.LENGTH_SHORT).show()
                     } catch (error: Exception) {
@@ -2973,9 +2973,9 @@ class MainActivity : FragmentActivity(), SensorEventListener {
             }
             controls.addView(b, LayoutParams(0, dp(58), 1f).apply { rightMargin = dp(5) })
         }
-        control("JEDA", FitnessTrackingService.ACTION_PAUSE, Color.rgb(190, 125, 25))
-        control("SAMBUNG", FitnessTrackingService.ACTION_RESUME, Color.rgb(25, 118, 168))
-        control("HENTI", FitnessTrackingService.ACTION_STOP, Color.rgb(180, 45, 45))
+        control("HENTI SEMENTARA", FitnessTrackingService.ACTION_PAUSE, Color.rgb(190, 125, 25))
+        control("SAMBUNG SEMULA", FitnessTrackingService.ACTION_RESUME, Color.rgb(25, 118, 168))
+        control("TAMATKAN", FitnessTrackingService.ACTION_STOP, Color.rgb(180, 45, 45))
         body.addView(controls, LayoutParams(-1, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8); bottomMargin = dp(12) })
         if (!fitnessReceiverRegistered) {
             androidx.core.content.ContextCompat.registerReceiver(this, fitnessProgressReceiver,
