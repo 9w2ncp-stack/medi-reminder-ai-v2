@@ -139,7 +139,8 @@ object BackupRestore {
             ?: error("Tidak dapat membuka fail untuk simpanan")
     }
 
-    suspend fun restore(context: Context, uri: Uri, db: AppDatabase, password: CharArray) {
+    suspend fun restore(context: Context, uri: Uri, db: AppDatabase, password: CharArray, targetOwnerUid: String) {
+        require(targetOwnerUid.isNotBlank()) { "Profil pemilik peranti tidak sah." }
         val fileText = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
             ?: error("Tidak dapat membaca fail backup")
 
@@ -164,7 +165,7 @@ object BackupRestore {
         val patients = (0 until arr("patients").length()).map { i ->
             val o = arr("patients").getJSONObject(i)
             Patient(o.getLong("id"), o.getString("name"), o.optString("phone"),
-                o.optString("clinic"), o.optString("notes"), o.optBoolean("archived", false), o.optString("ownerUid", ""), o.optString("bloodGroup", ""), o.optString("emergencyContactName", ""), o.optString("emergencyContactPhone", ""))
+                o.optString("clinic"), o.optString("notes"), o.optBoolean("archived", false), targetOwnerUid, o.optString("bloodGroup", ""), o.optString("emergencyContactName", ""), o.optString("emergencyContactPhone", ""))
         }
 
         // Refuse ambiguous profile-ID collisions before writing files or database rows.
