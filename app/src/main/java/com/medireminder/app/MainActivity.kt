@@ -1981,9 +1981,159 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         menuButton("🩺", tr("Rekod Kesihatan", "Health Records"), tr("Masukkan bacaan kesihatan", "Record your health readings")) { showRecords() }
         menuButton("🧾", tr("Rawatan Susulan NCD", "NCD Follow-up Care"), tr("Rekod lawatan, BMI, ujian dan perubahan ubat", "Track visits, BMI, tests and medication changes")) { showNcdCare() }
         menuButton("📈", tr("Trend Kesihatan", "Health Trends"), tr("Lihat perubahan berdasarkan rekod tersimpan", "Monitor changes in your saved health records")) { showHealthTrends() }
+        menuButton("🛡️", "Risiko Kesihatan", "Semakan indikator risiko berdasarkan rekod profil ini") { showHealthRisk() }
         menuButton("🏃", tr("Kecergasan & Aktiviti", "Fitness & Activity"), tr("Jejak senaman, aktiviti dan sasaran kecergasan", "Track exercise, activity and fitness goals")) { showFitness() }
         menuButton("📊", tr("Laporan Kesihatan", "Health Reports"), tr("Lihat ringkasan rekod kesihatan", "View health record summaries")) { showHealthReport() }
         button(tr("Kembali ke Utama", "Back to Home")) { showHome() }
+    }
+
+    private fun showHealthRisk() {
+        base("Risiko Kesihatan")
+        card("Semakan pendidikan dan saringan awal sahaja — bukan diagnosis. Data diasingkan mengikut profil yang dipilih. Maklumat yang tiada tidak akan dianggarkan.")
+        if (selectedPatientId <= 0L) {
+            card("Pilih profil pesakit dahulu.")
+            button("Kembali") { goBack() }
+            return
+        }
+        button("Lengkapkan / Kemaskini Profil Risiko") { showHealthRiskProfileDialog() }
+        lifecycleScope.launch {
+            val visits = db.dao().ncdVisits(selectedPatientId).first().sortedBy { it.visitDate }
+            val history = db.dao().medicalHistory(selectedPatientId).first()
+            val records = db.dao().records(selectedPatientId).first()
+            val riskProfile = records.firstOrNull { it.category == "Profil Risiko Kesihatan" }
+            if (visits.isEmpty()) {
+                card("Belum ada rekod lawatan NCD. Masukkan berat, tinggi, ukur lilit pinggang, tekanan darah dan ujian gula melalui Rawatan Susulan NCD.")
+            } else {
+                val latest = visits.last()
+                fun bmiOf(v: NcdVisit): Double? = v.bmi ?: if ((v.weightKg ?: 0.0) > 0 && (v.heightCm ?: 0.0) > 0) v.weightKg!! / ((v.heightCm!! / 100.0) * (v.heightCm!! / 100.0)) else null
+                val bmi = bmiOf(latest)
+                val ratio = if ((latest.waistCm ?: 0.0) > 0 && (latest.heightCm ?: 0.0) > 0) latest.waistCm!! / latest.heightCm!! else null
+                label("RINGKASAN TERKINI · ${latest.visitDate}")
+                card("BMI: " + (bmi?.let { String.format(Locale.US, "%.1f kg/m²", it) } ?: "Belum direkodkan") +
+                    (bmi?.let { if (it >= 27.5) " · melepasi ambang saringan Asia 27.5" else if (it >= 23.0) " · dalam julat risiko meningkat Asia 23.0–27.4" else " · bawah ambang peningkatan Asia" } ?: ""))
+                card("Nisbah pinggang/tinggi: " + (ratio?.let { String.format(Locale.US, "%.2f", it) + if (it >= 0.5) " · melebihi panduan saringan 0.5" else " · bawah panduan saringan 0.5" } ?: "Belum cukup data"))
+                val bpAvailable = latest.systolic != null && latest.diastolic != null
+                card("Tekanan darah: " + if (bpAvailable) "${latest.systolic}/${latest.diastolic} mmHg" else "Belum direkodkan")
+                if (bpAvailable && (latest.systolic!! >= 140 || latest.diastolic!! >= 90)) card("Perhatian tekanan darah: bacaan ini tinggi. Ulang ukur ketika rehat dan bincang dengan klinik; satu bacaan sahaja tidak mengesahkan diagnosis.")
+                card("Glukosa: " + (latest.glucoseMmol?.let { String.format(Locale.US, "%.1f mmol/L", it) + if (latest.glucoseType.isNotBlank()) " (${latest.glucoseType})" else "" } ?: "Belum direkodkan"))
+                card("HbA1c: " + (latest.hba1cPercent?.let { String.format(Locale.US, "%.1f%%", it) } ?: "Belum direkodkan"))
+                label("FAKTOR & DATA KESIHATAN")
+                val known = history.map { it.condition.trim() }.filter { it.isNotBlank() }
+                card("Sejarah perubatan direkodkan: " + if (known.isEmpty()) "Tiada maklumat direkodkan." else known.joinToString("; "))
+                val riskContext = known.filter { term -> listOf("diabetes", "kencing manis", "hipertensi", "darah tinggi", "jantung", "strok", "kolesterol", "buah pinggang").any { term.contains(it, ignoreCase = true) } }
+                if (riskContext.isNotEmpty()) card("Keadaan berkaitan risiko yang terdapat dalam sejarah profil: " + riskContext.joinToString("; ") + ". Sahkan status semasa dengan doktor.")
+                val extra = records.filter { rec -> listOf("kolesterol", "lipid", "ldl", "hdl", "trigliserida", "merokok", "rokok").any { rec.category.contains(it, true) || rec.value.contains(it, true) } }
+                card("Rekod kesihatan tambahan berkaitan lipid/merokok: " + if (extra.isEmpty()) "Belum dikenal pasti dalam rekod." else extra.takeLast(8).joinToString("; ") { "${it.category}: ${it.value} ${it.unit} (${it.recordedAt})" })
+                val profileParts = riskProfile?.value?.split("|") ?: emptyList()
+                card("Profil risiko: umur " + (profileParts.getOrNull(0)?.takeIf { it.isNotBlank() } ?: "belum diisi") +
+                    "; jantina biologi " + (profileParts.getOrNull(1)?.takeIf { it.isNotBlank() } ?: "belum diisi") +
+                    "; status merokok " + (profileParts.getOrNull(2)?.takeIf { it.isNotBlank() } ?: "belum diisi") +
+                    "; sejarah keluarga " + (profileParts.getOrNull(3)?.takeIf { it.isNotBlank() } ?: "belum diisi") + ".")
+                card("Skor risiko kardiovaskular 10 tahun tidak dikira dalam paparan ini; penilaian klinikal memerlukan maklumat dan kaedah pengiraan yang disahkan.")
+                label("SEJARAH & PERUBAHAN")
+                card("Jumlah lawatan NCD: ${visits.size}")
+                val bmiTrend = visits.mapNotNull { v -> bmiOf(v)?.let { v.visitDate to it } }
+                if (bmiTrend.size >= 2) {
+                    val first = bmiTrend.first(); val last = bmiTrend.last()
+                    val delta = last.second - first.second
+                    card("Trend BMI: ${String.format(Locale.US, "%.1f", first.second)} → ${String.format(Locale.US, "%.1f", last.second)} kg/m². Perubahan ${if (delta >= 0) "+" else ""}${String.format(Locale.US, "%.1f", delta)} antara ${first.first} dan ${last.first}.")
+                } else card("Trend BMI memerlukan sekurang-kurangnya dua rekod berat dan tinggi.")
+                visits.takeLast(12).reversed().forEach { v ->
+                    val vBmi = bmiOf(v)?.let { String.format(Locale.US, "%.1f", it) } ?: "—"
+                    val vBp = if (v.systolic != null && v.diastolic != null) "${v.systolic}/${v.diastolic}" else "—"
+                    val vGlucose = v.glucoseMmol?.let { String.format(Locale.US, "%.1f", it) } ?: "—"
+                    card("${v.visitDate} · BMI $vBmi · BP $vBp · Glukosa $vGlucose")
+                }
+                label("CADANGAN TINDAKAN")
+                card("1. Rekod tekanan darah pada beberapa hari dan bawa catatan ke klinik.\n2. Lengkapkan ujian HbA1c, lipid dan pemeriksaan lain mengikut jadual doktor.\n3. Kekalkan aktiviti fizikal berkala, pemakanan seimbang dan pemantauan berat.\n4. Dapatkan penilaian klinik jika bacaan berulang kali luar julat. Jangan ubah atau hentikan ubat berdasarkan paparan ini.")
+            }
+        }
+        button("Buka Rekod NCD") { showNcdCare() }
+        button("Lihat Trend Kesihatan") { showHealthTrends() }
+        button("Kembali") { goBack() }
+    }
+
+    private fun showHealthRiskProfileDialog() {
+        if (selectedPatientId <= 0L) return
+        lifecycleScope.launch {
+            val existing = db.dao().records(selectedPatientId).first().firstOrNull { it.category == "Profil Risiko Kesihatan" }
+            val values = existing?.value?.split("|") ?: emptyList()
+            val age = values.getOrNull(0).orEmpty()
+            val sex = values.getOrNull(1).orEmpty()
+            val smoking = values.getOrNull(2).orEmpty()
+            val family = values.getOrNull(3).orEmpty()
+            runOnUiThread {
+                val layout = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(20), dp(8), dp(20), 0)
+                }
+                fun field(hintText: String, value: String, numeric: Boolean = false): EditText =
+                    EditText(this@MainActivity).apply {
+                        hint = hintText
+                        setText(value)
+                        textSize = 16f
+                        if (numeric) inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                        layout.addView(this, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+                    }
+                val ageInput = field("Umur (tahun)", age, true)
+                val sexInput = field("Jantina biologi (Lelaki / Perempuan)", sex)
+                val smokingInput = field("Status merokok (Tidak pernah / Bekas / Aktif)", smoking)
+                val familyInput = field("Sejarah keluarga: penyakit jantung / strok awal (Ya / Tidak / Tidak pasti)", family)
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Profil Risiko Kesihatan")
+                    .setMessage("Isi berdasarkan maklumat sebenar. Semua maklumat disimpan untuk profil pesakit yang sedang dipilih sahaja.")
+                    .setView(layout)
+                    .setNegativeButton("Batal", null)
+                    .setPositiveButton("Simpan", null)
+                    .create().also { dialog ->
+                        dialog.setOnShowListener {
+                            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                                val a = ageInput.text.toString().trim()
+                                val s = sexInput.text.toString().trim()
+                                val sm = smokingInput.text.toString().trim()
+                                val fam = familyInput.text.toString().trim()
+                                val ageNumber = a.toIntOrNull()
+                                if (a.isNotBlank() && (ageNumber == null || ageNumber !in 1..120)) {
+                                    ageInput.error = "Masukkan umur 1 hingga 120 tahun"
+                                    return@setOnClickListener
+                                }
+                                if (s.isNotBlank() && !s.equals("Lelaki", true) && !s.equals("Perempuan", true)) {
+                                    sexInput.error = "Pilih Lelaki atau Perempuan"
+                                    return@setOnClickListener
+                                }
+                                if (sm.isNotBlank() && listOf("Tidak pernah", "Bekas", "Aktif").none { it.equals(sm, true) }) {
+                                    smokingInput.error = "Isi: Tidak pernah, Bekas atau Aktif"
+                                    return@setOnClickListener
+                                }
+                                if (fam.isNotBlank() && listOf("Ya", "Tidak", "Tidak pasti").none { it.equals(fam, true) }) {
+                                    familyInput.error = "Isi: Ya, Tidak atau Tidak pasti"
+                                    return@setOnClickListener
+                                }
+                                dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
+                                lifecycleScope.launch {
+                                    val value = listOf(a, s, sm, fam).joinToString("|")
+                                    val saved = HealthRecord(
+                                        id = existing?.id ?: 0L,
+                                        patientId = selectedPatientId,
+                                        category = "Profil Risiko Kesihatan",
+                                        value = value,
+                                        unit = "",
+                                        recordedAt = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date()),
+                                        notes = "Umur, jantina biologi, status merokok dan sejarah keluarga"
+                                    )
+                                    if (existing == null) db.dao().addRecord(saved) else db.dao().updateRecord(saved)
+                                    runOnUiThread {
+                                        dialog.dismiss()
+                                        Toast.makeText(this@MainActivity, "Profil risiko berjaya disimpan.", Toast.LENGTH_SHORT).show()
+                                        showHealthRisk()
+                                    }
+                                }
+                            }
+                        }
+                        dialog.show()
+                    }
+            }
+        }
     }
 
     private fun showPatientSafetyHub() {
