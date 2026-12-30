@@ -28,10 +28,16 @@ object BackupRestore {
                     .put("clinic", it.clinic).put("notes", it.notes).put("archived", it.archived).put("ownerUid", it.ownerUid).put("bloodGroup", it.bloodGroup).put("emergencyContactName", it.emergencyContactName).put("emergencyContactPhone", it.emergencyContactPhone)) }
             })
             .put("medicines", JSONArray().apply {
-                dao.allMedicines().forEach { put(JSONObject()
-                    .put("id", it.id).put("patientId", it.patientId).put("name", it.name)
-                    .put("dose", it.dose).put("time", it.time).put("instructions", it.instructions)
-                    .put("active", it.active).put("startDate", it.startDate)) }
+                dao.allMedicines().forEach { medicine ->
+                    val imageFile = medicine.imagePath.takeIf { it.isNotBlank() }?.let(::File)
+                    val imageBase64 = if (imageFile != null && imageFile.isFile && imageFile.canRead())
+                        Base64.encodeToString(imageFile.readBytes(), Base64.NO_WRAP) else ""
+                    put(JSONObject()
+                        .put("id", medicine.id).put("patientId", medicine.patientId).put("name", medicine.name)
+                        .put("dose", medicine.dose).put("time", medicine.time).put("instructions", medicine.instructions)
+                        .put("active", medicine.active).put("startDate", medicine.startDate)
+                        .put("imageBase64", imageBase64))
+                }
             })
             .put("appointments", JSONArray().apply {
                 dao.allAppointments().forEach { put(JSONObject()
@@ -157,6 +163,7 @@ object BackupRestore {
         require(version == 1 || version == PAYLOAD_VERSION) { "Versi backup tidak disokong." }
 
         val stagedDocumentFiles = mutableListOf<File>()
+        val stagedMedicineImageFiles = mutableListOf<File>()
         try {
         fun arr(name: String) = root.optJSONArray(name) ?: JSONArray()
         fun nullableLong(o: JSONObject, key: String): Long? =
@@ -187,8 +194,20 @@ object BackupRestore {
 
         val medicines = (0 until arr("medicines").length()).map { i ->
             val o = arr("medicines").getJSONObject(i)
+            val imageBase64 = o.optString("imageBase64", "")
+            val imagePath = if (imageBase64.isNotBlank()) {
+                val bytes = runCatching { Base64.decode(imageBase64, Base64.DEFAULT) }
+                    .getOrElse { throw IllegalArgumentException("Data gambar ubat dalam backup tidak sah.") }
+                require(bytes.isNotEmpty()) { "Fail gambar ubat dalam backup kosong." }
+                val folder = File(context.filesDir, "medicine_images").apply { mkdirs() }
+                val file = File(folder, "restored_medicine_" + o.getLong("id") + "_" + System.currentTimeMillis() + "_" + System.nanoTime() + ".img")
+                file.writeBytes(bytes)
+                stagedMedicineImageFiles.add(file)
+                file.absolutePath
+            } else ""
             Medicine(o.getLong("id"), o.getLong("patientId"), o.getString("name"),
-                o.optString("dose"), o.optString("time"), o.optString("instructions"), o.optBoolean("active", true), o.optString("startDate", ""))
+                o.optString("dose"), o.optString("time"), o.optString("instructions"),
+                o.optBoolean("active", true), o.optString("startDate", ""), imagePath)
         }
         val appointments = (0 until arr("appointments").length()).map { i ->
             val o = arr("appointments").getJSONObject(i)
@@ -389,6 +408,7 @@ object BackupRestore {
         }
         } catch (failure: Throwable) {
             stagedDocumentFiles.forEach { runCatching { it.delete() } }
+            stagedMedicineImageFiles.forEach { runCatching { it.delete() } }
             throw failure
         }
     }
