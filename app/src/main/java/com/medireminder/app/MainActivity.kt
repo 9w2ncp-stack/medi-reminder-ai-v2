@@ -1981,9 +1981,44 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         menuButton("🩺", tr("Rekod Kesihatan", "Health Records"), tr("Masukkan bacaan kesihatan", "Record your health readings")) { showRecords() }
         menuButton("🧾", tr("Rawatan Susulan NCD", "NCD Follow-up Care"), tr("Rekod lawatan, BMI, ujian dan perubahan ubat", "Track visits, BMI, tests and medication changes")) { showNcdCare() }
         menuButton("📈", tr("Trend Kesihatan", "Health Trends"), tr("Lihat perubahan berdasarkan rekod tersimpan", "Monitor changes in your saved health records")) { showHealthTrends() }
+        menuButton("🛡️", "Risiko Kesihatan", "Semakan indikator risiko berdasarkan rekod profil ini") { showHealthRisk() }
         menuButton("🏃", tr("Kecergasan & Aktiviti", "Fitness & Activity"), tr("Jejak senaman, aktiviti dan sasaran kecergasan", "Track exercise, activity and fitness goals")) { showFitness() }
         menuButton("📊", tr("Laporan Kesihatan", "Health Reports"), tr("Lihat ringkasan rekod kesihatan", "View health record summaries")) { showHealthReport() }
         button(tr("Kembali ke Utama", "Back to Home")) { showHome() }
+    }
+
+    private fun showHealthRisk() {
+        base("Risiko Kesihatan")
+        card("Semakan pendidikan dan saringan awal sahaja — bukan diagnosis. Analisis hanya menggunakan rekod profil yang sedang dipilih. Maklumat yang tiada akan ditandakan sebagai belum direkodkan.")
+        if (selectedPatientId <= 0L) {
+            card("Pilih profil pesakit dahulu untuk melihat semakan risiko.")
+            button("Kembali") { goBack() }
+            return
+        }
+        lifecycleScope.launch {
+            val visits = db.dao().ncdVisits(selectedPatientId).first()
+            if (visits.isEmpty()) {
+                card("Belum ada rekod NCD untuk profil ini. Tambah bacaan berat, tinggi, ukur lilit pinggang, tekanan darah dan glukosa melalui Rawatan Susulan NCD.")
+            } else {
+                val latest = visits.first()
+                val bmi = latest.bmi ?: if ((latest.weightKg ?: 0.0) > 0 && (latest.heightCm ?: 0.0) > 0) {
+                    latest.weightKg!! / ((latest.heightCm!! / 100.0) * (latest.heightCm!! / 100.0))
+                } else null
+                val ratio = if ((latest.waistCm ?: 0.0) > 0 && (latest.heightCm ?: 0.0) > 0) latest.waistCm!! / latest.heightCm!! else null
+                card("Rekod terkini: ${latest.visitDate}")
+                card("BMI: " + (bmi?.let { String.format(Locale.US, "%.1f", it) } ?: "Belum direkodkan") +
+                    (bmi?.let { if (it >= 27.5) " — tinggi (ambang Asia)" else if (it >= 23.0) " — meningkat (ambang Asia)" else " — bawah ambang peningkatan Asia" } ?: ""))
+                card("Nisbah pinggang/tinggi: " + (ratio?.let { String.format(Locale.US, "%.2f", it) + if (it >= 0.5) " — melebihi panduan saringan 0.5" else " — bawah panduan saringan 0.5" } ?: "Belum cukup data"))
+                val bp = if (latest.systolic != null && latest.diastolic != null) "${latest.systolic}/${latest.diastolic} mmHg" else "Belum direkodkan"
+                card("Tekanan darah: $bp" + if (latest.systolic != null && latest.diastolic != null && (latest.systolic >= 140 || latest.diastolic >= 90)) " — bacaan tinggi, ulang ukur dan dapatkan penilaian klinik." else "")
+                card("Glukosa: " + (latest.glucoseMmol?.let { String.format(Locale.US, "%.1f mmol/L", it) + " (" + latest.glucoseType + ")" } ?: "Belum direkodkan"))
+                card("HbA1c: " + (latest.hba1cPercent?.let { String.format(Locale.US, "%.1f%%", it) } ?: "Belum direkodkan"))
+                card("Umur, jantina biologi dan status merokok: Belum tersedia dalam profil — risiko kardiovaskular keseluruhan tidak boleh dianggarkan dengan lengkap.")
+                card("Cadangan: rekod bacaan tekanan darah secara berkala, lengkapkan ujian gula/HbA1c dan lipid mengikut nasihat klinik, ukur pinggang dengan kaedah konsisten, serta bincang keputusan luar julat dengan petugas kesihatan. Jangan ubah ubat berdasarkan paparan ini.")
+                card("Sejarah: ${visits.size} rekod NCD tersedia. Paparan ini menggunakan rekod terbaru sahaja; trend boleh dilihat di Trend Kesihatan.")
+            }
+        }
+        button("Kembali") { goBack() }
     }
 
     private fun showPatientSafetyHub() {
