@@ -1,0 +1,1 @@
+Trigger CI after fixing emulator test status capture.
