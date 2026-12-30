@@ -1989,42 +1989,56 @@ class MainActivity : FragmentActivity(), SensorEventListener {
 
     private fun showHealthRisk() {
         base("Risiko Kesihatan")
-        card("Semakan pendidikan dan saringan awal sahaja — bukan diagnosis. Analisis hanya menggunakan rekod profil yang sedang dipilih. Maklumat yang tiada akan ditandakan sebagai belum direkodkan.")
+        card("Semakan pendidikan dan saringan awal sahaja — bukan diagnosis. Data diasingkan mengikut profil yang dipilih. Maklumat yang tiada tidak akan dianggarkan.")
         if (selectedPatientId <= 0L) {
-            card("Pilih profil pesakit dahulu untuk melihat semakan risiko.")
+            card("Pilih profil pesakit dahulu.")
             button("Kembali") { goBack() }
             return
         }
         lifecycleScope.launch {
-            val visits = db.dao().ncdVisits(selectedPatientId).first()
+            val visits = db.dao().ncdVisits(selectedPatientId).first().sortedBy { it.visitDate }
+            val history = db.dao().medicalHistory(selectedPatientId).first()
+            val records = db.dao().records(selectedPatientId).first()
             if (visits.isEmpty()) {
-                card("Belum ada rekod NCD untuk profil ini. Tambah bacaan melalui Rawatan Susulan NCD.")
+                card("Belum ada rekod lawatan NCD. Masukkan berat, tinggi, ukur lilit pinggang, tekanan darah dan ujian gula melalui Rawatan Susulan NCD.")
             } else {
-                val latest = visits.first()
-                val bmi = latest.bmi ?: if ((latest.weightKg ?: 0.0) > 0 && (latest.heightCm ?: 0.0) > 0) {
-                    latest.weightKg!! / ((latest.heightCm!! / 100.0) * (latest.heightCm!! / 100.0))
-                } else null
+                val latest = visits.last()
+                fun bmiOf(v: NcdVisit): Double? = v.bmi ?: if ((v.weightKg ?: 0.0) > 0 && (v.heightCm ?: 0.0) > 0) v.weightKg!! / ((v.heightCm!! / 100.0) * (v.heightCm!! / 100.0)) else null
+                val bmi = bmiOf(latest)
                 val ratio = if ((latest.waistCm ?: 0.0) > 0 && (latest.heightCm ?: 0.0) > 0) latest.waistCm!! / latest.heightCm!! else null
-                card("RINGKASAN TERKINI · ${latest.visitDate}")
+                label("RINGKASAN TERKINI · ${latest.visitDate}")
                 card("BMI: " + (bmi?.let { String.format(Locale.US, "%.1f kg/m²", it) } ?: "Belum direkodkan") +
-                    if (bmi != null) " — tafsiran dewasa memerlukan pengesahan umur; bukan diagnosis." else "")
-                card("Nisbah pinggang/tinggi: " + (ratio?.let { String.format(Locale.US, "%.2f", it) + if (it >= 0.5) " — melebihi panduan saringan 0.5." else " — di bawah panduan saringan 0.5." } ?: "Belum cukup data"))
+                    (bmi?.let { if (it >= 27.5) " · melepasi ambang saringan Asia 27.5" else if (it >= 23.0) " · dalam julat risiko meningkat Asia 23.0–27.4" else " · bawah ambang peningkatan Asia" } ?: ""))
+                card("Nisbah pinggang/tinggi: " + (ratio?.let { String.format(Locale.US, "%.2f", it) + if (it >= 0.5) " · melebihi panduan saringan 0.5" else " · bawah panduan saringan 0.5" } ?: "Belum cukup data"))
                 val bpAvailable = latest.systolic != null && latest.diastolic != null
-                val bpText = if (bpAvailable) "${latest.systolic}/${latest.diastolic} mmHg" else "Belum direkodkan"
-                card("Tekanan darah: $bpText" + if (bpAvailable && (latest.systolic!! >= 140 || latest.diastolic!! >= 90)) " — bacaan dalam julat tinggi; ulang ukur dengan teknik betul dan dapatkan penilaian klinik." else "")
+                card("Tekanan darah: " + if (bpAvailable) "${latest.systolic}/${latest.diastolic} mmHg" else "Belum direkodkan")
+                if (bpAvailable && (latest.systolic!! >= 140 || latest.diastolic!! >= 90)) card("Perhatian tekanan darah: bacaan ini tinggi. Ulang ukur ketika rehat dan bincang dengan klinik; satu bacaan sahaja tidak mengesahkan diagnosis.")
                 card("Glukosa: " + (latest.glucoseMmol?.let { String.format(Locale.US, "%.1f mmol/L", it) + if (latest.glucoseType.isNotBlank()) " (${latest.glucoseType})" else "" } ?: "Belum direkodkan"))
                 card("HbA1c: " + (latest.hba1cPercent?.let { String.format(Locale.US, "%.1f%%", it) } ?: "Belum direkodkan"))
-                card("Data belum tersedia: umur, jantina biologi, status merokok dan keputusan lipid. Oleh itu, skor risiko kardiovaskular menyeluruh tidak dikira.")
-                card("Cadangan: rekod tekanan darah pada masa berlainan, lengkapkan ujian gula/HbA1c dan lipid mengikut nasihat klinik, serta bincang bacaan luar julat dengan petugas kesihatan. Jangan ubah atau hentikan ubat berdasarkan paparan ini.")
-                card("SEJARAH PEMERIKSAAN · ${visits.size} rekod")
-                visits.forEach { visit ->
-                    val visitBmi = visit.bmi ?: if ((visit.weightKg ?: 0.0) > 0 && (visit.heightCm ?: 0.0) > 0) {
-                        visit.weightKg!! / ((visit.heightCm!! / 100.0) * (visit.heightCm!! / 100.0))
-                    } else null
-                    val visitBp = if (visit.systolic != null && visit.diastolic != null) "${visit.systolic}/${visit.diastolic} mmHg" else "BP —"
-                    val visitGlucose = visit.glucoseMmol?.let { String.format(Locale.US, "%.1f mmol/L", it) } ?: "Glukosa —"
-                    card("${visit.visitDate}  ·  BMI ${visitBmi?.let { String.format(Locale.US, "%.1f", it) } ?: "—"}  ·  $visitBp  ·  $visitGlucose")
+                label("FAKTOR & DATA KESIHATAN")
+                val known = history.map { it.condition.trim() }.filter { it.isNotBlank() }
+                card("Sejarah perubatan direkodkan: " + if (known.isEmpty()) "Tiada maklumat direkodkan." else known.joinToString("; "))
+                val riskContext = known.filter { term -> listOf("diabetes", "kencing manis", "hipertensi", "darah tinggi", "jantung", "strok", "kolesterol", "buah pinggang").any { term.contains(it, ignoreCase = true) } }
+                if (riskContext.isNotEmpty()) card("Keadaan berkaitan risiko yang terdapat dalam sejarah profil: " + riskContext.joinToString("; ") + ". Sahkan status semasa dengan doktor.")
+                val extra = records.filter { rec -> listOf("kolesterol", "lipid", "ldl", "hdl", "trigliserida", "merokok", "rokok").any { rec.category.contains(it, true) || rec.value.contains(it, true) } }
+                card("Rekod kesihatan tambahan berkaitan lipid/merokok: " + if (extra.isEmpty()) "Belum dikenal pasti dalam rekod." else extra.takeLast(8).joinToString("; ") { "${it.category}: ${it.value} ${it.unit} (${it.recordedAt})" })
+                card("Umur, jantina biologi dan status merokok berstruktur belum tersedia. Skor risiko kardiovaskular 10 tahun tidak dikira.")
+                label("SEJARAH & PERUBAHAN")
+                card("Jumlah lawatan NCD: ${visits.size}")
+                val bmiTrend = visits.mapNotNull { v -> bmiOf(v)?.let { v.visitDate to it } }
+                if (bmiTrend.size >= 2) {
+                    val first = bmiTrend.first(); val last = bmiTrend.last()
+                    val delta = last.second - first.second
+                    card("Trend BMI: ${String.format(Locale.US, "%.1f", first.second)} → ${String.format(Locale.US, "%.1f", last.second)} kg/m². Perubahan ${if (delta >= 0) "+" else ""}${String.format(Locale.US, "%.1f", delta)} antara ${first.first} dan ${last.first}.")
+                } else card("Trend BMI memerlukan sekurang-kurangnya dua rekod berat dan tinggi.")
+                visits.takeLast(12).reversed().forEach { v ->
+                    val vBmi = bmiOf(v)?.let { String.format(Locale.US, "%.1f", it) } ?: "—"
+                    val vBp = if (v.systolic != null && v.diastolic != null) "${v.systolic}/${v.diastolic}" else "—"
+                    val vGlucose = v.glucoseMmol?.let { String.format(Locale.US, "%.1f", it) } ?: "—"
+                    card("${v.visitDate} · BMI $vBmi · BP $vBp · Glukosa $vGlucose")
                 }
+                label("CADANGAN TINDAKAN")
+                card("1. Rekod tekanan darah pada beberapa hari dan bawa catatan ke klinik.\n2. Lengkapkan ujian HbA1c, lipid dan pemeriksaan lain mengikut jadual doktor.\n3. Kekalkan aktiviti fizikal berkala, pemakanan seimbang dan pemantauan berat.\n4. Dapatkan penilaian klinik jika bacaan berulang kali luar julat. Jangan ubah atau hentikan ubat berdasarkan paparan ini.")
             }
         }
         button("Buka Rekod NCD") { showNcdCare() }
