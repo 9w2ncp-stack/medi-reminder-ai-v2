@@ -3723,27 +3723,99 @@ class MainActivity : FragmentActivity(), SensorEventListener {
 
     private fun showHealthTrends() {
         if (!requirePatient()) return
-        base("Trend Kesihatan")
-        card("Paparan ini hanya menunjukkan rekod yang dimasukkan. Ia bukan diagnosis dan tidak mengubah rawatan.")
-        lifecycleScope.launch {
-            val records = db.dao().records(selectedPatientId).first()
-            runOnUiThread {
-                if (records.isEmpty()) card("Belum ada rekod untuk membina trend.")
-                records.groupBy { it.category }.toSortedMap().forEach { (category, values) ->
-                    label(category)
-                    values.sortedBy { it.recordedAt }.takeLast(12).forEach { record ->
-                        card("${record.recordedAt}: ${record.value} ${record.unit}")
-                    }
-                    val chronological = values.sortedBy { it.recordedAt }
-                    val numeric = chronological.mapNotNull { it.value.replace(',', '.').toDoubleOrNull() }
-                    if (numeric.size >= 2) {
-                        val change = numeric.last() - numeric.first()
-                        card("Perubahan antara rekod terawal dan terkini: " + String.format(Locale.getDefault(), "%.2f", change) + " (unit ikut rekod).")
+        var periodDays = 30
+        fun render() {
+            base("Trend Kesihatan")
+            card("Graf menggunakan rekod sebenar yang telah disimpan untuk profil aktif sahaja. Trend bukan diagnosis dan tidak mengubah rawatan.")
+            button("Tempoh: " + when (periodDays) { 7 -> "7 hari"; 30 -> "30 hari"; 90 -> "3 bulan"; else -> "1 tahun" }) {
+                val labels = arrayOf("7 hari", "30 hari", "3 bulan", "1 tahun")
+                AlertDialog.Builder(this@MainActivity).setTitle("Pilih tempoh trend")
+                    .setSingleChoiceItems(labels, when (periodDays) { 7 -> 0; 30 -> 1; 90 -> 2; else -> 3 }) { dialog, which ->
+                        periodDays = when (which) { 0 -> 7; 1 -> 30; 2 -> 90; else -> 365 }
+                        dialog.dismiss(); render()
+                    }.setNegativeButton("Batal", null).show()
+            }
+            lifecycleScope.launch {
+                val records = db.dao().records(selectedPatientId).first()
+                val visits = db.dao().ncdVisits(selectedPatientId).first()
+                val cutoff = java.util.Calendar.getInstance().apply { add(java.util.Calendar.DAY_OF_YEAR, -periodDays) }.time
+                val dateParser = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+                fun dateOf(raw: String): java.util.Date? = runCatching { dateParser.parse(raw.take(10)) }.getOrNull()
+                fun inRange(raw: String): Boolean = dateOf(raw)?.let { !it.before(cutoff) } == true
+                data class Point(val date: String, val value: Double)
+                data class Metric(val title: String, val unit: String, val points: List<Point>)
+                val metrics = mutableListOf<Metric>()
+                fun recordPoints(vararg keys: String): List<Point> = records.filter { r ->
+                    val category = r.category.lowercase(Locale.ROOT)
+                    keys.any { category.contains(it) } && inRange(r.recordedAt)
+                }.mapNotNull { r ->
+                    Regex("""-?\d+(?:[.,]\d+)?""").find(r.value)?.value?.replace(',', '.')?.toDoubleOrNull()
+                        ?.let { Point(r.recordedAt.take(10), it) }
+                }.sortedBy { it.date }
+                fun visitPoints(values: List<Pair<String, Double?>>): List<Point> = values.mapNotNull { (date, value) ->
+                    if (value != null && inRange(date)) Point(date.take(10), value) else null
+                }.sortedBy { it.date }
+                val sys = visitPoints(visits.map { it.visitDate to it.systolic?.toDouble() })
+                val dia = visitPoints(visits.map { it.visitDate to it.diastolic?.toDouble() })
+                if (sys.isNotEmpty()) metrics += Metric("Tekanan darah sistolik", "mmHg", sys)
+                if (dia.isNotEmpty()) metrics += Metric("Tekanan darah diastolik", "mmHg", dia)
+                val glucose = visitPoints(visits.map { it.visitDate to it.glucoseMmol }) + recordPoints("glukosa", "gula darah")
+                if (glucose.isNotEmpty()) metrics += Metric("Glukosa", "mmol/L atau unit rekod", glucose.sortedBy { it.date })
+                val weight = visitPoints(visits.map { it.visitDate to it.weightKg }) + recordPoints("berat")
+                if (weight.isNotEmpty()) metrics += Metric("Berat badan", "kg atau unit rekod", weight.sortedBy { it.date })
+                val bmi = visitPoints(visits.map { it.visitDate to it.bmi }) + recordPoints("bmi")
+                if (bmi.isNotEmpty()) metrics += Metric("BMI", "kg/m²", bmi.sortedBy { it.date })
+                val pulse = visitPoints(visits.map { it.visitDate to it.pulseBpm?.toDouble() }) + recordPoints("nadi", "pulse")
+                if (pulse.isNotEmpty()) metrics += Metric("Nadi", "bpm", pulse.sortedBy { it.date })
+                val cholesterol = recordPoints("kolesterol", "cholesterol")
+                if (cholesterol.isNotEmpty()) metrics += Metric("Kolesterol", "unit rekod", cholesterol)
+                val uric = recordPoints("asid urik", "uric acid", "uric")
+                if (uric.isNotEmpty()) metrics += Metric("Asid urik", "unit rekod", uric)
+                runOnUiThread {
+                    if (metrics.isEmpty()) card("Tiada bacaan kesihatan dalam tempoh dipilih. Rekod sebenar yang tersedia akan dipaparkan di sini.")
+                    metrics.forEach { metric ->
+                        label(metric.title + " · " + metric.unit)
+                        val chart = object : android.view.View(this@MainActivity) {
+                            private val line = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.rgb(35, 125, 190); strokeWidth = dp(2).toFloat(); style = android.graphics.Paint.Style.STROKE }
+                            private val grid = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.LTGRAY; strokeWidth = dp(1).toFloat() }
+                            private val dot = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.rgb(35, 125, 190); style = android.graphics.Paint.Style.FILL }
+                            private val textPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.DKGRAY; textSize = dp(11).toFloat() }
+                            override fun onDraw(canvas: android.graphics.Canvas) {
+                                super.onDraw(canvas)
+                                val left = dp(42).toFloat(); val right = width - dp(12).toFloat()
+                                val top = dp(18).toFloat(); val bottom = height - dp(28).toFloat()
+                                if (metric.points.isEmpty() || right <= left || bottom <= top) return
+                                val min = metric.points.minOf { it.value }; val max = metric.points.maxOf { it.value }
+                                val span = (max - min).takeIf { it > 0.000001 } ?: 1.0
+                                repeat(4) { n ->
+                                    val y = top + (bottom - top) * n / 3f
+                                    canvas.drawLine(left, y, right, y, grid)
+                                    canvas.drawText(String.format(Locale.US, "%.1f", max - span * n / 3.0), 0f, y + dp(4), textPaint)
+                                }
+                                val path = android.graphics.Path()
+                                metric.points.forEachIndexed { index, point ->
+                                    val x = if (metric.points.size == 1) (left + right) / 2f else left + (right - left) * index / (metric.points.size - 1)
+                                    val y = bottom - ((point.value - min) / span * (bottom - top)).toFloat()
+                                    if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                                    canvas.drawCircle(x, y, dp(3).toFloat(), dot)
+                                }
+                                canvas.drawPath(path, line)
+                                canvas.drawText(metric.points.first().date, left, height - dp(7).toFloat(), textPaint)
+                                val last = metric.points.last().date
+                                canvas.drawText(last, maxOf(left, right - textPaint.measureText(last)), height - dp(7).toFloat(), textPaint)
+                            }
+                        }
+                        chart.layoutParams = LayoutParams(-1, dp(170))
+                        chart.contentDescription = "Graf " + metric.title + ", " + metric.points.size + " rekod"
+                        body.addView(chart)
+                        val first = metric.points.first(); val latest = metric.points.last()
+                        card("Bilangan rekod: " + metric.points.size + "\nAwal: " + first.date + " · " + String.format(Locale.getDefault(), "%.2f", first.value) + "\nTerkini: " + latest.date + " · " + String.format(Locale.getDefault(), "%.2f", latest.value))
                     }
                 }
             }
+            button("Kembali") { goBack() }
         }
-        button("Kembali") { goBack() }
+        render()
     }
 
     private fun showMedicineStock() {
