@@ -52,6 +52,8 @@ class FitnessTrackingService : Service() {
     private var lastLocation: Location? = null
     private var tracking = false
     private var paused = false
+    private var pausedDurationMillis = 0L
+    private var pauseStartedAtMillis = 0L
     private var movingMillis = 0L
     private var lastMovingAt = 0L
     private var elevationGainMeters = 0.0
@@ -92,6 +94,7 @@ class FitnessTrackingService : Service() {
                 route.add(location)
                 lastLocation = location
                 updateNotification()
+                publishProgress()
             }
         }
     }
@@ -103,15 +106,20 @@ class FitnessTrackingService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_PAUSE -> {
+                if (!paused) pauseStartedAtMillis = System.currentTimeMillis()
                 paused = true
                 lastMovingAt = 0L
                 updateNotification()
+                publishProgress()
                 return START_NOT_STICKY
             }
             ACTION_RESUME -> {
+                if (paused && pauseStartedAtMillis > 0L) pausedDurationMillis += (System.currentTimeMillis() - pauseStartedAtMillis).coerceAtLeast(0L)
+                pauseStartedAtMillis = 0L
                 paused = false
                 lastLocation = null
                 updateNotification()
+                publishProgress()
                 return START_NOT_STICKY
             }
             ACTION_START -> {
@@ -144,6 +152,7 @@ class FitnessTrackingService : Service() {
         try {
             fusedLocation.requestLocationUpdates(request, locationCallback, Looper.getMainLooper())
             tracking = true
+            publishProgress()
         } catch (_: SecurityException) {
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
@@ -170,7 +179,8 @@ class FitnessTrackingService : Service() {
                     .put("timestampMillis", point.time))
             }
         }.toString()
-        val duration = ((endedAt - startedAtMillis).coerceAtLeast(0L)) / 1000L
+        if (paused && pauseStartedAtMillis > 0L) pausedDurationMillis += (endedAt - pauseStartedAtMillis).coerceAtLeast(0L)
+        val duration = ((endedAt - startedAtMillis - pausedDurationMillis).coerceAtLeast(0L)) / 1000L
         val movingSeconds = (movingMillis / 1000L).coerceAtMost(duration)
         serviceScope.launch {
             var database: AppDatabase? = null
@@ -226,6 +236,7 @@ class FitnessTrackingService : Service() {
                     )
                 )
             } finally {
+                publishProgress(finished = true)
                 database?.close()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
@@ -268,6 +279,26 @@ class FitnessTrackingService : Service() {
         }.getOrDefault("")
     }
 
+    private fun routeJson(): String = JSONArray().apply {
+        route.forEach { point -> put(JSONObject().put("lat", point.latitude).put("lon", point.longitude)) }
+    }.toString()
+
+    private fun publishProgress(finished: Boolean = false) {
+        val activePause = if (paused && pauseStartedAtMillis > 0L) (System.currentTimeMillis() - pauseStartedAtMillis).coerceAtLeast(0L) else 0L
+        val elapsed = ((System.currentTimeMillis() - startedAtMillis - pausedDurationMillis - activePause).coerceAtLeast(0L)) / 1000L
+        val averageSpeed = if (elapsed > 0) totalDistanceMeters / elapsed * 3.6 else 0.0
+        val update = Intent(ACTION_PROGRESS).setPackage(packageName).apply {
+            putExtra(EXTRA_ACTIVITY_TYPE, activityType)
+            putExtra(EXTRA_DISTANCE_METERS, totalDistanceMeters)
+            putExtra(EXTRA_ELAPSED_SECONDS, elapsed)
+            putExtra(EXTRA_SPEED_KMH, lastLocation?.let { location -> if (location.hasSpeed()) location.speed.toDouble() * 3.6 else averageSpeed } ?: averageSpeed)
+            putExtra(EXTRA_PAUSED, paused)
+            putExtra(EXTRA_FINISHED, finished)
+            putExtra(EXTRA_ROUTE_JSON, routeJson())
+        }
+        sendBroadcast(update)
+    }
+
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = getSystemService(NotificationManager::class.java)
@@ -292,10 +323,10 @@ class FitnessTrackingService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_mylocation)
             .setContentTitle("MYMEDIVIA · $activityType")
-            .setContentText(if (paused) "Aktiviti dijeda" else "GPS aktif · " + String.format(Locale.US, "%.2f km", totalDistanceMeters / 1000.0))
+            .setContentText(if (paused) "Aktiviti dihentikan sementara" else "GPS aktif · " + String.format(Locale.US, "%.2f km", totalDistanceMeters / 1000.0))
             .setOngoing(true)
-            .addAction(if (paused) android.R.drawable.ic_media_play else android.R.drawable.ic_media_pause, if (paused) "Sambung" else "Jeda", togglePendingIntent)
-            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Henti", stopPendingIntent)
+            .addAction(if (paused) android.R.drawable.ic_media_play else android.R.drawable.ic_media_pause, if (paused) "Sambung semula" else "Henti sementara", togglePendingIntent)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Tamatkan", stopPendingIntent)
             .build()
     }
 
@@ -317,6 +348,13 @@ class FitnessTrackingService : Service() {
         const val ACTION_STOP = "com.medireminder.app.fitness.STOP"
         const val ACTION_PAUSE = "com.medireminder.app.fitness.PAUSE"
         const val ACTION_RESUME = "com.medireminder.app.fitness.RESUME"
+        const val ACTION_PROGRESS = "com.medireminder.app.fitness.PROGRESS"
+        const val EXTRA_DISTANCE_METERS = "fitness_distance_meters"
+        const val EXTRA_ELAPSED_SECONDS = "fitness_elapsed_seconds"
+        const val EXTRA_SPEED_KMH = "fitness_speed_kmh"
+        const val EXTRA_PAUSED = "fitness_paused"
+        const val EXTRA_FINISHED = "fitness_finished"
+        const val EXTRA_ROUTE_JSON = "fitness_route_json"
         const val EXTRA_PATIENT_ID = "fitness_patient_id"
         const val EXTRA_ACTIVITY_TYPE = "fitness_activity_type"
         const val META_PREFIX = "MYMEDIVIA_FITNESS_META:"
