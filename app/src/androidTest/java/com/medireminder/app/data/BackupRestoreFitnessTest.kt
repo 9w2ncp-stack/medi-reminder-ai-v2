@@ -52,7 +52,7 @@ class BackupRestoreFitnessTest {
 
             BackupRestore.export(context, uri, source, password)
             BackupRestore.restore(context, uri, destination, password, "restored-owner")
-            BackupRestore.restore(context, uri, destination, password)
+            BackupRestore.restore(context, uri, destination, password, "restored-owner")
 
             val sessions = destination.fitnessDao().allSessions()
             val metrics = destination.fitnessDao().allMetrics()
@@ -92,7 +92,7 @@ class BackupRestoreFitnessTest {
             BackupRestore.export(context, uri, source, password)
 
             assertThrows(IllegalArgumentException::class.java) {
-                runBlocking { BackupRestore.restore(context, uri, destination, password) }
+                runBlocking { BackupRestore.restore(context, uri, destination, password, "owner-b") }
             }
             assertEquals(1, destination.dao().allPatients().size)
             assertTrue(destination.fitnessDao().allSessions().isEmpty())
