@@ -1998,26 +1998,37 @@ class MainActivity : FragmentActivity(), SensorEventListener {
         lifecycleScope.launch {
             val visits = db.dao().ncdVisits(selectedPatientId).first()
             if (visits.isEmpty()) {
-                card("Belum ada rekod NCD untuk profil ini. Tambah bacaan berat, tinggi, ukur lilit pinggang, tekanan darah dan glukosa melalui Rawatan Susulan NCD.")
+                card("Belum ada rekod NCD untuk profil ini. Tambah bacaan melalui Rawatan Susulan NCD.")
             } else {
                 val latest = visits.first()
                 val bmi = latest.bmi ?: if ((latest.weightKg ?: 0.0) > 0 && (latest.heightCm ?: 0.0) > 0) {
                     latest.weightKg!! / ((latest.heightCm!! / 100.0) * (latest.heightCm!! / 100.0))
                 } else null
                 val ratio = if ((latest.waistCm ?: 0.0) > 0 && (latest.heightCm ?: 0.0) > 0) latest.waistCm!! / latest.heightCm!! else null
-                card("Rekod terkini: ${latest.visitDate}")
-                card("BMI: " + (bmi?.let { String.format(Locale.US, "%.1f", it) } ?: "Belum direkodkan") +
-                    (bmi?.let { if (it >= 27.5) " — tinggi (ambang Asia)" else if (it >= 23.0) " — meningkat (ambang Asia)" else " — bawah ambang peningkatan Asia" } ?: ""))
-                card("Nisbah pinggang/tinggi: " + (ratio?.let { String.format(Locale.US, "%.2f", it) + if (it >= 0.5) " — melebihi panduan saringan 0.5" else " — bawah panduan saringan 0.5" } ?: "Belum cukup data"))
-                val bp = if (latest.systolic != null && latest.diastolic != null) "${latest.systolic}/${latest.diastolic} mmHg" else "Belum direkodkan"
-                card("Tekanan darah: $bp" + if (latest.systolic != null && latest.diastolic != null && (latest.systolic >= 140 || latest.diastolic >= 90)) " — bacaan tinggi, ulang ukur dan dapatkan penilaian klinik." else "")
-                card("Glukosa: " + (latest.glucoseMmol?.let { String.format(Locale.US, "%.1f mmol/L", it) + " (" + latest.glucoseType + ")" } ?: "Belum direkodkan"))
+                card("RINGKASAN TERKINI · ${latest.visitDate}")
+                card("BMI: " + (bmi?.let { String.format(Locale.US, "%.1f kg/m²", it) } ?: "Belum direkodkan") +
+                    if (bmi != null) " — tafsiran dewasa memerlukan pengesahan umur; bukan diagnosis." else "")
+                card("Nisbah pinggang/tinggi: " + (ratio?.let { String.format(Locale.US, "%.2f", it) + if (it >= 0.5) " — melebihi panduan saringan 0.5." else " — di bawah panduan saringan 0.5." } ?: "Belum cukup data"))
+                val bpAvailable = latest.systolic != null && latest.diastolic != null
+                val bpText = if (bpAvailable) "${latest.systolic}/${latest.diastolic} mmHg" else "Belum direkodkan"
+                card("Tekanan darah: $bpText" + if (bpAvailable && (latest.systolic!! >= 140 || latest.diastolic!! >= 90)) " — bacaan dalam julat tinggi; ulang ukur dengan teknik betul dan dapatkan penilaian klinik." else "")
+                card("Glukosa: " + (latest.glucoseMmol?.let { String.format(Locale.US, "%.1f mmol/L", it) + if (latest.glucoseType.isNotBlank()) " (${latest.glucoseType})" else "" } ?: "Belum direkodkan"))
                 card("HbA1c: " + (latest.hba1cPercent?.let { String.format(Locale.US, "%.1f%%", it) } ?: "Belum direkodkan"))
-                card("Umur, jantina biologi dan status merokok: Belum tersedia dalam profil — risiko kardiovaskular keseluruhan tidak boleh dianggarkan dengan lengkap.")
-                card("Cadangan: rekod bacaan tekanan darah secara berkala, lengkapkan ujian gula/HbA1c dan lipid mengikut nasihat klinik, ukur pinggang dengan kaedah konsisten, serta bincang keputusan luar julat dengan petugas kesihatan. Jangan ubah ubat berdasarkan paparan ini.")
-                card("Sejarah: ${visits.size} rekod NCD tersedia. Paparan ini menggunakan rekod terbaru sahaja; trend boleh dilihat di Trend Kesihatan.")
+                card("Data belum tersedia: umur, jantina biologi, status merokok dan keputusan lipid. Oleh itu, skor risiko kardiovaskular menyeluruh tidak dikira.")
+                card("Cadangan: rekod tekanan darah pada masa berlainan, lengkapkan ujian gula/HbA1c dan lipid mengikut nasihat klinik, serta bincang bacaan luar julat dengan petugas kesihatan. Jangan ubah atau hentikan ubat berdasarkan paparan ini.")
+                card("SEJARAH PEMERIKSAAN · ${visits.size} rekod")
+                visits.forEach { visit ->
+                    val visitBmi = visit.bmi ?: if ((visit.weightKg ?: 0.0) > 0 && (visit.heightCm ?: 0.0) > 0) {
+                        visit.weightKg!! / ((visit.heightCm!! / 100.0) * (visit.heightCm!! / 100.0))
+                    } else null
+                    val visitBp = if (visit.systolic != null && visit.diastolic != null) "${visit.systolic}/${visit.diastolic} mmHg" else "BP —"
+                    val visitGlucose = visit.glucoseMmol?.let { String.format(Locale.US, "%.1f mmol/L", it) } ?: "Glukosa —"
+                    card("${visit.visitDate}  ·  BMI ${visitBmi?.let { String.format(Locale.US, "%.1f", it) } ?: "—"}  ·  $visitBp  ·  $visitGlucose")
+                }
             }
         }
+        button("Buka Rekod NCD") { showNcdCare() }
+        button("Lihat Trend Kesihatan") { showHealthTrends() }
         button("Kembali") { goBack() }
     }
 
