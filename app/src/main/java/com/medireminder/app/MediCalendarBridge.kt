@@ -95,8 +95,10 @@ object MediCalendarBridge {
 
         val latestAppointments = dao.appointments(patientId).let { flow -> kotlinx.coroutines.flow.first(flow) }
         val byMarker = deviceEvents.mapNotNull { e ->
-            val id = Regex("\\[MMV:(\\d+)\\]").find(e.description)?.groupValues?.get(1)?.toLongOrNull()
-            if (id == null || prefs.getLong(IMPORT_PREFIX + calendarId + "_" + e.id, -1L) >= 0L) null else id to e.id
+            val importedLocalId = prefs.getLong(IMPORT_PREFIX + calendarId + "_" + e.id, -1L)
+            val markerId = Regex("\\[MMV:(\\d+)\\]").find(e.description)?.groupValues?.get(1)?.toLongOrNull()
+            val localId = if (importedLocalId >= 0L) importedLocalId else markerId
+            if (localId == null || localId < 0L) null else localId to e.id
         }.toMap()
         for (item in latestAppointments) {
             val parsed = runCatching {
