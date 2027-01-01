@@ -54,10 +54,11 @@ object MediCalendarBridge {
 
         for (event in deviceEvents) {
             val mmvId = Regex("\\[MMV:(\\d+)\\]").find(event.description)?.groupValues?.get(1)?.toLongOrNull()
-            if (mmvId != null) continue
             val key = IMPORT_PREFIX + calendarId + "_" + event.id
+            val storedImportId = prefs.getLong(key, -1L)
+            if (mmvId != null && storedImportId < 0L) continue
             seenImportKeys.add(key)
-            val linkedId = prefs.getLong(key, -1L)
+            val linkedId = if (storedImportId >= 0L) storedImportId else -1L
             val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(event.start))
             val time = SimpleDateFormat("HH:mm", Locale.US).format(Date(event.start))
             val cleanTitle = event.title.removePrefix("MYMEDIVIA: ").trim().ifBlank { "Acara kalendar" }
@@ -74,6 +75,9 @@ object MediCalendarBridge {
                     location = event.location, notes = cleanNotes
                 ))
                 prefs.edit().putLong(key, newId).apply()
+                val markedDescription = (event.description.trim() + "\\n[MMV:$newId]").trim()
+                val markerValues = ContentValues().apply { put(CalendarContract.Events.DESCRIPTION, markedDescription) }
+                resolver.update(CalendarContract.Events.CONTENT_URI.buildUpon().appendPath(event.id.toString()).build(), markerValues, null, null)
                 imported++
             }
         }
@@ -92,7 +96,7 @@ object MediCalendarBridge {
         val latestAppointments = dao.appointments(patientId).let { flow -> kotlinx.coroutines.flow.first(flow) }
         val byMarker = deviceEvents.mapNotNull { e ->
             val id = Regex("\\[MMV:(\\d+)\\]").find(e.description)?.groupValues?.get(1)?.toLongOrNull()
-            if (id == null) null else id to e.id
+            if (id == null || prefs.getLong(IMPORT_PREFIX + calendarId + "_" + e.id, -1L) >= 0L) null else id to e.id
         }.toMap()
         for (item in latestAppointments) {
             val parsed = runCatching {
