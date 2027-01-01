@@ -16,6 +16,7 @@ import java.time.ZoneId
 object MediCalendarBridge {
     private const val PREFS = "medi_reminder"
     private const val IMPORT_PREFIX = "medi_calendar_import_"
+    private const val KMY_PREFIX = "medi_calendar_kmy_"
 
     fun hasPermissions(context: Context): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED &&
@@ -74,7 +75,10 @@ object MediCalendarBridge {
                     patientId = patientId, title = cleanTitle, date = date, time = time,
                     location = event.location, notes = cleanNotes
                 ))
-                prefs.edit().putLong(key, newId).apply()
+                prefs.edit().putLong(key, newId)
+                    .putString(KMY_PREFIX + calendarId + "_" + event.id,
+                        Regex("\\[KMY:(\\d+)\\]").find(event.description)?.groupValues?.get(1).orEmpty())
+                    .apply()
                 val markedDescription = (event.description.trim() + "\\n[MMV:$newId]").trim()
                 val markerValues = ContentValues().apply { put(CalendarContract.Events.DESCRIPTION, markedDescription) }
                 resolver.update(CalendarContract.Events.CONTENT_URI.buildUpon().appendPath(event.id.toString()).build(), markerValues, null, null)
@@ -106,7 +110,10 @@ object MediCalendarBridge {
                     .parse("${item.date} ${item.time}")!!.time
             }.getOrNull() ?: continue
             val existingId = byMarker[item.id]
-            val desc = (item.notes.trim() + "\n[MMV:${item.id}]").trim()
+            val kmyId = byMarker.entries.firstOrNull { it.key == item.id }?.value?.let { eventId ->
+                prefs.getString(KMY_PREFIX + calendarId + "_" + eventId, "").orEmpty()
+            }.orEmpty()
+            val desc = (item.notes.trim() + (if (kmyId.isNotBlank()) "\n[KMY:$kmyId]" else "") + "\n[MMV:${item.id}]").trim()
             val values = ContentValues().apply {
                 put(CalendarContract.Events.CALENDAR_ID, calendarId)
                 put(CalendarContract.Events.TITLE, "MYMEDIVIA: ${item.title}")
