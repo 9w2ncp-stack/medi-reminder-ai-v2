@@ -912,7 +912,7 @@ class MainActivity : FragmentActivity() {
                         appointment.notes
                     )
                     button("Tambah ke Kalendar Telefon") { addAppointmentToCalendar(appointment) }
-                    button("Sync MYMEDIVIA ke Kalendar Telefon") { syncAppointmentsToDeviceCalendar() }
+                    button("SYNC DUA HALA: MYMEDIVIA ↔ KALENDAR TELEFON") { syncAppointmentsToDeviceCalendar() }
                     button("Edit temu janji") { editAppointmentDialog(appointment) }
                     button("Padam temu janji") { AlertDialog.Builder(this@MainActivity).setTitle("Padam temu janji?").setNegativeButton("Batal", null).setPositiveButton("Padam") { _, _ -> lifecycleScope.launch { db.dao().deleteAppointment(appointment); ReminderScheduler.cancelAppointment(this@MainActivity, appointment.id); runOnUiThread { showAppointments() } } }.show() }
                 }
@@ -1191,7 +1191,7 @@ class MainActivity : FragmentActivity() {
                     db.dao().appointments(selectedPatientId).first()
                 }
                 val result = withContext(Dispatchers.IO) {
-                    MediCalendarBridge.syncAppointments(this@MainActivity, chosen.first, appointments)
+                    MediCalendarBridge.syncTwoWay(this@MainActivity, chosen.first, selectedPatientId, db.dao())
                 }
                 securityPrefs.edit().putLong("medi_shared_calendar_id", chosen.first).apply()
                 Toast.makeText(this@MainActivity, result + " Kalendar: " + chosen.second, Toast.LENGTH_LONG).show()
