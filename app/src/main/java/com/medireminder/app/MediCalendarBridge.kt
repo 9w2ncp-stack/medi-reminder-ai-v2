@@ -50,7 +50,7 @@ object MediCalendarBridge {
         var updatedFromDevice = 0
         var exported = 0
         var updatedToDevice = 0
-        val currentAppointments = dao.appointments(patientId).let { flow -> kotlinx.coroutines.flow.first(flow) }.toMutableList()
+        val currentAppointments = dao.appointments(patientId).first().toMutableList()
         val seenImportKeys = mutableSetOf<String>()
 
         for (event in deviceEvents) {
