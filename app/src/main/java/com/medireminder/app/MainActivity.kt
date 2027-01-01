@@ -912,6 +912,7 @@ class MainActivity : FragmentActivity() {
                         appointment.notes
                     )
                     button("Tambah ke Kalendar Telefon") { addAppointmentToCalendar(appointment) }
+                    button("Sync MYMEDIVIA ke Kalendar Telefon") { syncAppointmentsToDeviceCalendar() }
                     button("Edit temu janji") { editAppointmentDialog(appointment) }
                     button("Padam temu janji") { AlertDialog.Builder(this@MainActivity).setTitle("Padam temu janji?").setNegativeButton("Batal", null).setPositiveButton("Padam") { _, _ -> lifecycleScope.launch { db.dao().deleteAppointment(appointment); ReminderScheduler.cancelAppointment(this@MainActivity, appointment.id); runOnUiThread { showAppointments() } } }.show() }
                 }
@@ -1146,6 +1147,58 @@ class MainActivity : FragmentActivity() {
             startActivityForResult(intent, CREATE_REPORT_PDF)
         }
         button("Kembali") { showHome() }
+    }
+
+
+    private fun syncAppointmentsToDeviceCalendar() {
+        if (!MediCalendarBridge.hasPermissions(this)) {
+            ActivityCompat.requestPermissions(
+                this,
+                arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR),
+                741
+            )
+            Toast.makeText(this, "Benarkan akses kalendar, kemudian tekan Sync sekali lagi.", Toast.LENGTH_LONG).show()
+            return
+        }
+
+        lifecycleScope.launch {
+            try {
+                val calendars = withContext(Dispatchers.IO) {
+                    val found = mutableListOf<Pair<Long, String>>()
+                    val projection = arrayOf(CalendarContract.Calendars._ID, CalendarContract.Calendars.CALENDAR_DISPLAY_NAME, CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL, CalendarContract.Calendars.VISIBLE)
+                    contentResolver.query(
+                        CalendarContract.Calendars.CONTENT_URI,
+                        projection,
+                        "${CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL}>=? AND ${CalendarContract.Calendars.VISIBLE}=1",
+                        arrayOf(CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR.toString()),
+                        CalendarContract.Calendars.CALENDAR_DISPLAY_NAME + " ASC"
+                    )?.use { cursor ->
+                        while (cursor.moveToNext()) {
+                            found.add(cursor.getLong(0) to cursor.getString(1).orEmpty())
+                        }
+                    }
+                    found
+                }
+
+                if (calendars.isEmpty()) {
+                    Toast.makeText(this@MainActivity, "Tiada kalendar telefon yang boleh ditulis. Semak akaun Google Calendar atau tetapan kalendar.", Toast.LENGTH_LONG).show()
+                    return@launch
+                }
+
+                val savedCalendarId = securityPrefs.getLong("medi_shared_calendar_id", -1L)
+                val chosen = calendars.firstOrNull { it.first == savedCalendarId } ?: calendars.first()
+                val appointments = withContext(Dispatchers.IO) {
+                    db.dao().appointments(selectedPatientId).first()
+                }
+                val result = withContext(Dispatchers.IO) {
+                    MediCalendarBridge.syncAppointments(this@MainActivity, chosen.first, appointments)
+                }
+                securityPrefs.edit().putLong("medi_shared_calendar_id", chosen.first).apply()
+                Toast.makeText(this@MainActivity, result + " Kalendar: " + chosen.second, Toast.LENGTH_LONG).show()
+            } catch (error: Exception) {
+                Toast.makeText(this@MainActivity, "Sync gagal: " + (error.message ?: "Ralat tidak diketahui"), Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     private fun addAppointmentToCalendar(item: Appointment) {
